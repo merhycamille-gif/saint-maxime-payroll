@@ -80,6 +80,17 @@ function syncSettingsKeyIgnored(string $key): bool {
     return preg_match('/^(heal_|compliance_pending_|month_stale_scan)/', $key) === 1 || preg_match('/_at$/', $key) === 1 || in_array($key, ['pdf_service_pass', 'pdf_service_disabled'], true);
 }
 
+/** 🧹 (2026-11-30 «ليش صار في بطء») نسخ الصفوف الاحتياطية (_sync_bk_…) الأقدم من 7 أيام تُحذف عند كل تطبيق — كانت تتراكم أونلاين بلا حدّ (210 جداول)،
+ *  وكل صفحة تقرأ أعمدة كل جداول القاعدة. الكمبيوتر عنده القاعدة نفسها (localSyncBkPrune). مرّة بالطلب. */
+function syncBkPrune(PDO $db, string $schema): void {
+    static $done = false; if ($done) return; $done = true;
+    try {
+        $lim = (int)date('Ymd', time() - 7 * 86400);
+        foreach ($db->query("SELECT table_name FROM information_schema.tables WHERE table_schema = " . $db->quote($schema) . " AND table_name LIKE '\_sync\_bk\_%'")->fetchAll(PDO::FETCH_COLUMN) as $bk) {
+            if (preg_match('/_(\d{8})_\d{6}$/', (string)$bk, $mm) && (int)$mm[1] < $lim) $db->exec("DROP TABLE IF EXISTS `$schema`.`$bk`");
+        }
+    } catch (Throwable $e) {}
+}
 /** تطبيق تغييرات على جدول: نسخة احتياطية للصفوف المتأثرة ثم REPLACE/DELETE بمعاملة واحدة. يعيد ['ok','ins','del','bk'] */
 function syncApplyChanges(PDO $db, string $schema, string $table, array $meta, array $upserts, array $deletes): array {
     $pkSql = syncPkSql($meta);
@@ -88,6 +99,7 @@ function syncApplyChanges(PDO $db, string $schema, string $table, array $meta, a
     foreach ($deletes as $d) { $pks[] = implode(chr(31), array_map('strval', (array)$d)); }
     $bk = '';
     if ($pks) {
+        syncBkPrune($db, $schema);   // قبل أيّ معاملة (DROP = commit ضمني)
         $bk = '_sync_bk_' . substr($table, 0, 30) . '_' . date('Ymd_His');
         $db->exec("CREATE TABLE `$schema`.`$bk` LIKE `$schema`.`$table`");
         try { $db->exec("ALTER TABLE `$schema`.`$bk` MODIFY `" . ($meta['auto'] ?: $meta['pk'][0]) . "` " . syncColDef($db, $schema, $table, $meta['auto'] ?: $meta['pk'][0])); } catch (Throwable $e) {}
