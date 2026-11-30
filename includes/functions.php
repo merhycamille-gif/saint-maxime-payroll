@@ -6005,6 +6005,24 @@ function msaLookupOn(): bool {
 }
 function msaLookupFlush(): void { $m = &msaLookupMemo(); $m = []; }
 /**
+ * ⚡ (2026-11-30 «بدّي سرعة البرق») هويّة إقلاع قاعدة البيانات: بعد أي إعادة تشغيل للقاعدة يصير UPDATE_TIME فارغاً لكل الجداول
+ * حتى أوّل كتابة — كانت البصمة تفرغ فيتعطّل الكاش كلّه وتُحسب الصفحات الثقيلة من أوّل بكل فتحة (5 ثوانٍ). «لا تعديل منذ الإقلاع»
+ * حالة ثابتة صالحة للكاش بشرط أن تتغيّر مع كل إقلاع (كي لا يُصاب كاش إقلاع سابق): وقت الإقلاع (الآن − Uptime) محفوظاً بملفّ
+ * محلّي بهامش 5 ثوانٍ (الفرق يرتجف ثانية بين طلب وآخر). أيّ خطأ ⇒ 'x' ⇒ بلا كاش كما كان.
+ */
+function msaDbBootMark(PDO $db): string {
+    static $m = null; if ($m !== null) return $m;
+    try {
+        $boot = (int)$db->query("SELECT UNIX_TIMESTAMP() - (SELECT VARIABLE_VALUE FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME = 'UPTIME')")->fetchColumn();
+        if ($boot <= 0) return $m = 'x';
+        $dir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'msa_cache_' . substr(md5(__DIR__), 0, 10);
+        if (!is_dir($dir)) @mkdir($dir, 0700, true);
+        $f = $dir . DIRECTORY_SEPARATOR . 'db_boot_mark'; $old = (int)@file_get_contents($f);
+        if (abs($old - $boot) > 5) { if (@file_put_contents($f, (string)$boot, LOCK_EX) === false) return $m = 'x'; $old = $boot; }
+        return $m = 'boot' . $old;
+    } catch (Throwable $e) { return $m = 'x'; }
+}
+/**
  * 🚀⚡ («كل البرنامج متل البرق — ما بدي استثناء» 2026-10-02): كاش ملفّي ببصمة الداتا للحسابات الثقيلة التي لا تتغيّر نتيجتها
  * ما دامت الداتا لم تتغيّر (اقتراحات الملاك، فحص الصحّة…). البصمة = آخر تعديل على جداول البرنامج + أعداد + الإعدادات الفعلية
  * + اليوم؛ أي حفظ/تعديل يغيّرها فيُعاد الحساب، وإلا يُعاد حكماً بعد $ttl. GET بالمتصفّح فقط — POST والـCLI يحسبان طازجاً.
@@ -6022,6 +6040,7 @@ function msaDataFingerprint(bool $refresh = false): string {
         $db->exec("SET SESSION group_concat_max_len = 1000000");
         $st = $db->query("SELECT MD5(GROUP_CONCAT(CONCAT(`key`, '=', COALESCE(`value`, '')) ORDER BY `key` SEPARATOR '\n')) FROM settings
             WHERE `key` NOT LIKE 'compliance\\_pending\\_%' AND `key` NOT LIKE 'heal\\_%' AND `key` NOT LIKE '%\\_at' AND `key` NOT LIKE 'month\\_stale\\_scan%'")->fetchColumn();
+        if ($t && strpos((string)$t, 'x|') === 0) $t = msaDbBootMark($db) . substr((string)$t, 1);   // ⚡ (2026-11-30) بعد إعادة تشغيل القاعدة: لا جدول كُتب بعد ⇒ بصمة «منذ الإقلاع» بدل تعطيل الكاش
         if (!$t || strpos((string)$t, 'x|') === 0) return $fp = '';
         return $fp = md5($t . '#' . $cnt . '#' . $st . '#' . msaStaleFindingsSig($db) . '#' . date('Y-m-d'));
     } catch (Throwable $e) { return $fp = ''; }

@@ -578,6 +578,7 @@ function complianceFingerprint(PDO $db): string {
         $db->exec("SET SESSION group_concat_max_len = 1000000");
         $st = $db->query("SELECT MD5(GROUP_CONCAT(CONCAT(`key`, '=', COALESCE(`value`, '')) ORDER BY `key` SEPARATOR '\n')) FROM settings
             WHERE `key` NOT LIKE 'compliance\\_pending\\_%' AND `key` NOT LIKE 'heal\\_%' AND `key` NOT LIKE '%\\_at' AND `key` NOT LIKE 'month\\_stale\\_scan%'")->fetchColumn();
+        if ($t && strpos((string)$t, 'x|') === 0 && function_exists('msaDbBootMark')) $t = msaDbBootMark($db) . substr((string)$t, 1);
         if (!$t || strpos((string)$t, 'x|') === 0) return ''; // لا تاريخ تعديل متاح ⇒ لا كاش (بناء طازج)
         return md5($t . '#' . $cnt . '#' . $st . '#' . (function_exists('msaStaleFindingsSig') ? msaStaleFindingsSig($db) : '') . '#' . date('Y-m-d'));
     } catch (Throwable $e) { return ''; }
