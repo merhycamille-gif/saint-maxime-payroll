@@ -137,7 +137,10 @@ function hoursReductionNeedsDecision(array $emp, $hr, $sy) {
  */
 function hoursReductionPending($db, $sy) {
     hoursReductionEnsureColumns($db);
-    $out = [];
+    // ⚡ (2026-11-30 «بدّي سرعة البرق») كاش ببصمة الداتا (GET فقط): كانت تمرّ على كل أساتذة الملاك بكل فتحة للصفحة الرئيسية (0,3ث) — أيّ حفظ/قرار يغيّر البصمة فيُعاد الحساب
+    $fpN = 'hr_pending|' . $sy; $fpOn = function_exists('msaFpCacheGet');
+    if ($fpOn) { $hit = msaFpCacheGet($fpN); if (is_array($hit)) return $hit; }
+    $out = []; $okRun = true;
     try {
         [$yf, $yp] = yearEmploymentFilter($sy, 'e.');
         $st = $db->prepare("SELECT e.*, s.name_ar school_name FROM employees e JOIN schools s ON s.id = e.school_id
@@ -148,7 +151,8 @@ function hoursReductionPending($db, $sy) {
             $hr = hoursReductionFor($e, $sy, $e['school_name']);
             if (hoursReductionNeedsDecision($e, $hr, $sy)) $out[$e['school_name']][] = ['emp' => $e, 'hr' => $hr];
         }
-    } catch (Exception $e) { $out = []; }
+    } catch (Exception $e) { $out = []; $okRun = false; }
+    if ($fpOn && $okRun) msaFpCachePut($fpN, $out);
     return $out;
 }
 

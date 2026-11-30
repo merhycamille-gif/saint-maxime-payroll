@@ -16,13 +16,14 @@ $hideExportToolbar = true;
 $db = getDB();
 
 $sy = activeSchoolYear() === 'all' ? currentSchoolYear() : activeSchoolYear();
-$rows = $db->query("SELECT e.*, (SELECT COUNT(*) FROM monthly_salaries m WHERE m.employee_id = e.id AND m.is_calculated = 1) nsal,
-        (SELECT COALESCE(SUM(m.cnss_amount_lbp),0) FROM monthly_salaries m WHERE m.employee_id = e.id AND m.is_calculated = 1) cn,
-        (SELECT MAX(CONCAT(m.year, '-', LPAD(m.month, 2, '0'))) FROM monthly_salaries m WHERE m.employee_id = e.id AND m.is_calculated = 1) lastm,
-        (SELECT MIN(CONCAT(m.year, '-', LPAD(m.month, 2, '0'))) FROM monthly_salaries m WHERE m.employee_id = e.id AND m.is_calculated = 1) firstm,
-        (SELECT GROUP_CONCAT(DISTINCT IF(m.month >= 10, m.year, m.year - 1)) FROM monthly_salaries m WHERE m.employee_id = e.id AND m.is_calculated = 1) sys,
+// ⚡ (2026-11-30) جمعٌ واحد لجدول الرواتب مربوطاً بالموظف بدل 5 أسئلة فرعية لكل موظف (1,5ث ⇒ 0,15ث — نفس الناتج حرفياً)
+$rows = $db->query("SELECT e.*, COALESCE(a.nsal, 0) nsal, COALESCE(a.cn, 0) cn, a.lastm, a.firstm, a.sys,
         " . leftDateSql('e.') . " ld
-        FROM employees e WHERE e.is_deleted = 0 AND e.status = 'actif'" . schoolScopeSql('e.school_id') . " ORDER BY e.school_id, e.id")->fetchAll();
+        FROM employees e
+        LEFT JOIN (SELECT m.employee_id, COUNT(*) nsal, COALESCE(SUM(m.cnss_amount_lbp),0) cn, MAX(CONCAT(m.year, '-', LPAD(m.month, 2, '0'))) lastm, MIN(CONCAT(m.year, '-', LPAD(m.month, 2, '0'))) firstm,
+                          GROUP_CONCAT(DISTINCT IF(m.month >= 10, m.year, m.year - 1)) sys
+                   FROM monthly_salaries m WHERE m.is_calculated = 1 GROUP BY m.employee_id) a ON a.employee_id = e.id
+        WHERE e.is_deleted = 0 AND e.status = 'actif'" . schoolScopeSql('e.school_id') . " ORDER BY e.school_id, e.id")->fetchAll();
 $norm = fn($s) => preg_replace('/\s+/u', ' ', mb_strtolower(trim(preg_replace('/[^\p{L}\s]/u', '', (string)$s))));
 $groups = [];
 foreach ($rows as $r) {

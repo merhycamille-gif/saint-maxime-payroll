@@ -130,6 +130,22 @@ function cadreDueTransportLines(PDO $db, int $empId, string $sy): array {
     // 🚀 ذاكرة الطلب (GET فقط): قالب نقل المدرسة يمرّ على ملاكها لكل مرشَّح — كان السؤال نفسه يتكرّر مئات المرّات
     $tlOn = function_exists('msaLookupOn') && msaLookupOn(); $tlK = 'tl|' . $empId . '|' . $sy;
     if ($tlOn) { $tlM = &msaLookupMemo(); if (isset($tlM[$tlK])) return $tlM[$tlK]; }
+    // ⚡ (2026-11-30 «بدّي سرعة البرق») بذاكرة الطلب (GET فقط): خطوط نقل السنة كلّها بسؤال واحد بدل سؤال لكل موظف (مئات الأسئلة = 0,7ث) — نفس الشروط والترتيب
+    if ($tlOn) {
+        $allK = 'tl*|' . $sy;
+        if (!isset($tlM[$allK])) {
+            $all = [];
+            try {
+                $sa = $db->prepare("SELECT employee_id, bonus_type, amount, value_type, currency, COALESCE(start_month,0) sm, COALESCE(end_month,0) em FROM employee_bonuses
+                                    WHERE school_year = ? AND is_active = 1 AND amount > 0 AND bonus_type IN ('transport_daily','transport_complement')
+                                    ORDER BY employee_id, bonus_type, amount, sm, em");
+                $sa->execute([$sy]);
+                foreach ($sa->fetchAll(PDO::FETCH_ASSOC) as $r) $all[(int)$r['employee_id']][] = ['type' => $r['bonus_type'], 'amount' => round((float)$r['amount'], 2), 'vt' => $r['value_type'], 'cur' => $r['currency'], 'sm' => (int)$r['sm'], 'em' => (int)$r['em']];
+                $tlM[$allK] = $all;
+            } catch (Throwable $e) { $tlM[$allK] = false; }
+        }
+        if (is_array($tlM[$allK])) return $tlM[$tlK] = ($tlM[$allK][$empId] ?? []);
+    }
     $st = $db->prepare("SELECT bonus_type, amount, value_type, currency, COALESCE(start_month,0) sm, COALESCE(end_month,0) em FROM employee_bonuses
                         WHERE employee_id = ? AND school_year = ? AND is_active = 1 AND amount > 0 AND bonus_type IN ('transport_daily','transport_complement')
                         ORDER BY bonus_type, amount, sm, em");

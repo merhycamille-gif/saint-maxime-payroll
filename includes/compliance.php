@@ -16,6 +16,7 @@ function complianceEnsureTable(PDO $db): void {
     if ($done) return;
     $done = true;
     try {
+        if (!(function_exists("msaHasTable") && msaHasTable($db, "compliance_decisions")))   /* ⚡ (2026-11-30) لا DDL والجدول موجود (~60ms بكل صفحة) */
         $db->exec("CREATE TABLE IF NOT EXISTS compliance_decisions (
             id INT AUTO_INCREMENT PRIMARY KEY,
             item_key VARCHAR(190) NOT NULL UNIQUE,

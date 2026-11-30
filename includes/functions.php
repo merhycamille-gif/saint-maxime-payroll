@@ -2504,7 +2504,7 @@ function ensureCnssBranchColumns20261116(): void {
     try {
         $db = getDB();
         foreach (['cnss_br_maladie', 'cnss_br_family', 'cnss_br_eos'] as $c) {
-            if (!(int)$db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'employees' AND COLUMN_NAME = '$c'")->fetchColumn()) {
+            if (!msaHasCol($db, 'employees', $c)) {
                 $db->exec("ALTER TABLE employees ADD COLUMN `$c` TINYINT(1) NULL DEFAULT NULL");
             }
         }
@@ -3205,6 +3205,14 @@ function ensureGenderColumn20260822() {
         if (!msaHasCol($db, 'employees', 'gender')) {
             $db->exec("ALTER TABLE employees ADD COLUMN gender VARCHAR(1) NULL");
         }
+        // ⚡ (2026-11-30) التحديثات الستّ أدناه لا تمسّ إلّا مَن جنسه فارغ؛ إن لم تتغيّر مجموعتهم (أرقامهم + أسماؤهم) منذ آخر مرّة فلا جديد يُعبَّأ ⇒ نتخطّاها
+        $gSig = ''; $gF = '';
+        try {
+            $db->exec("SET SESSION group_concat_max_len = 1000000");
+            $gSig = (string)$db->query("SELECT CONCAT(COUNT(*), ':', COALESCE(MD5(GROUP_CONCAT(CONCAT(id, '|', COALESCE(first_name_ar, ''), '|', COALESCE(first_name_fr, '')) ORDER BY id SEPARATOR ';')), '')) FROM employees WHERE gender IS NULL")->fetchColumn();
+            $gF = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'msa_cache_' . substr(md5(__DIR__), 0, 10) . DIRECTORY_SEPARATOR . 'gender_sig';
+            if ($gSig !== '' && PHP_SAPI !== 'cli' && (string)@file_get_contents($gF) === $gSig) return;
+        } catch (Throwable $e) { $gSig = ''; }
         // ١) ألقاب دينية/اجتماعية ببداية الاسم — الأوثق
         $db->exec("UPDATE employees SET gender='f' WHERE gender IS NULL AND (
             first_name_ar LIKE 'الاخت%' OR first_name_ar LIKE 'الأخت%' OR first_name_ar LIKE 'لاخت%'
@@ -3224,6 +3232,7 @@ function ensureGenderColumn20260822() {
         $db->exec("UPDATE employees SET gender='m' WHERE gender IS NULL AND SUBSTRING_INDEX(TRIM(first_name_ar),' ',1) IN (" . $inList($malAr) . ")");
         $db->exec("UPDATE employees SET gender='f' WHERE gender IS NULL AND SUBSTRING_INDEX(TRIM(first_name_fr),' ',1) IN (" . $inList($femFr) . ")");
         $db->exec("UPDATE employees SET gender='m' WHERE gender IS NULL AND SUBSTRING_INDEX(TRIM(first_name_fr),' ',1) IN (" . $inList($malFr) . ")");
+        if ($gSig !== '' && $gF !== '' && PHP_SAPI !== 'cli') { try { @file_put_contents($gF, (string)$db->query("SELECT CONCAT(COUNT(*), ':', COALESCE(MD5(GROUP_CONCAT(CONCAT(id, '|', COALESCE(first_name_ar, ''), '|', COALESCE(first_name_fr, '')) ORDER BY id SEPARATOR ';')), '')) FROM employees WHERE gender IS NULL")->fetchColumn(), LOCK_EX); } catch (Throwable $e) {} }
     } catch (Throwable $e) { /* لا تكسر الصفحة */ }
 }
 
@@ -3774,6 +3783,7 @@ function healTransportCarriedToDaily20261114() {
  * ===================================================================================================================== */
 function schoolRuleEnsureTable(PDO $db): void {
     static $done = false; if ($done) return; $done = true;
+    if (msaHasTable($db, 'school_bonus_rules')) return;   // ⚡ (2026-11-30) CREATE … IF NOT EXISTS يكلّف ~45ms حتى والجدول موجود
     try { $db->exec("CREATE TABLE IF NOT EXISTS school_bonus_rules (
         id INT AUTO_INCREMENT PRIMARY KEY, school_id INT NOT NULL, school_year VARCHAR(9) NOT NULL, employee_type VARCHAR(40) NOT NULL,
         bonus_type VARCHAR(40) NOT NULL DEFAULT 'prime_fixe', ym INT NOT NULL, value_type VARCHAR(10) NOT NULL DEFAULT 'percent',
@@ -5986,12 +5996,28 @@ function healHananAfterLeave20261003(): void {
  * بالطلب يحمّل أعمدة كل الجداول؛ والعمود غير الموجود بالخريطة يُتحقَّق منه مباشرة (قد يكون أُضيف للتوّ بنفس الطلب)
  * فيبقى التركيب الذاتي للأعمدة الجديدة يعمل كما هو.
  */
-function msaHasCol(PDO $db, string $table, string $col): bool {
+/**
+ * ⚡ (2026-11-30 «بدّي سرعة البرق») خريطة «جدول ⇒ أعمدته» محفوظة بملفّ 10 دقائق بدل سؤال information_schema بكل صفحة (~20ms).
+ * الخريطة تجيب «موجود» فقط: ما ليس فيها يُسأل عنه مباشرة كما كان (فالتركيب الذاتي لعمود/جدول جديد يعمل فوراً)، والأعمدة لا تُحذف.
+ */
+function &msaSchemaMap(PDO $db): array {
     static $map = null;
-    if ($map === null) {
-        $map = [];
-        try { foreach ($db->query("SELECT TABLE_NAME t, COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()")->fetchAll(PDO::FETCH_ASSOC) as $r) $map[strtolower((string)$r['t'])][strtolower((string)$r['c'])] = true; } catch (Throwable $e) {}
-    }
+    if ($map !== null) return $map;
+    $map = []; $f = '';
+    try {
+        $dir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'msa_cache_' . substr(md5(__DIR__), 0, 10);
+        if (!is_dir($dir)) @mkdir($dir, 0700, true);
+        $f = $dir . DIRECTORY_SEPARATOR . 'schema_map.ser';
+        if (PHP_SAPI !== 'cli' && is_file($f) && filemtime($f) > time() - 600) { $m = @unserialize((string)@file_get_contents($f), ['allowed_classes' => false]); if (is_array($m) && $m) { $map = $m; return $map; } }
+    } catch (Throwable $e) {}
+    try { foreach ($db->query("SELECT TABLE_NAME t, COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()")->fetchAll(PDO::FETCH_ASSOC) as $r) $map[strtolower((string)$r['t'])][strtolower((string)$r['c'])] = true; } catch (Throwable $e) {}
+    if ($f !== '' && $map && PHP_SAPI !== 'cli') { $tmp = $f . '.' . getmypid(); if (@file_put_contents($tmp, serialize($map)) !== false) @rename($tmp, $f); }
+    return $map;
+}
+/** ⚡ الجدول موجود؟ (من الخريطة؛ «لا» = غير مؤكَّد ⇒ المنادي ينفّذ CREATE TABLE IF NOT EXISTS كما كان) */
+function msaHasTable(PDO $db, string $table): bool { $m = &msaSchemaMap($db); return isset($m[strtolower($table)]); }
+function msaHasCol(PDO $db, string $table, string $col): bool {
+    $map = &msaSchemaMap($db);
     $t = strtolower($table); $c = strtolower($col);
     if (isset($map[$t][$c])) return true;
     try { $ok = (bool)$db->query("SHOW COLUMNS FROM `" . str_replace('`', '', $table) . "` LIKE " . $db->quote($col))->fetch(); } catch (Throwable $e) { $ok = false; }
@@ -10028,11 +10054,11 @@ function healNewHiresNoRows20260909() {
     try {
         $db = getDB();
         $rows = $db->query("SELECT e.id, CONCAT(COALESCE(NULLIF(e.first_name_ar,''),e.first_name_fr),' ',COALESCE(NULLIF(e.last_name_ar,''),e.last_name_fr)) nm
-            FROM employees e
-            WHERE e.is_deleted = 0 AND e.status = 'actif' AND e.employee_type <> 'enseignant_titulaire'
+            FROM employees e LEFT JOIN monthly_salaries m ON m.employee_id = e.id
+            WHERE m.employee_id IS NULL /* ⚡ (2026-11-30) «بلا أي صفّ راتب» بربط مباشر بدل NOT EXISTS (كانت تمسح كل جدول الرواتب بكل صفحة) */
+              AND e.is_deleted = 0 AND e.status = 'actif' AND e.employee_type <> 'enseignant_titulaire'
               AND COALESCE(e.base_salary_usd, 0) <= 0 AND COALESCE(e.contract_salary_lbp, 0) <= 0
               AND e.hire_date IS NOT NULL AND e.hire_date >= '2026-10-01'
-              AND NOT EXISTS (SELECT 1 FROM monthly_salaries m WHERE m.employee_id = e.id)
               AND (EXISTS (SELECT 1 FROM employee_bonuses b WHERE b.employee_id = e.id AND b.is_active = 1 AND b.amount > 0)
                    OR COALESCE(e.transport_daily_amount, 0) > 0)
             ORDER BY e.id LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
