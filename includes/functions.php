@@ -80,6 +80,7 @@ if (!function_exists('empFullNameFr')) {
 
 function requireLogin() {
     ensurePrimeUsdLawColumn(); // 🧮 عمود دولار القانون للإضافي — يتركّب ذاتياً قبل أي استعلام
+    ensureMsaCoverIndex20261130(); // ⚡ فهرس التسريع لجدول الرواتب (مرّة واحدة)
     // منع المتصفّح من تخبئة الصفحات: حتى تنعكس تبديلات العملة/«الراتب يشمل» فوراً بلا Ctrl+F5،
     // وأماناً لأنّ الصفحات فيها بيانات رواتب حسّاسة يجب ألّا تُخزَّن بذاكرة المتصفّح.
     if (!headers_sent()) {
@@ -7025,6 +7026,25 @@ function extraPercentLawUsd($pct, $basePlusEchelonLbp) {
  * عبر extraWageUsd()/extraWageMoney()/extraWageUsdSql() بدل قسمة الليرة المدوّرة على السعر (844 $ لا 837 $).
  * يتركّب ذاتياً. 0 = لا نسبة → الدولار كالمعتاد (الليرة ÷ سعر الشهر، داون).
  */
+/**
+ * ⚡ (2026-11-30 «بدّي سرعة البرق») فهرس واحد يغطّي الأسئلة التي كانت تقرأ جدول الرواتب كلّه (64 ألف سطر عريض) بكل فتحة:
+ * «موجود بالسنة» (yearEmploymentFilter)، آخر شهر مدفوع لكل مدرسة (صفحة المدارس)، متابعة الضمان، المكرَّرون.
+ * قراءة فقط — لا يغيّر أيّ نتيجة. يتركّب ذاتياً مرّة (محلّياً وأونلاين)؛ علامة «تمّ» بملفّ محلّي كي لا يُسأل بكل صفحة.
+ */
+function ensureMsaCoverIndex20261130(): void {
+    static $done = false; if ($done) return; $done = true;
+    try {
+        $dir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'msa_cache_' . substr(md5(__DIR__), 0, 10);
+        if (!is_dir($dir)) @mkdir($dir, 0700, true);
+        $flag = $dir . DIRECTORY_SEPARATOR . 'idx_msa_cover.ok';
+        if (PHP_SAPI !== 'cli' && is_file($flag) && filemtime($flag) > time() - 3600) return;
+        $db = getDB();
+        if ($db->inTransaction()) return;
+        if (!$db->query("SHOW INDEX FROM monthly_salaries WHERE Key_name = 'idx_msa_cover'")->fetch())
+            $db->exec("ALTER TABLE monthly_salaries ADD INDEX idx_msa_cover (employee_id, school_year, is_calculated, year, month, school_id, net_salary_lbp, cnss_amount_lbp, base_plus_echelon_lbp, total_due_lbp)");
+        if (PHP_SAPI !== 'cli') @touch($flag);
+    } catch (Throwable $e) { /* لا تكسر الصفحة — الفهرس تسريع فقط */ }
+}
 function ensurePrimeUsdLawColumn() {
     static $done = false; if ($done) return; $done = true;
     try {

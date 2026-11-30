@@ -60,7 +60,7 @@ $r1kept = array_values(array_filter($r1all, fn($r) => (int)$r['cnss_subject'] ==
 $r2 = $db->query("SELECT e.id, e.employee_code, e.first_name_fr, e.last_name_fr, e.first_name_ar, e.last_name_ar, e.school_id, e.employee_type, e.hire_date, e.birth_date, e.nssf_number, e.finance_ministry_number,
     SUM(m.cnss_amount_lbp) cn, COUNT(*) k, MAX(CONCAT(m.year,'-',LPAD(m.month,2,'0'))) lastm
     FROM employees e JOIN monthly_salaries m ON m.employee_id = e.id AND m.is_calculated = 1
-    WHERE e.is_deleted = 0" . schoolScopeSql('e.school_id') . " GROUP BY e.id HAVING cn > 0 ORDER BY e.school_id, e.first_name_fr, e.last_name_fr")->fetchAll();
+    WHERE e.is_deleted = 0" . schoolScopeSql('e.school_id') . " GROUP BY e.id HAVING cn > 0 ORDER BY e.school_id, e.first_name_fr, e.last_name_fr, e.id")->fetchAll();
 $noCnss = array_values(array_filter($r2, fn($r) => !$hasNum($r['nssf_number'])));
 $noBoth = array_values(array_filter($noCnss, fn($r) => !$hasNum($r['finance_ministry_number'])));
 $noCnssOnly = array_values(array_filter($noCnss, fn($r) => $hasNum($r['finance_ministry_number'])));
