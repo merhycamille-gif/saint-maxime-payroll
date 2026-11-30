@@ -223,10 +223,20 @@ function currentViewerAllowedScripts() {
     $cache = viewerAllowedScriptsForUser($raw);
     // 🏛️👁️ (2026-11-23 «الإعدادات ما لازم تشوفها») الرئاسة العامة: صفحة الإعدادات تُفتح فقط إن علّمها المدير ببطاقة «شو بتشوف» — المدارس كما هي.
     if (viewerIsHq() && !viewerHqSettingsAllowed($raw)) $cache = array_values(array_diff($cache, ['settings.php']));
+    if (viewerStrictSchool()) $cache = array_values(array_diff($cache, ['settings.php']));   // 👁️🔒 (2026-11-30) مدرسة «عرض بحت»: بلا صفحة الإعدادات
     if (viewerIsHq()) $cache = array_values(array_unique(array_merge($cache, ['send_report.php', 'mail_status.php'])));   // 🏛️📤 (2026-11-23) الرئاسة ترسل ما تراه بالإيميل (PDF) — لا كتابة بالداتا
     return $cache;
 }
 
+/** 👁️🔒 (2026-11-30 «أوعى يكون في شي يتعدّل» ⇒ «بدّي هيك») حساب مدرسة معلَّم «عرض بحت» (settings.viewer_strict_ids = أرقام المستخدمين بفواصل):
+ *  يشوف ويطبع ويحفظ PDF فقط — بلا صفحة «الإعدادات» (تغيير كلمة السرّ) وبلا كبسة «تعديل / كتابة» قبل الطباعة. باقي حسابات المدارس كما هي (قراره 31/10). */
+function viewerStrictSchool(): bool {
+    static $c = null;
+    if ($c !== null) return $c;
+    if (!isViewer()) return $c = false;
+    try { $ids = array_filter(array_map('intval', explode(',', (string)getSetting('viewer_strict_ids', '')))); return $c = in_array((int)($_SESSION['user_id'] ?? 0), $ids, true); }
+    catch (Throwable $e) { return $c = false; }
+}
 /** 🏛️👁️ (2026-11-23) الحساب الحالي = «الرئاسة العامة» (viewer متعدّد المدارس: school_id فارغ). */
 function viewerIsHq(): bool {
     static $c = null;
@@ -6660,7 +6670,7 @@ function exportToolbar($title = 'document', $opts = []) {
         <?php /* 🖨️ (2026-10-11) زرّ «PDF رسمي» عبر Chrome أُزيل: كبسة PDF صارت من محرّك الطباعة الرسمي على الخادم بكل مكان (لا كبسات مكرّرة) */ ?>
         <?php // ✏️ (2026-10-08 «دايماً عمول هيك بكل الإفادات»): كبسة «تعديل / كتابة» بكل مستند — تخلّي الإفادة/النموذج قابلاً للكتابة قبل الطباعة
               //    (ppEditToggle بـexport.js؛ تُخفى تلقائياً حيث لا مستند بالصفحة). بلا حفظ بالقاعدة. ?>
-        <?php /* 🏛️👁️ (2026-11-23 «بس لازم تشوف… غير قابلة للتعديل») الرئاسة العامة: بلا كبسة «تعديل / كتابة» — تشوف وتطبع فقط */ if (!viewerIsHq()): ?><button type="button" class="btn btn-sm btn-gold" id="msaEditBtn" onclick="ppEditToggle(this)" title="عدّل أي سطر أو خانة بالمستند قبل الطباعة (للطباعة فقط)" style="display:none"><i class="fas fa-pen"></i> <span>Modifier / تعديل / كتابة</span></button><?php endif; ?>
+        <?php /* 🏛️👁️ (2026-11-23 «بس لازم تشوف… غير قابلة للتعديل») الرئاسة العامة: بلا كبسة «تعديل / كتابة» — تشوف وتطبع فقط */ if (!viewerIsHq() && !viewerStrictSchool()): ?><button type="button" class="btn btn-sm btn-gold" id="msaEditBtn" onclick="ppEditToggle(this)" title="عدّل أي سطر أو خانة بالمستند قبل الطباعة (للطباعة فقط)" style="display:none"><i class="fas fa-pen"></i> <span>Modifier / تعديل / كتابة</span></button><?php endif; ?>
         </span>
         <span class="xt-g xt-g2">
         <?php if (!$viewerOnly || $hqFull): ?>
