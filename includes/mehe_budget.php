@@ -39,6 +39,7 @@ function ensureMeheBudget20260906(): void {
     } catch (Throwable $e) { /* لا تكسر الصفحة */ }
 }
 /** مفتاح النطاق من قائمة المدارس (مرتّبة) */
+require_once __DIR__ . '/mehe_auto.php';   // ⚖️🤖 التوزين التلقائي + التثبيت (2026-12-01)
 function meheScopeKey(array $ids): string { $ids = array_values(array_unique(array_map('intval', $ids))); sort($ids); return implode(',', $ids); }
 
 /* ===================== القوائم الثابتة بنموذج الوزارة (بنفس الترتيب) ===================== */
@@ -293,6 +294,7 @@ function meheRoleText(array $e): string {
  * (الوضع القديم «معدل الأشهر المدفوعة × الأشهر المدفوعة» أُلغي: كان يُظهر لمَن قبض 3 أشهر ×3 — الموازنة للسنة كلّها.)
  */
 function mehePayroll(PDO $db, array $ids, string $sy, array $data): array {
+    if (isset($data['frozen']['p']) && is_array($data['frozen']['p'])) return $data['frozen']['p'];   // 📌 mehe-auto-20261201: موازنة مثبّتة (انبعتت للوزارة) ⇒ جداول الرواتب كما كانت يوم التثبيت
     $ids = array_values(array_filter(array_map('intval', $ids))); if (!$ids) $ids = [-1];
     $in = implode(',', $ids);
     [$y1, $y2] = schoolYearToYears($sy);

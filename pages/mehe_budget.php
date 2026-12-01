@@ -52,6 +52,7 @@ $saveAll = function () use (&$data, $db, $ids, $sy): void { meheSyncGrantCats($d
 /* ===== ✏️ حفظ سطر واحد من الورقة (fetch → JSON) ===== */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mehe_row'])) {
     if (!canEdit()) $jsonOut(['ok' => false, 'msg' => 'قراءة فقط']);
+    if (!empty($data['frozen'])) $jsonOut(['ok' => false, 'msg' => 'الموازنة مثبّتة (انبعتت للوزارة) — فكّ التثبيت أوّلاً']);
     if (!verifyCsrf($_POST['csrf'] ?? '')) $jsonOut(['ok' => false, 'msg' => 'رمز الأمان غير صحيح — أعد تحميل الصفحة']);
     $res = meheApplyRowEdit($data, $_POST);
     if ($res['ok']) { $saveAll(); $_SESSION['flash_success'] = $res['msg']; }
@@ -60,6 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mehe_row'])) {
 /* ===== 📄✏️ حفظ صفحة كاملة: كل أسطر الورقة المعدَّلة بطلب واحد (mehe_rows = JSON [{mehe_row,key,f,reset}]) ===== */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mehe_rows'])) {
     if (!canEdit()) $jsonOut(['ok' => false, 'msg' => 'قراءة فقط']);
+    if (!empty($data['frozen'])) $jsonOut(['ok' => false, 'msg' => 'الموازنة مثبّتة (انبعتت للوزارة) — فكّ التثبيت أوّلاً']);
     if (!verifyCsrf($_POST['csrf'] ?? '')) $jsonOut(['ok' => false, 'msg' => 'رمز الأمان غير صحيح — أعد تحميل الصفحة']);
     $items = json_decode((string)$_POST['mehe_rows'], true);
     if (!is_array($items) || !$items) $jsonOut(['ok' => false, 'msg' => 'لا تعديلات']);
@@ -82,6 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mehe_rows'])) {
 /* ===== ⚖️ «وازِن» (2026-11-08 «بدي كل الخيارات متاحة»): اقتراح توازن (fetch → JSON) ثمّ تطبيقه بموافقته (apply=1) ===== */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mehe_balance'])) {
     if (!canEdit()) $jsonOut(['ok' => false, 'msg' => 'قراءة فقط']);
+    if (!empty($data['frozen'])) $jsonOut(['ok' => false, 'msg' => 'الموازنة مثبّتة (انبعتت للوزارة) — فكّ التثبيت أوّلاً']);
     if (!verifyCsrf($_POST['csrf'] ?? '')) $jsonOut(['ok' => false, 'msg' => 'رمز الأمان غير صحيح — أعد تحميل الصفحة']);
     $pB = mehePayroll($db, $ids, $sy, $data); $sB = meheSummary($data, $pB);
     $plan = meheBalancePlan($data, $pB, $sB, $_POST);
@@ -93,6 +96,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mehe_balance'])) {
     }
     unset($plan['data']);
     $jsonOut(['ok' => true] + $plan);
+}
+/* ===== ⚖️🤖 mehe-auto-20261201: إعداد التوزين التلقائي + 📌 التثبيت (بكبسة فقط — الطباعة لا تثبّت شيئاً) ===== */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['mehe_auto']) || isset($_POST['mehe_freeze']))) {
+    if (!canEdit()) $_SESSION['flash_error'] = 'قراءة فقط';
+    elseif (!verifyCsrf($_POST['csrf'] ?? '')) $_SESSION['flash_error'] = 'رمز الأمان غير صحيح — أعد تحميل الصفحة';
+    elseif (isset($_POST['mehe_freeze'])) {
+        if ((string)$_POST['mehe_freeze'] === '1') { $er = meheFreeze($db, $ids, $sy, $data, (string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? '')); if ($er !== '') $_SESSION['flash_error'] = $er; else $_SESSION['flash_success'] = 'تثبّتت الموازنة — ما بتتغيّر بعد اليوم إلّا إذا فكّيت التثبيت'; }
+        else { meheUnfreeze($db, $ids, $sy, $data); $_SESSION['flash_success'] = 'انفكّ التثبيت — الموازنة رجعت تقرا الرواتب الحيّة'; }
+    } elseif (!empty($data['frozen'])) $_SESSION['flash_error'] = 'الموازنة مثبّتة — فكّ التثبيت أوّلاً';
+    else {
+        $au = is_array($data['auto'] ?? null) ? $data['auto'] : [];
+        $au['on'] = !empty($_POST['on']) ? 1 : 0; $mo = (string)($_POST['mode'] ?? 'ccap'); $au['mode'] = isset(meheAutoModes()[$mo]) ? $mo : 'ccap';
+        if (isset($_POST['nun'])) $au['nun'] = mb_substr(trim((string)$_POST['nun']), 0, 120);
+        $data['auto'] = $au; meheSave($db, $ids, $sy, $data);
+        $_SESSION['flash_success'] = $au['on'] ? 'التوزين التلقائي شغّال: ' . meheAutoModes()[$au['mode']] : 'التوزين التلقائي موقَّف';
+    }
+    header('Location: ' . BASE_URL . 'pages/mehe_budget.php'); exit;
 }
 /* ===== 🏛️🖥️ الوثائق المطلوبة (القسم 12): رفع ملف لوثيقة / حذفه — PDF أو صورة، يُخزَّن بـuploads/mehe ===== */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && canEdit() && isset($_POST['mehe_doc'])) {
@@ -129,6 +149,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && canEdit() && isset($_POST['mehe_doc
 $pKey = 'mehe_p|' . md5(json_encode([$ids, $sy, $data]));
 $p = msaFpCacheGet($pKey);
 if (!is_array($p)) { $p = mehePayroll($db, $ids, $sy, $data); msaFpCachePut($pKey, $p); }
+// ⚖️🤖 mehe-auto-20261201 «بدّي إذا تغيّر شي بالراتب أو القسط أو عدد الأولاد أو أيّ شي توزن حالها ضمن القانون»: عند كل فتح/تصدير؛ حساب القراءة فقط يوزّن للعرض بلا حفظ
+$autoRes = null; try { $autoRes = meheAutoRun($db, $ids, $sy, $data, $p, canEdit()); } catch (Throwable $e) { $autoRes = ['ok' => false, 'why' => 'خطأ بالتوزين التلقائي: ' . $e->getMessage(), 'changes' => [], 'cause' => '', 'notes' => []]; }
+$frozen = is_array($data['frozen'] ?? null) ? $data['frozen'] : null; $frozenDrift = null;
+if ($frozen && ($_GET['export'] ?? '') === '') { try { $frozenDrift = (float)meheSummary($data, mehePayrollLive($db, $ids, $sy, $data))['abL'] - (float)meheSummary($data, $p)['abL']; } catch (Throwable $e) {} }
 // 🏛️🖥️ سطر «فرق الرسوم الدراسية عن العام الماضي»: متوسّط آخر موازنة محفوظة سابقة
 $prevSaved = mehePrevSaved($db, $ids, $sy);
 if ($prevSaved) $data['_prev_avg'] = meheAvgFeeFromData($prevSaved['data']);
@@ -197,7 +221,7 @@ $empList->execute([$sy]);
 $empList = $empList->fetchAll();
 $excludedIds = array_map('intval', (array)($data['excluded'] ?? []));
 $T = meheSectionTitles();
-$E = canEdit(); // ✏️ أزرار التعديل تظهر للمحرّرين فقط (حسابات المدارس قراءة)
+$E = canEdit() && empty($data['frozen']); // 📌 المثبّتة بلا أزرار تعديل · ✏️ أزرار التعديل تظهر للمحرّرين فقط (حسابات المدارس قراءة)
 ?>
 <style>
 /* 🏛️🖥️ شكل منصّة الوزارة: قائمة جانبية يمين + بطاقة بيضاء للقسم + رؤوس جداول خضراء زرقاء */
@@ -321,6 +345,34 @@ $E = canEdit(); // ✏️ أزرار التعديل تظهر للمحرّرين 
             <button type="button" class="btn btn-light sep-on" data-sep="1" onclick="meheSep(true)" title="54,000,000">بفواصل</button><button type="button" class="btn btn-light sep-off" data-sep="0" onclick="meheSep(false)" title="54000000 — للنسخ واللصق إلى موقع الوزارة">بلا فواصل</button>
         </span>
         <span class="text-muted" style="font-size:12.5px">جداول الأساتذة والموظفين والملخّص (أ، ب) تُقرأ من رواتب <?= e($sy) ?> تلقائياً (راتب الموظف الحالي × أشهر الراتب). المدرسة (أو مجموعة مدارس) والسنة من الأعلى<?= $multi ? '؛ الآن موازنة مجمّعة لـ' . count($schools) . ' مدارس' : '' ?>. فوق كل قسم «✏️ تعديل الصفحة» ثم «💾 حفظ الصفحة»؛ وقدّام كل سطر «✏️ تعديل» ثم «💾 حفظ». الأسطر المعدَّلة يدوياً لها «↺ تلقائي» للرجوع إلى الرواتب.<?= !empty($data['carried_from']) ? ' <strong>سنة جديدة:</strong> معلومات المدرسة والاستطلاع والهيكل والأشهر ومعرّفات الموظفين رُحِّلت من آخر موازنة محفوظة؛ النفقات والأقساط والمنح تُدخل من جديد.' : '' ?></span>
+    </div>
+</div>
+
+<?php /* ⚖️🤖 mehe-auto-ui-20261201: شريط التوزين التلقائي + التثبيت */
+$fmtA = fn($v) => number_format((float)$v);
+$autoOn = !empty($data['auto']['on']); $autoMode = (string)($data['auto']['mode'] ?? 'ccap'); $autoLast = $data['auto']['log'][0] ?? null; $okNow = meheAutoLegal($data, $p, $s); ?>
+<div class="card no-print mehe-autobar legal-bar" dir="rtl" style="border:2px solid <?= $frozen ? '#1d4ed8' : ($okNow ? '#16a34a' : '#b91c1c') ?>">
+    <div class="card-body" style="display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center;font-size:14px">
+    <?php if ($frozen): ?>
+        <span style="font-weight:800;color:#1d4ed8;font-size:15.5px"><i class="fas fa-thumbtack"></i> مثبّتة — انبعتت للوزارة</span>
+        <span>بتاريخ <b dir="ltr"><?= e((string)($frozen['at'] ?? '')) ?></b><?= !empty($frozen['by']) ? ' · ' . e((string)$frozen['by']) : '' ?> — ما بتتغيّر مهما تغيّر بالرواتب، والتعديل مقفول.</span>
+        <?php if ($frozenDrift !== null && abs($frozenDrift) >= 1): ?><span style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:4px 10px;font-weight:700">⚠ تغيّرت الرواتب بعد الإرسال: الفرق <bdi dir="ltr"><?= ($frozenDrift > 0 ? '+' : '−') . $fmtA(abs($frozenDrift)) ?></bdi> ل.ل بالسنة — الموازنة بقيت متل ما انبعتت</span><?php else: ?><span style="color:#15803d;font-weight:700">✓ الرواتب متل ما كانت يوم الإرسال</span><?php endif; ?>
+        <?php if (canEdit()): ?><form method="post" style="margin:0;margin-inline-start:auto" onsubmit="return confirm('فكّ التثبيت؟\n\nالموازنة بترجع تقرا الرواتب الحيّة وتوزن لحالها.');"><input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="mehe_freeze" value="0"><button class="btn btn-warning"><i class="fas fa-lock-open"></i> فكّ التثبيت</button></form><?php endif; ?>
+    <?php else: ?>
+        <span style="font-weight:800;font-size:15.5px;color:<?= $okNow ? '#15803d' : '#b91c1c' ?>"><i class="fas fa-balance-scale"></i> <?= $okNow ? 'موزونة ضمن القانون' : 'مش موزونة' ?> — أ+ب <bdi dir="ltr"><?= e(str_replace('.', ',', (string)$s['pctAB'])) ?>٪</bdi> · ج <bdi dir="ltr"><?= e(str_replace('.', ',', (string)$s['pctC'])) ?>٪</bdi></span>
+        <?php if ($E): ?>
+        <form method="post" style="margin:0;display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="mehe_auto" value="1">
+            <label style="font-weight:700;margin:0"><input type="checkbox" name="on" value="1" <?= $autoOn ? 'checked' : '' ?> onchange="this.form.submit()"> بتوزن لحالها</label>
+            <select name="mode" class="form-control" style="width:auto;display:inline-block;padding:4px 8px" onchange="this.form.submit()" title="من وين بينضبط الفرق"><?php foreach (meheAutoModes() as $mk => $ml): ?><option value="<?= e($mk) ?>" <?= $mk === $autoMode ? 'selected' : '' ?>><?= e($ml) ?></option><?php endforeach; ?></select>
+            <?php if ($autoMode === 'nun'): ?><select name="nun" class="form-control" style="width:auto;display:inline-block;padding:4px 8px" onchange="this.form.submit()" title="الراهبة اللي بينضبط راتبها"><option value="">— اختار الراهبة —</option><?php foreach ((array)$data['manual_admins'] as $ma): $nm = trim((string)($ma['name'] ?? '')); if ($nm === '') continue; ?><option <?= $nm === (string)($data['auto']['nun'] ?? '') || ((string)($data['auto']['nun'] ?? '') !== '' && mb_strpos($nm, (string)$data['auto']['nun']) !== false) ? 'selected' : '' ?>><?= e($nm) ?></option><?php endforeach; ?></select><?php endif; ?>
+        </form>
+        <form method="post" style="margin:0;margin-inline-start:auto" onsubmit="return confirm('تثبيت الموازنة؟\n\nبتكبسها بس بعد ما تبعت الموازنة للوزارة.\nمن هلّق ما بتتغيّر مهما تغيّر بالرواتب، والتعديل بيتقفل.\n(فيك تفكّ التثبيت بعدين.)');"><input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>"><input type="hidden" name="mehe_freeze" value="1"><button class="btn btn-primary" <?= $okNow ? '' : 'disabled title="لازم تكون موزونة أوّل"' ?>><i class="fas fa-thumbtack"></i> تثبيت — انبعتت للوزارة</button></form>
+        <?php else: ?><span><?= $autoOn ? 'بتوزن لحالها: ' . e(meheAutoModes()[$autoMode] ?? '') : '' ?></span><?php endif; ?>
+        <?php if ($autoRes && !$autoRes['ok']): ?><div style="flex-basis:100%;background:#fee2e2;border:1px solid #b91c1c;border-radius:10px;padding:8px 12px;font-weight:700;color:#7f1d1d">⚠ ما قدرت وزّنها لحالي: <?= e((string)$autoRes['why']) ?></div><?php endif; ?>
+        <?php if ($autoOn && $autoLast): ?><div style="flex-basis:100%;background:<?= $autoRes && $autoRes['ok'] ? '#dcfce7' : '#f1f5f9' ?>;border-radius:10px;padding:8px 12px">
+            <b><?= $autoRes && $autoRes['ok'] ? '✓ انوزنت لحالها هلّق' : 'آخر توزين تلقائي' ?></b> <bdi dir="ltr"><?= e((string)$autoLast['at']) ?></bdi><?= !empty($autoLast['cause']) ? ' — السبب: <bdi>' . e((string)$autoLast['cause']) . '</bdi>' : '' ?>
+            <ul style="margin:4px 18px 0 0;padding:0"><?php foreach ((array)($autoLast['changes'] ?? []) as $c): ?><li><?= e((string)$c[0]) ?>: <bdi dir="ltr"><?= $fmtA($c[1]) ?></bdi> ⇐ <b><bdi dir="ltr"><?= $fmtA($c[2]) ?></bdi></b></li><?php endforeach; ?><?php foreach ((array)($autoLast['notes'] ?? []) as $nt): ?><li style="color:#475569"><?= e((string)$nt) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
+    <?php endif; ?>
     </div>
 </div>
 

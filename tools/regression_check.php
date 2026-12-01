@@ -12352,6 +12352,44 @@ try {
         $okStore && $okPack && $okPages && $oldNoFile && $okSrcC, 'store=' . (int)$okStore . ' pack=' . (int)$okPack . ' pages=' . (int)$okPages . ' oldNoFile=' . (int)$oldNoFile . ' src=' . (int)$okSrcC);
 } catch (Throwable $e) { check('🗂️ (2026-12-01) نسخة مطابقة عن كل رسالة مرسَلة', false, $e->getMessage()); }
 
+/* ⚖️🤖 (2026-12-01 «ليش ما توزن لحالها» ⇒ «بدّي إذا تغيّر شي بالراتب أو القسط أو عدد الأولاد أو أيّ شي توزن حالها ضمن القانون» + «وقت بطبعها مش معناتا انبعتت للوزارة»):
+ *   التوزين التلقائي (includes/mehe_auto.php) بالذاكرة فقط على موازنة مكسيموس 2025-2026 — لا شيء يُحفَظ. */
+try {
+    $dA = meheLoad($db, [2], '2025-2026'); unset($dA['frozen'], $dA['auto']); $dA['excluded'] = []; $dA['overrides'] = ['emp' => [], 'months' => [], 'sum' => []];
+    $pA = mehePayroll($db, [2], '2025-2026', $dA); $sA0 = meheSummary($dA, $pA); $conA = meheConMin($pA);
+    // أقساط تجعل الموازنة تركب: الإيراد = أ+ب ÷ 0,62 + نهاية خدمة مريحة
+    $nRows = max(1, count($dA['revenues'])); $target = $sA0['abL'] / 0.62 + $conA + 2000000000;
+    foreach ($dA['revenues'] as $i => $r) { $dA['revenues'][$i]['students'] = 20; $dA['revenues'][$i]['fee_ll'] = ceil($target / $nRows / 20 / 1000) * 1000; $dA['revenues'][$i]['fee_usd'] = 0; if (trim((string)($r['class'] ?? '')) === '') $dA['revenues'][$i]['class'] = 'صفّ ' . $i; }
+    $dA['grants'] = []; $dA['severance'] = [];
+    $legalA = function (array $pl) { $s = $pl['s']; return $pl['ok'] && abs($s['diffL']) < 1 && $s['okRatio'] && $s['pctAB'] >= 65 && (float)$pl['data']['expenses']['eos_contr']['ll'] >= meheConMin($pl['p']) - 0.5 && !array_filter($pl['data']['expenses'], fn($v) => (float)($v['ll'] ?? 0) < 0); };
+    $okModes = true; $whyA = '';
+    foreach (['ccap', 'aid'] as $mA) {
+        $x = $dA; $x['auto'] = ['on' => 1, 'mode' => $mA]; $sx = meheSummary($x, $pA);
+        $pl = meheAutoPlan($db, [2], '2025-2026', $x, $pA, $sx); $again = meheAutoPlan($db, [2], '2025-2026', $pl['data'], $pl['p'], $pl['s']);
+        $sameRev = json_encode($pl['data']['revenues']) === json_encode($x['revenues']);
+        $o = $legalA($pl) && $pl['changed'] && !$again['changed'] && $again['ok'] && $sameRev; $okModes = $okModes && $o; $whyA .= " $mA=" . (int)$o . '(' . $pl['s']['pctAB'] . ')';
+        if ($mA === 'ccap') {   // زاد عدد الأولاد ⇒ يوزّن من جديد، والأقساط والعدد لا يُمسّان
+            $y = $pl['data']; $y['revenues'][0]['students'] += 10; $p2 = meheAutoPlan($db, [2], '2025-2026', $y, $pl['p'], meheSummary($y, $pl['p']));
+            $o2 = $legalA($p2) && $p2['changed'] && (int)$p2['data']['revenues'][0]['students'] === (int)$y['revenues'][0]['students']; $okModes = $okModes && $o2; $whyA .= ' kids=' . (int)$o2;
+        }
+    }
+    // الإيرادات لا تكفي ⇒ يرفض بلا أيّ تغيير وبرسالة فيها القسط اللازم
+    $z = $dA; $z['auto'] = ['on' => 1, 'mode' => 'ccap']; foreach ($z['revenues'] as $i => $r) $z['revenues'][$i]['fee_ll'] = 1000000;
+    $plZ = meheAutoPlan($db, [2], '2025-2026', $z, $pA, meheSummary($z, $pA)); $okNo = !$plZ['ok'] && $plZ['data'] === $z && mb_strpos($plZ['why'], 'القسط الوسطي') !== false;
+    // غير مفعَّل ⇒ لا يلمس شيئاً (موازنات السنين السابقة)؛ مثبّتة ⇒ ترجع جداولها المحفوظة ولا تُوزَّن
+    $off = $dA; $pOff = $pA; $okOff = meheAutoRun($db, [2], '2025-2026', $off, $pOff, false) === null && $off === $dA;
+    $fz = $dA; $fz['auto'] = ['on' => 1, 'mode' => 'ccap']; $fz['frozen'] = ['at' => 'x', 'p' => $pA]; $fz['manual_admins'][] = ['name' => 'REG بعد التثبيت', 'mode' => 'دوام كامل', 'type' => 'عادي', 'base' => 9000000, 'extra_ll' => 0];
+    $pF = $pA; $fzB = $fz; $okFz = mehePayroll($db, [2], '2025-2026', $fz) === $pA && meheSummary($fz, mehePayrollLive($db, [2], '2025-2026', $fz))['abL'] > $sA0['abL'] + 1000000 && meheAutoRun($db, [2], '2025-2026', $fz, $pF, false) === null && $fz === $fzB;
+    $pgA = (string)file_get_contents($PROJ . '/pages/mehe_budget.php');
+    $okSrcA = strpos($pgA, "meheAutoRun(\$db, \$ids, \$sy, \$data, \$p, canEdit())") !== false && substr_count($pgA, "'الموازنة مثبّتة (انبعتت للوزارة) — فكّ التثبيت أوّلاً'") === 3
+        && strpos($pgA, 'mehe-autobar legal-bar') !== false && strpos($pgA, "\$E = canEdit() && empty(\$data['frozen']);") !== false && strpos($pgA, 'name="mehe_freeze" value="1"') !== false
+        && strpos((string)file_get_contents($PROJ . '/includes/mehe_budget.php'), "if (isset(\$data['frozen']['p']) && is_array(\$data['frozen']['p'])) return \$data['frozen']['p'];") !== false
+        && strpos((string)file_get_contents($PROJ . '/includes/mehe_auto.php'), "if (empty(\$data['auto']['on']) || !empty(\$data['frozen'])) return null;") !== false;
+    $hA = renderPage('pages/mehe_budget.php', [], [], [2], '', '2025-2026');
+    $okPgA = strpos($hA, 'mehe-autobar') !== false && stripos($hA, 'Fatal error') === false && strpos($hA, 'window.print()') !== false && strpos($hA, 'onclick="window.print()"') !== false;
+    check('⚖️🤖 (2026-12-01) موازنة الوزارة توزن لحالها ضمن القانون (أ+ب ≥ 65٪، ج ≤ 35٪، نهاية الخدمة ≥ حدّها) عند تغيّر الرواتب/الأقساط/عدد الأولاد، ثابتة عند التكرار، لا تمسّ الأقساط والعدد، ترفض برسالة إن لا تركب؛ غير المفعَّلة والمثبّتة لا تُلمَسان؛ التثبيت بكبسة فقط (الطباعة لا تثبّت)',
+        $okModes && $okNo && $okOff && $okFz && $okSrcA && $okPgA, 'modes:' . $whyA . ' refuse=' . (int)$okNo . ' off=' . (int)$okOff . ' frozen=' . (int)$okFz . ' src=' . (int)$okSrcA . ' page=' . (int)$okPgA);
+} catch (Throwable $e) { check('⚖️🤖 (2026-12-01) موازنة الوزارة توزن لحالها', false, $e->getMessage() . ' @' . $e->getLine()); }
 /* ⏱️ قياس الوقت (اختياري: REG_TIMING=1) */
 if (getenv('REG_TIMING')) {
     $tl = "sec\trender_sec\trenders\tcheck\n";
