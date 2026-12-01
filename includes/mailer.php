@@ -324,12 +324,17 @@ function programMailSend($to, $subject, $body, array $attachments = [], $isHtml 
  * 🚪 الباب الواحد لإرسال الإيميل بكل البرنامج: يختار المصدر حسب خيار المدرسة، ويرجع للبديل إذا فشل الأوّل.
  * @return array [bool ok, string error, string via ('program'|'smtp'), string fromAddress]
  */
-function msaSendMail($to, $subject, $body, array $attachments = [], $isHtml = false, $schoolId = null, $fromName = ''): array {
+function msaSendMail($to, $subject, $body, array $attachments = [], $isHtml = false, $schoolId = null, $fromName = '', array $opt = []): array {
     // 📬 (2026-10-19) الرسالة نفسها (المستلِم + الموضوع + الملف) خلال دقيقتين لا تُرسَل مرّتين — تُعاد نتيجة الأولى (via = 'dup')
     $dupKey = msaMailDupKey($to, $subject, $attachments, $body);
     if ($prev = msaMailRecentDuplicate($dupKey)) return [true, '', 'dup', (string)$prev['via']];
     $r = msaSendMailInner($to, $subject, $body, $attachments, $isHtml, $schoolId, $fromName);
+    $GLOBALS['msa_mail_log_id'] = '';
     msaMailLogWrite($to, $subject, $attachments, $schoolId, $r, $dupKey);
+    // 🗂️ (2026-12-01 «كيف بشوف الرسالة اللي انبعتت بوقتها، لأنّي بكون غيّرت بالبرنامج») نسخة مطابقة عن الرسالة وملفّاتها تُحفَظ لحظة الإرسال
+    //    وتُفتَح من سجلّ الإيميلات كما خرجت بالحرف. $opt['no_copy'] = رسالة فيها كلمة سرّ (لا تُحفَظ) · $opt['copy_files'] = ملفّ أُرسل برابط لا مرفقاً.
+    if (!empty($r[0]) && empty($opt['no_copy']) && !empty($GLOBALS['msa_mail_log_id']))
+        msaMailCopyStore((string)$GLOBALS['msa_mail_log_id'], $to, (string)$subject, (string)$body, (bool)$isHtml, array_merge($attachments, (array)($opt['copy_files'] ?? [])));
     return $r;
 }
 function msaSendMailInner($to, $subject, $body, array $attachments, $isHtml, $schoolId, $fromName): array {
@@ -430,6 +435,8 @@ function ensureMailLogTable(): void {
         ) DEFAULT CHARSET=utf8mb4");
         $db = getDB();
         if (!msaHasCol($db, 'mail_log', 'share_token')) $db->exec("ALTER TABLE mail_log ADD COLUMN share_token CHAR(32) NULL AFTER file_name, ADD KEY (share_token)");
+        // 🗂️ (2026-12-01) copy_n = عدد ملفّات النسخة المحفوظة عن الرسالة (0 = نصّ فقط · NULL = لا نسخة) — الملفّات نفسها بـuploads/mail_sent/<id>
+        if (!msaHasCol($db, 'mail_log', 'copy_n')) $db->exec("ALTER TABLE mail_log ADD COLUMN copy_n SMALLINT NULL AFTER share_token");
         // 📦 الملفات المشارَكة برابط (الكبيرة) — الملف نفسه على الموقع uploads/share، والصفّ يندمج بالمزامنة (مفتاح نصّي)
         $db->exec("CREATE TABLE IF NOT EXISTS shared_files (
             token CHAR(32) NOT NULL PRIMARY KEY,
@@ -496,6 +503,152 @@ function msaSharePurgeExpired(): void {
             $db->prepare("DELETE FROM shared_files WHERE token = ?")->execute([$o['token']]);
         }
     } catch (Throwable $e) {}
+}
+/* ═══ 🗂️ (2026-12-01 «كيف بشوف الرسالة اللي انبعتت بوقتها، لأنّي بكون غيّرت بالبرنامج، إذا بدّي ارجع شوفها هونيك بالبرنامج») ═══
+ *  كل رسالة تخرج من البرنامج (إيميل أو واتساب) تُحفَظ نسخة مطابقة عنها لحظة الإرسال: النصّ + كل ملفّ كما أُرسل بالحرف، بـuploads/mail_sent/<رقم السجلّ>/
+ *  (meta.json + f0.bin، f1.bin… — المجلّد مقفول عن الفتح المباشر، والعرض من pages/mail_copy.php للمدير فقط). تغيير الداتا بعدها لا يمسّ النسخة.
+ *  القاعدة تتزامن والملفّات لا ⇒ نسخة الكمبيوتر تدفع نسخها للموقع بالنبض الخلفي (_pending.txt)، وتسحب من الموقع ما ليس عندها عند أوّل عرض.
+ *  الرسائل الأقدم من هذا التاريخ: msaMailCopyRebuild() يبنيها من الملفّ المشارَك (uploads/share) ومن خدمة الإرسال ما دامت تحفظها. */
+const MSA_MAIL_COPY_MAX = 30 * 1024 * 1024;
+function msaMailCopyRoot(): string {
+    $d = dirname(__DIR__) . '/uploads/mail_sent';
+    if (!is_dir($d)) @mkdir($d, 0775, true);
+    if (!is_file($d . '/.htaccess')) @file_put_contents($d . '/.htaccess', "Require all denied\n");
+    return $d;
+}
+function msaMailCopyId(string $logId): string { return substr((string)preg_replace('/[^0-9a-z]/', '', strtolower($logId)), 0, 24); }
+function msaMailCopyDir(string $logId): string { return msaMailCopyRoot() . '/' . msaMailCopyId($logId); }
+/** يحفظ النسخة (نصّ + ملفّات) ويكتب عددها بالسجلّ. @return int عدد الملفّات المحفوظة، أو -1 إن تعذّر */
+function msaMailCopyStore(string $logId, $to, string $subject, string $body, bool $isHtml, array $attachments, bool $queuePush = true): int {
+    try {
+        $id = msaMailCopyId($logId); if ($id === '') return -1;
+        $dir = msaMailCopyDir($id);
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true)) return -1;
+        $files = [];
+        foreach ($attachments as $a) {
+            $data = (string)($a['data'] ?? '');
+            if ($data === '' || strlen($data) > MSA_MAIL_COPY_MAX) continue;
+            $stored = 'f' . count($files) . '.bin';   // اسم محايد على القرص؛ الاسم والنوع الحقيقيان بـmeta
+            if (@file_put_contents($dir . '/' . $stored, $data) === false) continue;
+            $files[] = ['name' => mb_substr((string)($a['name'] ?? 'file'), 0, 255), 'mime' => mb_substr((string)($a['mime'] ?? 'application/octet-stream'), 0, 100),
+                        'size' => strlen($data), 'md5' => md5($data), 'stored' => $stored];
+        }
+        $meta = ['id' => $id, 'saved_at' => date('Y-m-d H:i:s'), 'to' => implode(', ', (array)$to), 'subject' => $subject, 'is_html' => $isHtml, 'body' => $body, 'files' => $files];
+        $json = json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        if ($json === false || @file_put_contents($dir . '/meta.json', $json) === false) return -1;
+        ensureMailLogTable();
+        getDB()->prepare("UPDATE mail_log SET copy_n = ? WHERE id = ?")->execute([count($files), $logId]);
+        if ($queuePush && msaMailCopyIsMirror()) @file_put_contents(msaMailCopyRoot() . '/_pending.txt', $id . "\n", FILE_APPEND | LOCK_EX);
+        return count($files);
+    } catch (Throwable $e) { return -1; }
+}
+/** هذه النسخة مرآة (كمبيوتر/سيرفر المدرسة) لها موقع تدفع إليه وتسحب منه؟ */
+function msaMailCopyIsMirror(): bool { return !msaIsOnlineHost() && defined('ONLINE_SYNC_URL') && defined('ONLINE_SYNC_USER') && function_exists('curl_init'); }
+function msaMailCopyMeta(string $logId): ?array {
+    $f = msaMailCopyDir($logId) . '/meta.json';
+    if (msaMailCopyId($logId) === '' || !is_file($f)) return null;
+    $m = json_decode((string)file_get_contents($f), true);
+    return is_array($m) && isset($m['files']) && is_array($m['files']) ? $m : null;
+}
+/** ملفّ من النسخة: [path, name, mime, size] أو null */
+function msaMailCopyFile(string $logId, int $n): ?array {
+    $m = msaMailCopyMeta($logId); $f = $m['files'][$n] ?? null;
+    if (!$f || !preg_match('/^f\d+\.bin$/', (string)($f['stored'] ?? ''))) return null;
+    $p = msaMailCopyDir($logId) . '/' . $f['stored'];
+    return is_file($p) ? [$p, (string)$f['name'], (string)$f['mime'], (int)filesize($p)] : null;
+}
+/** النسخة كاملة بحزمة واحدة (للنقل بين الموقع والمرآة) */
+function msaMailCopyPack(string $logId): ?array {
+    $m = msaMailCopyMeta($logId); if (!$m) return null;
+    foreach ($m['files'] as $i => $f) { $x = msaMailCopyFile($logId, $i); if (!$x) return null; $m['files'][$i]['data'] = base64_encode((string)file_get_contents($x[0])); }
+    return $m;
+}
+/** يخزّن حزمة واصلة من النسخة الأخرى (لا يدهس نسخة موجودة) */
+function msaMailCopyUnpack(array $pack): bool {
+    $id = msaMailCopyId((string)($pack['id'] ?? '')); if ($id === '') return false;
+    if (msaMailCopyMeta($id)) return true;
+    $att = [];
+    foreach ((array)($pack['files'] ?? []) as $f) {
+        $data = base64_decode((string)($f['data'] ?? ''), true); if ($data === false || $data === '') return false;
+        $att[] = ['name' => (string)($f['name'] ?? 'file'), 'mime' => (string)($f['mime'] ?? 'application/octet-stream'), 'data' => $data];
+    }
+    return msaMailCopyStore($id, (string)($pack['to'] ?? ''), (string)($pack['subject'] ?? ''), (string)($pack['body'] ?? ''), !empty($pack['is_html']), $att, false) >= 0;
+}
+/** المرآة تسحب النسخة من الموقع (الموقع يبنيها من القديم إن لزم) */
+function msaMailCopyFetchOnline(string $logId): bool {
+    if (!msaMailCopyIsMirror()) return false;
+    [$out, $code] = msaOnlineRequest('pages/mail_copy.php?pack=1&id=' . rawurlencode(msaMailCopyId($logId)), [], 120);
+    if ($out === false || $code !== 200) return false;
+    $r = json_decode((string)$out, true);
+    return is_array($r) && !empty($r['ok']) && is_array($r['pack'] ?? null) && msaMailCopyUnpack($r['pack']);
+}
+function msaMailCopyPushDue(): bool { $f = dirname(__DIR__) . '/uploads/mail_sent/_pending.txt'; return is_file($f) && filesize($f) > 0 && msaMailCopyIsMirror(); }
+/** المرآة تدفع نسخها الجديدة إلى الموقع (من النبض الخلفي — لا تؤخّر الإرسال). يرجع عدد المدفوعة. */
+function msaMailCopyPushPending(int $max = 3): int {
+    if (!msaMailCopyPushDue()) return 0;
+    $f = msaMailCopyRoot() . '/_pending.txt';
+    $ids = array_values(array_unique(array_filter(array_map('trim', explode("\n", (string)@file_get_contents($f))))));
+    @file_put_contents($f, '', LOCK_EX);   // تُفرَّغ أوّلاً كي لا تدفعها صفحتان معاً؛ ما لم يُدفَع يُعاد بآخرها
+    $done = 0; $left = [];
+    foreach ($ids as $i => $id) {
+        if ($i >= $max) { $left[] = $id; continue; }
+        $pack = msaMailCopyPack($id); if (!$pack) continue;   // نسخة ناقصة لا تُعاد للأبد
+        [$out, $code] = msaOnlineRequest('pages/mail_copy.php?put=1', [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($pack, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), CURLOPT_HTTPHEADER => ['Content-Type: application/json']], 180);
+        $r = ($out !== false && $code === 200) ? json_decode((string)$out, true) : null;
+        if (is_array($r) && !empty($r['ok'])) $done++; else $left[] = $id;
+    }
+    if ($left) @file_put_contents($f, implode("\n", $left) . "\n", FILE_APPEND | LOCK_EX);
+    return $done;
+}
+/** طلب GET من خدمة الإرسال ⇒ مصفوفة أو null */
+function resendApiGet(string $path): ?array {
+    $rc = programRelayConfig(); if (!$rc || !function_exists('curl_init')) return null;
+    $c = curl_init('https://api.resend.com/' . ltrim($path, '/'));
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $rc['pass']], CURLOPT_SSL_VERIFYPEER => true]);
+    $out = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); curl_close($c);
+    if ($out === false || $code !== 200) return null;
+    $r = json_decode((string)$out, true);
+    return is_array($r) ? $r : null;
+}
+/** رسالة بلا نسخة (أقدم من 2026-12-01): تُبنى نسختها من الملفّ المشارَك على الموقع ومن خدمة الإرسال (النصّ + المرفقات ما دامت محفوظة عندها).
+ *  @param array $row صفّ mail_log. @return bool هل صارت لها نسخة */
+function msaMailCopyRebuild(array $row): bool {
+    $id = (string)($row['id'] ?? ''); if ($id === '') return false;
+    if (msaMailCopyMeta($id)) return true;
+    try {
+        $att = []; $body = ''; $isHtml = false;
+        $tok = (string)($row['share_token'] ?? '');
+        if ($tok === '' && trim((string)($row['file_name'] ?? '')) === '') return false;   // 🔐 رسالة قديمة بلا ملفّ (قد تكون كلمة سرّ/دخول) لا تُسترجَع من الخدمة
+        if (preg_match('/^[a-f0-9]{32}$/', $tok)) {
+            $fs = glob(msaShareDir() . '/' . $tok . '.*') ?: [];
+            if ($fs && is_file($fs[0]) && filesize($fs[0]) <= MSA_MAIL_COPY_MAX) {
+                $st = getDB()->prepare("SELECT file_name, mime FROM shared_files WHERE token = ?"); $st->execute([$tok]); $sf = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+                $att[] = ['name' => (string)($sf['file_name'] ?? '') ?: ((string)($row['file_name'] ?? '') ?: basename($fs[0])), 'mime' => (string)($sf['mime'] ?? '') ?: 'application/pdf', 'data' => (string)file_get_contents($fs[0])];
+            }
+        }
+        $pid = (string)($row['provider_id'] ?? '');
+        if ($pid !== '' && strpos((string)($row['via'] ?? ''), 'resend') !== false && ($em = resendApiGet('emails/' . rawurlencode($pid)))) {
+            $body = (string)($em['text'] ?? ''); if (trim($body) === '') { $body = (string)($em['html'] ?? ''); $isHtml = $body !== ''; }
+            if (!$att && trim((string)($row['file_name'] ?? '')) !== '' && ($ls = resendApiGet('emails/' . rawurlencode($pid) . '/attachments'))) {
+                foreach ((array)($ls['data'] ?? []) as $a) {
+                    $u = (string)($a['download_url'] ?? ''); if (strpos($u, 'https://') !== 0 || (int)($a['size'] ?? 0) > MSA_MAIL_COPY_MAX) continue;
+                    $c = curl_init($u); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 90, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_FOLLOWLOCATION => true, CURLOPT_SSL_VERIFYPEER => true]);
+                    $data = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); curl_close($c);
+                    if ($data !== false && $code === 200 && $data !== '') $att[] = ['name' => (string)($a['filename'] ?? 'file'), 'mime' => (string)($a['content_type'] ?? 'application/octet-stream'), 'data' => $data];
+                }
+            }
+        }
+        if (!$att && trim($body) === '') return false;
+        return msaMailCopyStore($id, (string)($row['to_addr'] ?? ''), (string)($row['subject'] ?? ''), $body, $isHtml, $att) >= 0;
+    } catch (Throwable $e) { return false; }
+}
+/** النسخة للعرض: الموجودة هنا، وإلا من الموقع (للمرآة)، وإلا تُبنى من القديم. @return array|null meta */
+function msaMailCopyGet(array $row): ?array {
+    $id = (string)($row['id'] ?? '');
+    if ($m = msaMailCopyMeta($id)) return $m;
+    if (msaMailCopyFetchOnline($id) && ($m = msaMailCopyMeta($id))) return $m;
+    if (msaMailCopyRebuild($row)) return msaMailCopyMeta($id);
+    return null;
 }
 function msaHumanSize(int $b): string { return $b >= 1048576 ? nfc($b / 1048576, 1, true) . ' MB' : ($b >= 1024 ? round($b / 1024) . ' KB' : $b . ' B'); }
 function msaMailDupKey($to, $subject, array $attachments, $body): string {

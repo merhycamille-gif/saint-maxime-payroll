@@ -15,5 +15,5 @@ session_write_close();
 @set_time_limit(60);
 $id = preg_replace('/[^0-9a-f]/', '', (string)($_GET['id'] ?? ''));
 if ($id !== '') { echo json_encode(msaMailLogCheckOne($id), JSON_UNESCAPED_UNICODE); exit; }
-if (isset($_GET['auto'])) { echo json_encode(['ok' => true, 'refreshed' => msaMailLogAutoRefresh()]); exit; }
+if (isset($_GET['auto'])) { echo json_encode(['ok' => true, 'refreshed' => msaMailLogAutoRefresh(), 'pushed' => isAdmin() ? msaMailCopyPushPending(3) : 0]); exit; }   // 🗂️ (2026-12-01) + نسخ الرسائل المحفوظة على المرآة تُدفَع للموقع
 echo json_encode(['ok' => false, 'label' => 'طلب غير صالح'], JSON_UNESCAPED_UNICODE);

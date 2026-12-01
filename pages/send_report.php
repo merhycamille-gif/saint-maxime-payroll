@@ -45,7 +45,8 @@ $settingsUrl = BASE_URL . 'pages/email_settings.php';
 
 // 📧 (2026-10-12) الباب الواحد: إيميل البرنامج (MSA Payroll ‹noreply@الموقع›) أو إيميل المدرسة حسب خيار المدرسة بصفحة المدارس، مع بديل تلقائي
 $schoolId = (!isAllSchools() && currentSchool()) ? (int)currentSchool()['id'] : null;
-[$ok, $err, $via, $fromAddr] = msaSendMail($to, $subject, $text, $att, false, $schoolId, $schoolName !== '' ? $schoolName : '');
+[$ok, $err, $via, $fromAddr] = msaSendMail($to, $subject, $text, $att, false, $schoolId, $schoolName !== '' ? $schoolName : '',
+    $big ? ['copy_files' => [['name' => $name, 'data' => $data, 'mime' => 'application/pdf']]] : []);   // 🗂️ (2026-12-01) الملفّ المرسَل برابط يُحفَظ بنسخة الرسالة أيضاً
 $logUrl = BASE_URL . 'pages/mail_log.php';
 if ($ok && $via === 'dup') $out(true, 'هذه الرسالة نفسها أُرسلت إلى ' . $to . ' قبل أقلّ من دقيقتين — لم تُكرَّر. تابع وصولها بسجلّ الإيميلات.', ['log' => $logUrl, 'dup' => 1]);
 if ($ok) {

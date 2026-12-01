@@ -55,6 +55,7 @@ try {
                   'whatsapp', $r['ok'] ? mb_substr($r['id'], 0, 80) : null, $r['ok'] ? 'wa_sent' : 'failed', $r['ok'] ? null : $r['err'], $r['ok'] ? $dup : null]);
 } catch (Throwable $e) {}
 if ($r['ok']) {
+    msaMailCopyStore($logId, msaWaPretty($to), $title, '', false, [['name' => $name, 'data' => $data, 'mime' => 'application/pdf']]);   // 🗂️ (2026-12-01) نسخة مطابقة عن الملفّ المرسَل — تُفتَح من السجلّ
     try { logAudit('send_report_whatsapp', 'settings', 0, null, ['to' => $to, 'title' => $title, 'file' => $name, 'size' => strlen($data), 'wamid' => $r['id']]); } catch (Throwable $e) {}
     $out(true, 'أُرسل الملف ' . $name . ' بالواتساب إلى ' . msaWaPretty($to) . '.', ['log' => BASE_URL . 'pages/mail_log.php', 'to' => msaWaPretty($to)]);
 }

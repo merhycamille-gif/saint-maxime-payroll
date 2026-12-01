@@ -195,7 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         else {
             $pw = (string)($u['pw_known'] ?? '');
             $subject = 'MSA Payroll — Accès et icône / دخول البرنامج — ' . ($s['name_fr'] ?: $s['name_ar']);
-            [$ok, $errm] = msaSendMail($to, $subject, saMessageText($s, $u, $pw, true), [], true, $sid);
+            [$ok, $errm] = msaSendMail($to, $subject, saMessageText($s, $u, $pw, true), [], true, $sid, '', ['no_copy' => true]);   // 🗂️🔐 (2026-12-01) فيها كلمة السرّ ⇒ لا تُحفَظ نسختها
             if ($ok) { $_SESSION['flash_success'] = 'أُرسل إلى ' . $to . ' / Envoyé à ' . $to; if (function_exists('logAudit')) logAudit('school_access_mail', 'users', (int)$u['id'], null, $to); }
             else $_SESSION['flash_error'] = 'فشل الإرسال / Échec : ' . $errm;
         }

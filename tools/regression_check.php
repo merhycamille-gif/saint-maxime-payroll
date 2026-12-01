@@ -12322,6 +12322,36 @@ try {
 
 
 
+/* 🗂️ (2026-12-01 «كيف بشوف الرسالة اللي انبعتت بوقتها، لأنّي بكون غيّرت بالبرنامج، إذا بدّي ارجع شوفها هونيك بالبرنامج»)
+ *    كل رسالة تخرج (إيميل/واتساب) تُحفَظ نسخة مطابقة عنها لحظة الإرسال (uploads/mail_sent/<id>: meta.json + f0.bin… مقفول عن الفتح المباشر) وتُفتَح من
+ *    سجلّ الإيميلات بكبسة «عرض» (pages/mail_copy.php، للمدير). رسالة كلمة السرّ لا تُحفَظ. القديمة تُسترجَع من الملفّ المشارَك/خدمة الإرسال إن بقيت. */
+try {
+    $idC = 'regcp' . substr(bin2hex(random_bytes(10)), 0, 19); $pdfC = "%PDF-1.4\n" . random_bytes(1500); $pendF = $PROJ . '/uploads/mail_sent/_pending.txt'; $pend0 = is_file($pendF) ? (string)file_get_contents($pendF) : null;
+    $db->prepare("INSERT INTO mail_log (id, created_at, sent_by, to_addr, subject, file_name, via, status) VALUES (?,?,?,?,?,?,?,?)")->execute([$idC, date('Y-m-d H:i:s'), 'reg', 'x@example.com', 'Sujet copie REG', 'bulletin reg.pdf', 'resend_api', 'sent']);
+    $nC = msaMailCopyStore($idC, ['x@example.com'], 'Sujet copie REG', "سطر النصّ REG\n<b>x</b>", false, [['name' => 'bulletin reg.pdf', 'data' => $pdfC, 'mime' => 'application/pdf'], ['name' => 'vide', 'data' => '']], false);
+    $mC = msaMailCopyMeta($idC); $fC = msaMailCopyFile($idC, 0);
+    $okStore = $nC === 1 && $mC && count($mC['files']) === 1 && $fC && file_get_contents($fC[0]) === $pdfC && $fC[1] === 'bulletin reg.pdf' && basename($fC[0]) === 'f0.bin'
+        && (int)$db->query("SELECT copy_n FROM mail_log WHERE id = " . $db->quote($idC))->fetchColumn() === 1 && msaMailCopyFile($idC, 3) === null
+        && is_file($PROJ . '/uploads/mail_sent/.htaccess') && strpos((string)file_get_contents($PROJ . '/uploads/mail_sent/.htaccess'), 'Require all denied') !== false
+        && msaMailCopyId('../../x/Y') === 'xy' && (is_file($pendF) ? (string)file_get_contents($pendF) : null) === $pend0;
+    $pkC = msaMailCopyPack($idC); $okPack = $pkC && base64_decode((string)$pkC['files'][0]['data']) === $pdfC && msaMailCopyUnpack($pkC) === true;   // موجودة ⇒ لا تُدهَس
+    $logC = renderPage('pages/mail_log.php', [], []); $viewC = renderPage('pages/mail_copy.php', ['id' => $idC], []);
+    $okPages = strpos($logC, 'pages/mail_copy.php?id=' . $idC) !== false && strpos($logC, 'Copie') !== false
+        && strpos($viewC, 'bulletin reg.pdf') !== false && strpos($viewC, 'سطر النصّ REG') !== false && strpos($viewC, '&lt;b&gt;x&lt;/b&gt;') !== false && strpos($viewC, 'mail_copy.php?id=' . $idC . '&amp;f=0') !== false && strpos($viewC, 'FATAL') === false;
+    $oldNoFile = msaMailCopyRebuild(['id' => 'regcpnofile', 'share_token' => '', 'file_name' => '', 'provider_id' => 'x', 'via' => 'resend_api']) === false;   // قديمة بلا ملفّ (قد تكون كلمة سرّ) لا تُسترجَع
+    $db->prepare("DELETE FROM mail_log WHERE id = ?")->execute([$idC]);
+    foreach (glob($PROJ . '/uploads/mail_sent/' . $idC . '/*') ?: [] as $gf) @unlink($gf); @rmdir($PROJ . '/uploads/mail_sent/' . $idC);
+    $mlC = (string)file_get_contents($PROJ . '/includes/mailer.php'); $mcC = (string)file_get_contents($PROJ . '/pages/mail_copy.php');
+    $okSrcC = strpos($mlC, "if (!empty(\$r[0]) && empty(\$opt['no_copy']) && !empty(\$GLOBALS['msa_mail_log_id']))") !== false && strpos($mlC, "ADD COLUMN copy_n SMALLINT NULL") !== false
+        && strpos((string)file_get_contents($PROJ . '/pages/school_access.php'), "saMessageText(\$s, \$u, \$pw, true), [], true, \$sid, '', ['no_copy' => true]") !== false
+        && strpos((string)file_get_contents($PROJ . '/pages/send_whatsapp.php'), 'msaMailCopyStore($logId, msaWaPretty($to), $title') !== false
+        && strpos((string)file_get_contents($PROJ . '/pages/send_report.php'), "'copy_files' => [['name' => \$name, 'data' => \$data, 'mime' => 'application/pdf']]") !== false
+        && strpos($mcC, 'if (!isAdmin()) {') !== false && strpos($mcC, "in_array((int)\$row['school_id'], \$sel, true)") !== false && strpos($mcC, "header('X-Content-Type-Options: nosniff');") !== false
+        && strpos((string)file_get_contents($PROJ . '/pages/mail_status.php'), 'msaMailCopyPushPending(3)') !== false && strpos((string)file_get_contents($PROJ . '/includes/footer.php'), 'msaMailCopyPushDue()') !== false;
+    check('🗂️ (2026-12-01) نسخة مطابقة عن كل رسالة مرسَلة: تُحفَظ لحظة الإرسال (ملفّ بالحرف + نصّ)، مقفولة عن الفتح المباشر، كبسة «عرض» بالسجلّ وصفحة العرض، حزمة النقل بين الموقع والكمبيوتر، رسالة كلمة السرّ لا تُحفَظ',
+        $okStore && $okPack && $okPages && $oldNoFile && $okSrcC, 'store=' . (int)$okStore . ' pack=' . (int)$okPack . ' pages=' . (int)$okPages . ' oldNoFile=' . (int)$oldNoFile . ' src=' . (int)$okSrcC);
+} catch (Throwable $e) { check('🗂️ (2026-12-01) نسخة مطابقة عن كل رسالة مرسَلة', false, $e->getMessage()); }
+
 /* ⏱️ قياس الوقت (اختياري: REG_TIMING=1) */
 if (getenv('REG_TIMING')) {
     $tl = "sec\trender_sec\trenders\tcheck\n";

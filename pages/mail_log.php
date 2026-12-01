@@ -59,6 +59,7 @@ include __DIR__ . '/../includes/header.php';
             كل إيميل يخرج من البرنامج يُسجَّل هنا مع حالته الحقيقية عند خدمة الإرسال: <strong>✅ وصل</strong> = استلمه بريد المستلم (إذا ما لقيه بالوارد فهو بمجلّد Junk/Spam عنده) ·
             <strong>✅ وصل وفُتح</strong> = فتح الرسالة · <strong>⛔ ارتدّ</strong> = العنوان غلط أو غير موجود · <strong>⏳ متأخّر</strong> = بريد المستلم بطيء والخدمة تعيد المحاولة لحالها ·
             <strong>✕ لم يُرسَل</strong> = ما خرج أصلاً (السبب مكتوب). الرسالة نفسها لا تُرسَل مرّتين خلال دقيقتين.<br>
+            🗂️ <strong>كبسة «عرض»</strong> بآخر كل سطر تفتح <strong>الرسالة والملفّ كما أُرسلا بالحرف</strong> — محفوظان من لحظة الإرسال ولا يتغيّران مهما تغيّرت الداتا بعدها.<br>
             📦 <strong>الملفات الكبيرة</strong> (أكثر من 7 MB) تُرفَع على الموقع ويصل المستلم رابط تنزيل صالح 90 يوماً — فيصل الإيميل فوراً ولا يرفضه أي بريد — وتشوف هنا <strong>⬇️ إذا نزّله وكم مرّة</strong>.
         </div>
         <form method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px">
@@ -85,9 +86,10 @@ include __DIR__ . '/../includes/header.php';
                     <th>المدرسة / École</th>
                     <th>من / Par</th>
                     <th>الحالة / Statut</th>
+                    <th>النسخة / Copie</th>
                 </tr></thead>
                 <tbody>
-                <?php if (!$rows): ?><tr><td colspan="7" style="color:var(--gray-500);text-align:center">لا رسائل بهذه الفترة / Aucun e-mail</td></tr><?php endif; ?>
+                <?php if (!$rows): ?><tr><td colspan="8" style="color:var(--gray-500);text-align:center">لا رسائل بهذه الفترة / Aucun e-mail</td></tr><?php endif; ?>
                 <?php foreach ($rows as $r): [$lbl, $bg, $fg] = msaMailStatusLabel((string)$r['status']); ?>
                     <tr>
                         <td style="white-space:nowrap" dir="ltr"><?= e(date('d/m/Y H:i', strtotime($r['created_at']))) ?></td>
@@ -102,6 +104,8 @@ include __DIR__ . '/../includes/header.php';
                             <?php if ($r['error']): ?><div style="font-size:12px;color:#173f6f;max-width:420px;white-space:normal;margin-top:3px"><?= $r['status'] === 'failed' ? '' : 'ملاحظة: ' ?><?= e($r['error']) ?></div><?php endif; ?>
                             <?php if ($r['checked_at']): ?><div style="font-size:11.5px;color:var(--gray-500)">آخر فحص <?= e(date('d/m H:i', strtotime($r['checked_at']))) ?></div><?php endif; ?>
                         </td>
+                        <?php /* 🗂️ (2026-12-01 «كيف بشوف الرسالة اللي انبعتت بوقتها») نسخة الرسالة كما خرجت بالحرف — pages/mail_copy.php */ ?>
+                        <td style="white-space:nowrap"><?php if (($r['copy_n'] ?? null) !== null): ?><a class="btn btn-sm btn-primary" href="<?= BASE_URL ?>pages/mail_copy.php?id=<?= e($r['id']) ?>"><i class="fas fa-eye"></i> Voir / عرض</a><?php else: ?><span style="color:var(--gray-500)">—</span><?php endif; ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
