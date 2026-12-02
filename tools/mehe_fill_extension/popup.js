@@ -79,7 +79,7 @@ async function fetchJson(path, boxSel) {
     let got = null;
     if (sel === 'auto') { const errs = []; for (const b of BASES) { try { got = await fetchFrom(b, path); base = b; break; } catch (e) { errs.push(e); } } if (!got) { const real = errs.find(e => !e.login); throw real || Object.assign(new Error('أنت غير مسجَّل دخولك بالبرنامج في هذا المتصفّح (لا أونلاين ولا محلّي).'), { login: true }); } }
     else got = await fetchFrom(base, path);
-    clearInterval(tick); return got;
+    clearInterval(tick); if (got && typeof got === 'object') got.__base = base; return got;
   } catch (e) {
     clearInterval(tick);
     box.innerHTML = '<span class="bad">تعذّر الجلب: ' + esc(e.message || e) + '</span>'
@@ -177,6 +177,7 @@ function render(res) {
   const li = (a, n) => '<ul>' + a.slice(0, n).map(x => `<li>${esc(x)}</li>`).join('') + (a.length > n ? `<li>… و${a.length - n} غيرها</li>` : '') + '</ul>';
   const ch = res.changes || [], ex = res.extra || [];
   let h = `<b>${esc(res.title || '')}</b>` + ((res.sections || []).length ? `<br>القسم المفتوح: <b>${esc(res.sections.join('، '))}</b>` : '') + `<br>${res.dry ? 'خانات ستتغيّر' : 'خانات عُبِّئت'}: <b>${res.dry ? ch.length : res.filled}</b>` + (res.matched ? ` · موظفون طُوبقوا: <b>${res.matched}</b>` : '');
+  if (res.mirrored) h += `<br><span class="ok">🪞 البرنامج أخذ عن المنصّة ${res.mirrored} معلومة (أعداد الهيكل / أدوار / مستويات / معرّفات) ليبقى مثلها.</span>`;
   if (ex.length) h += `<br><span class="bad">على الموقع وليسوا بالبرنامج (${ex.length}) — لم يُمَسّوا؛ احذفهم بكبسة «حذف» إن تركوا:</span>` + li(ex, 40);
   if (res.unmatched && res.unmatched.length) h += `<br><span class="bad">موظفون غير موجودين بصفحة الوزارة (${res.unmatched.length}):</span><ul>` + res.unmatched.map(x => `<li>${esc(x)}</li>`).join('') + '</ul><span class="muted">أضفهم على الموقع (إن كان فيه زرّ إضافة) ثمّ أعد التعبئة.</span>';
   if (res.notes && res.notes.length) h += '<ul>' + res.notes.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>';
@@ -210,8 +211,19 @@ async function studentsMain(dry) {
       return out; } });
     return r && r[0] ? r[0].result : null; } catch (e) { return { changes: [], notes: ['⚠ المعفيون: ' + (e.message || e)], filled: 0 }; }
 }
+/* 🪞 (2026-12-02) البرنامج = المنصّة: ما قرأه المساعد عن الصفحة (أعداد الهيكل + أدوار/مستويات/معرّفات تُركت كما على الموقع) يُكتَب بالبرنامج، ثمّ تُجلَب الموازنة من جديد. */
+async function mirrorToProgram(res) {
+  const s = res && res.site; if (!s || (!s.struct && !(s.staff || []).length) || !budget || !budget.csrf || !budget.__base) return;
+  try { const body = new URLSearchParams({ mehe_site: JSON.stringify(s), csrf: budget.csrf });
+    const r = await fetch(budget.__base + 'pages/mehe_budget.php', { method: 'POST', credentials: 'include', cache: 'no-store', body }); const j = await r.json();
+    if (j && j.ok && j.changed > 0) { res.mirrored = j.changed; if (s.struct) res.notes = (res.notes || []).filter((x) => !/^≠ (عدد|إجمالي عدد)/.test(x)); // الأعداد صارت بالبرنامج كما على المنصّة ⇒ فروقها القديمة لا تُعرَض
+      const base = budget.__base; try { const nb = await fetchFrom(base, 'pages/mehe_budget.php?export=json'); if (nb && nb.staff) { nb.__base = base; budget = nb; chrome.storage.local.set({ budget }); showInfo(); } } catch (e) {} }
+    else if (j && !j.ok) res.notes = (res.notes || []).concat(['⚠ البرنامج لم يأخذ معلومات المنصّة: ' + (j.msg || '')]);
+  } catch (e) { res.notes = (res.notes || []).concat(['⚠ تعذّر ردّ معلومات المنصّة إلى البرنامج: ' + (e.message || e)]); }
+}
 async function runMehe(action) {
   const res = await sendToTab(MEHE_RE, 'content.js', { action, budget }, MEHE_BAD, '#out'); if (!res) return res;
+  await mirrorToProgram(res);
   if ((res.sections || []).indexOf('قائمة الطلاب المعفيين') >= 0) { const s = await studentsMain(action === 'check' || action === 'checksync'); if (s) { res.changes = (res.changes || []).concat(s.changes); res.notes = (res.notes || []).concat(s.notes); res.filled = (res.filled || 0) + (s.filled || 0); } }
   return res;
 }

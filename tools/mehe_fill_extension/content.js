@@ -12,6 +12,10 @@
   const fmt = (x) => { const n = numOf(x); return n === null ? String(x === null || x === undefined ? '' : x) : n.toLocaleString('en-US', { maximumFractionDigits: 2 }); };
   const raw = (x) => String(x || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
   let filled = 0, matched = 0, DRY = false, SYNC = false, ctx = ''; const unmatched = [], notes = [], changes = [], extra = [], sections = [];
+  // 🪞 (2026-12-02 «بدي الموازنة اللي عنا بالبرنامج تكون متل موازنة التربية»): ما تقرّره المنصّة يُردّ للبرنامج — أعداد الهيكل (تحسبها هي) ولكل موظف مطابَق
+  //   دوره/مستواه الذي تُرك كما على الموقع ومعرّفه إن كان ناقصاً بالبرنامج. قراءة عن الصفحة فقط؛ الكتابة بالبرنامج يقوم بها popup برمز أمانه.
+  let curE = null, siteStruct = null; const siteStaff = {};
+  const back = (k, v) => { if (!curE || !curE.key || v === undefined || v === null || String(v).trim() === '') return; (siteStaff[curE.key] = siteStaff[curE.key] || { key: curE.key })[k] = String(v).trim(); };
 
   /** اسم الخانة كما يراه المستخدم: عنوان العامود (بالجداول) أو التسمية المربوطة بها */
   function labelOf(el) {
@@ -147,8 +151,9 @@
     // 🔴 (2026-12-02) لا نمحو معلومة محدّدة على الموقع بقيمة عامّة من البرنامج: المنصّة تعدّ «النظارة/الإدارة التعليمية» من دور كل موظف.
     //   · المستوى بالبرنامج «غير محدد» والموقع فيه مستوى ⇒ يبقى كما هو · الدور بالبرنامج «أستاذ \ معلم» (القيمة العامّة) والموقع فيه دور آخر ⇒ يبقى ويُذكَر.
     const curT = Array.from(el.options).filter((o) => o.selected).map((o) => norm(o.textContent)); const GEN = norm('غير محدد');
-    if (kind === 'level' && lab.length === 1 && norm(lab[0]) === GEN && curT.some((x) => x !== GEN)) return;
-    if (kind === 'role' && norm(label) === norm('أستاذ \\ معلم') && curT.length && curT[0] !== norm(label) && curT[0] !== GEN) { notes.push('ℹ ' + ((nameIn(tr) || {}).value || '') + ': دوره على الموقع «' + raw(Array.from(el.options).find((o) => o.selected).textContent) + '» وبالبرنامج «أستاذ \\ معلم» — تُرك كما على الموقع؛ إذا تغيّر دوره فعلاً حدّده بملفّه بالبرنامج'); return; }
+    const selRaw = () => Array.from(el.options).filter((o) => o.selected).map((o) => raw(o.textContent));
+    if (kind === 'level' && lab.length === 1 && norm(lab[0]) === GEN && curT.some((x) => x !== GEN)) { back('level', selRaw().join('، ')); return; }
+    if (kind === 'role' && norm(label) === norm('أستاذ \\ معلم') && curT.length && curT[0] !== norm(label) && curT[0] !== GEN) { notes.push('ℹ ' + ((nameIn(tr) || {}).value || '') + ': دوره على الموقع «' + raw(Array.from(el.options).find((o) => o.selected).textContent) + '» وبالبرنامج «أستاذ \\ معلم» — تُرك كما على الموقع؛ إذا تغيّر دوره فعلاً حدّده بملفّه بالبرنامج'); back('role', selRaw()[0]); return; }
     setSelect(el, lab, opt || {}); };
   const staffTables = () => ({ T: byId('permanentherTable'), C: byId('contractorTable') || byId('conractedTeacherTable'), A: byId('adminTeacherTable') });
   const months = (ids, v) => { const el = ids.map((x) => byId(x) || byName(x)).find(Boolean); if (el) setVal(el, v); };
@@ -189,7 +194,9 @@
           const had = new Set(Array.from(table.querySelectorAll('tbody tr'))); btn.click(); tr = Array.from(table.querySelectorAll('tbody tr')).find((r) => !had.has(r) && nameIn(r)) || null;
           if (tr) { const ni = nameIn(tr); ni.value = e.name; fire(ni); filled++; } else notes.push('⚠ ' + e.name + ': كبسة الإضافة لم تفتح سطراً جديداً — أضفه بيدك'); } }
       if (!tr) { unmatched.push(kind + ': ' + e.name); return; }
-      matched++; ctx = kind + ' · ' + e.name; ROWFILL[key](tr, e); });
+      matched++; ctx = kind + ' · ' + e.name; curE = e;
+      { const fv = String((fundIn(tr) || {}).value || '').trim(); if (!norm(e.mehe_id) && /^\d{4,20}$/.test(fv)) back('mehe_id', fv); }
+      ROWFILL[key](tr, e); curE = null; });
     ctx = kind;
   }
   function fillStaff(b) {
@@ -204,9 +211,12 @@
     const rows = [['عدد الإداريين الخاضعين لقانون العمل', s.admin_law], ['عدد المستخدمين الخاضعين لقانون العمل', s.workers_law], ['عدد باقي المرتبطين بسير العمل', s.others], ['عدد القائمين بالإدارة التعليمية (مدير-مساعد-منسق-مشرف)', s.mgmt], ['عدد القائمين بالنظارة', s.supervision]];
     const find = (lb) => rowByLabel(null, lb) || Array.from(document.querySelectorAll('tr')).find((r) => { const td = r.querySelector('td'); return td && norm(td.textContent).indexOf(norm(lb).slice(0, 18)) === 0; });
     if (!isNew && !find(rows[0][0])) return; sections.push('الهيكل الإداري والتعليمي'); ctx = '';
+    if (isNew) { const ids = { admin_law: 'NumberOfAdministrativeStaff', workers_law: 'NumberOfEmployees', others: 'NumberOfOthersInvolved', mgmt: 'NumberOfEducationalAdministrationStaff', supervision: 'NumberOfSupervisoryStaff', teaching: 'NumberOfTeachingStaff', in_cadre: 'NumberOfPermanentTeachingStaff', out_cadre: 'NumberOfContractedTeachingStaff', total: 'totalNumberOfStaff' };
+      const o = {}; let ok = true; Object.keys(ids).forEach((k) => { const el = byId(ids[k]); const v = el ? numOf(el.value) : null; if (v === null) ok = false; else o[k] = v; }); if (ok) siteStruct = o; }
     // المنصّة الجديدة تعدّ هذه الأعداد لوحدها من أدوار الموظفين المحفوظين (للقراءة فقط) ⇒ مقارنة فقط؛ القديمة: كتابة
     rows.forEach(([lb, v]) => { const tr = find(lb); if (!tr) { notes.push('سطر هيكل غير موجود: ' + lb); return; } const el = numIn(tr)[0]; if (!el) return;
       if (el.readOnly || el.disabled) { if (String(el.value).trim() !== '') cmpRO(el, v, lb, 0.5); /* أعداد أشخاص: فرق واحد يُذكَر (2026-12-02: 3 مقابل 2 لم يكن يظهر) */ } else setVal(el, v); });
+    if (isNew && siteStruct) [['teaching', 'عدد القائمين بالتدريس'], ['in_cadre', 'عدد الداخلين في الملاك'], ['out_cadre', 'عدد غير الداخلين في الملاك'], ['total', 'إجمالي عدد الموظفين']].forEach(([k, lb]) => { if (s[k] !== undefined && Math.abs(siteStruct[k] - s[k]) > 0.5) notes.push('≠ ' + lb + ': الموقع يحسب ' + fmt(siteStruct[k]) + ' والبرنامج ' + fmt(s[k])); });
     Object.keys(s.classes).forEach((lv) => { const tr = Array.from(document.querySelectorAll('input.number-of-classes, input[name^="Budget.BudgetEducationLevelPickListItemLite"]')).map((i) => i.closest('tr')).find((r) => r && norm(r.querySelector('td').textContent) === norm(lv));
       if (tr) setVal(numIn(tr)[0], s.classes[lv]); else if (s.classes[lv]) notes.push('مرحلة غير موجودة بجدول الفصول: ' + lv); });
   }
@@ -245,12 +255,12 @@
     rows.forEach((r) => { if (!used.has(r)) notes.push('صفّ أقساط على الموقع وليس بالبرنامج (لم يُمَسّ): ' + cls(r)); });
   }
   function run(b, dry, sync) {
-    filled = 0; matched = 0; DRY = !!dry; SYNC = !!sync; ctx = ''; unmatched.length = 0; notes.length = 0; changes.length = 0; extra.length = 0; sections.length = 0;
+    filled = 0; matched = 0; DRY = !!dry; SYNC = !!sync; curE = null; siteStruct = null; Object.keys(siteStaff).forEach((k) => delete siteStaff[k]); ctx = ''; unmatched.length = 0; notes.length = 0; changes.length = 0; extra.length = 0; sections.length = 0;
     if (!b || !b.staff) return { title: 'لا موازنة', filled: 0, matched: 0, unmatched: [], notes: ['اجلب الموازنة من البرنامج أوّلاً'], changes: [], extra: [], sections: [] };
     [['معلومات المدرسة', fillInfo], ['الاستطلاع', fillSurvey], ['الموظفون', fillStaff], ['الهيكل', fillStructure], ['المعفيون', fillStudents], ['الصرف', fillSeverance], ['النفقات', fillExpenses], ['الإيرادات', fillRevenues]]
       .forEach(([nm, fn]) => { try { fn(b); } catch (e) { notes.push('⚠ ' + nm + ': ' + e.message); } });
     if (!sections.length) notes.push('لا قسم معروف مفتوح بهذه الصفحة — افتح قسماً من لائحة الأقسام (معلومات المدرسة، الاستطلاع، الملاك…) ثمّ أعد المحاولة');
-    return { title: b.school + ' — ' + b.sy + (dry ? ' (مراجعة)' : ''), dry: DRY, sync: SYNC, filled, matched, unmatched: unmatched.slice(), notes: Array.from(new Set(notes)), changes: changes.slice(), extra: extra.slice(), sections: sections.slice() };
+    return { title: b.school + ' — ' + b.sy + (dry ? ' (مراجعة)' : ''), dry: DRY, sync: SYNC, filled, matched, unmatched: unmatched.slice(), notes: Array.from(new Set(notes)), changes: changes.slice(), extra: extra.slice(), sections: sections.slice(), site: { struct: siteStruct, staff: Object.keys(siteStaff).map((k) => siteStaff[k]) } };
   }
   window.__msaMeheRun = run; // للفحص المحلي
   if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {

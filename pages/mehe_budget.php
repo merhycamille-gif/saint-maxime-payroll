@@ -160,11 +160,22 @@ $s = meheSummary($data, $p);
 unset($data['_prev_avg']);
 [$y1, $y2] = schoolYearToYears($sy);
 
+/* ===== 🪞 mehe-site-20261202: المساعد يردّ للبرنامج ما قرأه عن منصّة الوزارة (أعداد الهيكل + دور/مستوى/معرّف الموظفين) — جواب JSON، للمحرّر فقط، برمز الأمان ===== */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mehe_site'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    $out = fn(array $a) => exit(json_encode($a, JSON_UNESCAPED_UNICODE));
+    if (!canEdit()) $out(['ok' => false, 'msg' => 'قراءة فقط']);
+    if (!verifyCsrf($_POST['csrf'] ?? '')) $out(['ok' => false, 'msg' => 'رمز الأمان غير صحيح — أعد جلب الموازنة']);
+    if (!empty($data['frozen'])) $out(['ok' => false, 'msg' => 'الموازنة مثبّتة']);
+    $in = json_decode((string)$_POST['mehe_site'], true); $nCh = is_array($in) ? meheApplySite($data, $in) : 0;
+    if ($nCh > 0) meheSave($db, $ids, $sy, $data);
+    $out(['ok' => true, 'changed' => $nCh]);
+}
 /* ===== 🧩 تصدير JSON لمساعد التعبئة (إضافة كروم tools/mehe_fill_extension) — 2026-11-08 «فاتحين موقع الوزارة والبرنامج… نبعت الموازنة على الموقع»:
  *  البنية بتسميات المنصّة الحرفية؛ المساعد يقرأها وهو على صفحة psb.mehe.gov.lb ويعبّئ الخانات، والإرسال يبقى بيده على الموقع ===== */
 if (($_GET['export'] ?? '') === 'json') {
     $dmy = function ($s) { $s = trim((string)$s); if ($s === '') return ''; if (preg_match('~^(\d{1,2})/(\d{1,2})/(\d{4})$~', $s, $m)) return sprintf('%02d/%02d/%04d', $m[1], $m[2], $m[3]); return $s; };
-    $staffRow = fn(array $r) => ['mehe_id' => (string)($r['mehe_id'] ?? ''), 'name' => (string)$r['name'], 'role' => (string)($r['role'] ?? $r['admin_mode'] ?? ''), 'level' => (string)($r['level'] ?? ''), 'qual' => (string)($r['qual'] ?? ''),
+    $staffRow = fn(array $r) => ['key' => (string)($r['key'] ?? ''), 'mehe_id' => (string)($r['mehe_id'] ?? ''), 'name' => (string)$r['name'], 'role' => (string)($r['role'] ?? $r['admin_mode'] ?? ''), 'level' => (string)($r['level'] ?? ''), 'qual' => (string)($r['qual'] ?? ''),
         'mode' => (string)($r['mode'] ?? ''), 'cnss_type' => (string)($r['cnss_type'] ?? ''), 'admin_type' => (string)($r['admin_type'] ?? ''), 'cadre_date' => $dmy($r['cadre_date'] ?? ''), 'start_date' => $dmy($r['start_date'] ?? ''),
         'h_cadre' => (float)($r['h_cadre'] ?? 0), 'h_extra' => (float)($r['h_extra'] ?? 0), 'base' => round((float)($r['base'] ?? 0)), 'extra_ll' => round((float)($r['extra_ll'] ?? 0)), 'extra_usd' => round((float)($r['extra_usd'] ?? 0)),
         'retro' => round((float)($r['retro'] ?? 0)), 'missions_ll' => round((float)($r['missions_ll'] ?? 0)), 'missions35' => round((float)($r['missions35'] ?? 0)), 'bonus' => round((float)($r['bonus'] ?? 0)), 'tasks_ll' => round((float)($r['tasks_ll'] ?? 0)),
@@ -183,8 +194,10 @@ if (($_GET['export'] ?? '') === 'json') {
                      'internet' => meheMulti($data['internet_sel'] ?? ''), 'other' => meheMulti($data['other_sel'] ?? '')],
         'staff' => ['tit' => array_map($staffRow, $p['tit']), 'con' => array_map($staffRow, $p['con']), 'adm' => array_map($staffRow, $p['adm'])],
         'months' => ['tit' => $data['months']['tit'], 'con' => $data['months']['con'], 'adm' => $data['months']['adm']],
-        'structure' => ['admin_law' => (int)$s['lawAdmin'], 'workers_law' => (int)$s['lawWorkers'], 'others' => (int)$data['struct_others'],
-                        'classes' => $lblVal(meheLevels(), (array)$data['classes_per_level']), 'mgmt' => meheStaffMgmt($data), 'supervision' => (int)$data['staff_supervision']],
+        'structure' => ['admin_law' => (int)$s['lawAdmin'], 'workers_law' => (int)$s['lawWorkers'], 'others' => (int)$s['structOthers'],
+                        'classes' => $lblVal(meheLevels(), (array)$data['classes_per_level']), 'mgmt' => (int)$s['staffMgmt'], 'supervision' => (int)$s['staffSupervision'],
+                        'teaching' => (int)$s['staffTeaching'], 'in_cadre' => (int)$s['staffInCadre'], 'out_cadre' => (int)$s['staffOutCadre'], 'total' => (int)$s['staffTotal'], 'site_at' => (string)$s['siteStructAt']],
+        'csrf' => csrfToken(),
         'students' => array_values(array_map(fn($g) => ['student' => (string)$g['student'], 'teacher' => (string)($g['teacher'] ?? ''), 'class' => (string)($g['class'] ?? ''), 'll' => round((float)($g['ll'] ?? 0)), 'usd' => round((float)($g['usd'] ?? 0))], array_filter((array)$data['grants'], fn($g) => trim((string)($g['student'] ?? '')) !== ''))),
         'severance' => array_values(array_map(fn($x) => ['name' => (string)$x['name'], 'eos_ll' => round((float)($x['eos_ll'] ?? 0)), 'eos_usd' => round((float)($x['eos_usd'] ?? 0)), 'tasks_ll' => round((float)($x['tasks_ll'] ?? 0)), 'tasks_usd' => round((float)($x['tasks_usd'] ?? 0)), 'receipt_no' => (string)($x['receipt_no'] ?? ''), 'receipt_date' => $dmy($x['receipt_date'] ?? ''), 'notes' => (string)($x['notes'] ?? '')], array_filter((array)$data['severance'], fn($x) => trim((string)($x['name'] ?? '')) !== ''))),
         'expenses' => $exp,
@@ -584,7 +597,8 @@ $finLines = array_values(array_filter(array_map('trim', explode("\n", (string)$d
         <tr><?= $E ? '<td class="rowctl no-print"></td>' : '' ?><td style="text-align:right"><?= e($lb) ?><?php if ($s[$kb]): ?><div class="no-print" style="font-size:.82em;color:#5b6b7f;font-weight:400"><?= e(implode(' · ', array_map(fn($n, $c) => $n . ' ' . $c, array_keys($s[$kb]), $s[$kb]))) ?></div><?php endif; ?></td><td style="text-align:center"><?= (int)$s[$k] ?></td></tr>
         <?php endforeach; ?>
         <?php foreach ([['عدد باقي المرتبطين بسير العمل', 'struct_others']] as [$lb, $k]): ?>
-        <tr<?= $rowAttr('field', $k) ?>><?= $ctl() ?><td style="text-align:right"><?= e($lb) ?></td><?= $ed('v', (int)$data[$k], (string)(int)$data[$k], 'n', 'text-align:center') ?></tr>
+        <?php if ($s['siteStructAt'] !== ''): /* 🪞 كما على المنصّة — للقراءة فقط */ ?><tr><?= $E ? '<td class="rowctl no-print"></td>' : '' ?><td style="text-align:right"><?= e($lb) ?></td><td style="text-align:center"><?= (int)$s['structOthers'] ?></td></tr>
+        <?php else: ?><tr<?= $rowAttr('field', $k) ?>><?= $ctl() ?><td style="text-align:right"><?= e($lb) ?></td><?= $ed('v', (int)$data[$k], (string)(int)$data[$k], 'n', 'text-align:center') ?></tr><?php endif; ?>
         <?php endforeach; ?>
     </tbody></table>
     <h4 class="sec">الهيكل التعليمي</h4>
@@ -592,11 +606,13 @@ $finLines = array_values(array_filter(array_map('trim', explode("\n", (string)$d
         <?php foreach (meheLevels() as $lv): ?><tr<?= $rowAttr('field', 'classes_per_level|' . $lv) ?>><?= $ctl() ?><td style="text-align:right"><?= e($lv) ?></td><?= $ed('v', (int)($data['classes_per_level'][$lv] ?? 0), (string)(int)($data['classes_per_level'][$lv] ?? 0), 'n', 'text-align:center') ?></tr><?php endforeach; ?>
         <tr class="tot"><?= $E ? '<td class="rowctl no-print"></td>' : '' ?><td style="text-align:right">إجمالي عدد الفصول</td><td style="text-align:center"><?= (int)$s['classesTotal'] ?></td></tr>
     </tbody></table>
+    <?php if ($s['siteStructAt'] !== ''): ?><p class="no-print" style="margin:6px 0;font-size:.85em;color:#0f766e">🪞 أعداد الهيكل كما تحسبها منصّة الوزارة من أدوار الموظفين (آخر قراءة عن المنصّة: <?= e($s['siteStructAt']) ?>) — تتحدّث لوحدها كلّما فتحتَ قسم «الهيكل» على المنصّة وكبستَ «مراجعة» أو «تعبئة» بالمساعد.</p><?php endif; ?>
     <h4 class="sec">هيكل الموظفين</h4>
     <table class="doc-table" dir="rtl" style="width:100%"><thead><tr><?= $ctlTh() ?><th>الوصف</th><th>العدد</th></tr></thead><tbody>
         <?php /* 👩‍🏫 (2026-12-02) = عدد الراهبات بجدول الإداريين — يُحسب لحاله (meheStaffMgmt)، لا يُكتب باليد */ ?>
         <tr><?= $E ? '<td class="rowctl no-print"></td>' : '' ?><td style="text-align:right">عدد القائمين بالإدارة التعليمية (مدير-مساعد-منسق-مشرف)</td><td style="text-align:center"><?= (int)$s['staffMgmt'] ?></td></tr>
-        <tr<?= $rowAttr('field', 'staff_supervision') ?>><?= $ctl() ?><td style="text-align:right">عدد القائمين بالنظارة</td><?= $ed('v', (int)$data['staff_supervision'], (string)(int)$data['staff_supervision'], 'n', 'text-align:center') ?></tr>
+        <?php if ($s['siteStructAt'] !== ''): ?><tr><?= $E ? '<td class="rowctl no-print"></td>' : '' ?><td style="text-align:right">عدد القائمين بالنظارة</td><td style="text-align:center"><?= (int)$s['staffSupervision'] ?></td></tr>
+        <?php else: ?><tr<?= $rowAttr('field', 'staff_supervision') ?>><?= $ctl() ?><td style="text-align:right">عدد القائمين بالنظارة</td><?= $ed('v', (int)$data['staff_supervision'], (string)(int)$data['staff_supervision'], 'n', 'text-align:center') ?></tr><?php endif; ?>
         <tr><?= $E ? '<td class="rowctl no-print"></td>' : '' ?><td style="text-align:right">عدد القائمين بالتدريس</td><td style="text-align:center"><?= (int)$s['staffTeaching'] ?></td></tr>
         <tr><?= $E ? '<td class="rowctl no-print"></td>' : '' ?><td style="text-align:right">عدد الداخلين في الملاك</td><td style="text-align:center"><?= (int)$s['staffInCadre'] ?></td></tr>
         <tr><?= $E ? '<td class="rowctl no-print"></td>' : '' ?><td style="text-align:right">عدد غير الداخلين في الملاك</td><td style="text-align:center"><?= (int)$s['staffOutCadre'] ?></td></tr>

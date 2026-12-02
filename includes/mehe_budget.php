@@ -412,6 +412,33 @@ function mehePayroll(PDO $db, array $ids, string $sy, array $data): array {
 /** أعمدة الموظف القابلة للتعديل من الورقة: نصّية / رقمية (شهري) */
 function meheEmpTextFields(): array { return ['name', 'role', 'qual', 'level', 'cadre_date', 'start_date', 'mode', 'cnss_type', 'admin_type', 'admin_mode', 'mehe_id']; }
 function meheEmpNumFields(): array { return ['h_cadre', 'h_extra', 'base', 'extra_ll', 'extra_usd', 'retro', 'missions_ll', 'missions35', 'bonus', 'tasks_ll', 'grants_ll', 'transport', 'family', 'cnss', 'fund']; }
+/** 🪞 mehe-site-20261202: ما قرأه المساعد عن منصّة الوزارة يدخل البرنامج (لا شيء غيره): أعداد الهيكل التسعة كما حسبتها المنصّة، ولكل موظف مطابَق:
+ *  دوره / مستواه الذي بقي كما على الموقع (البرنامج كان بقيمة عامّة) ومعرّفه عند الوزارة إن كان ناقصاً بالبرنامج. كل قيمة تُفحَص على لوائح البرنامج؛ الغريب يُهمَل. يُرجع عدد ما تغيّر. */
+function meheApplySite(array &$d, array $in): int {
+    $n = 0; $nz = fn($x) => trim(preg_replace('/\s+/u', ' ', str_replace("\xC2\xA0", ' ', (string)$x)));
+    $pick = function (string $v, array $opts) use ($nz) { foreach ($opts as $o) if ($nz($o) === $nz($v)) return $o; return null; };
+    if (isset($in['struct']) && is_array($in['struct'])) {
+        $ss = []; $ok = true;
+        foreach (['admin_law', 'workers_law', 'others', 'mgmt', 'supervision', 'teaching', 'in_cadre', 'out_cadre', 'total'] as $k) { $v = $in['struct'][$k] ?? null; if (!is_numeric($v) || $v < 0 || $v > 5000 || (float)$v != floor((float)$v)) { $ok = false; break; } $ss[$k] = (int)$v; }
+        if ($ok) { $old = (array)($d['site_struct'] ?? []); unset($old['at']); if ($old != $ss) { $d['site_struct'] = $ss + ['at' => date('Y-m-d H:i')]; $n++; } }
+    }
+    foreach (array_slice((array)($in['staff'] ?? []), 0, 600) as $it) {
+        if (!is_array($it) || !preg_match('/^([em])(\d{1,9})$/', (string)($it['key'] ?? ''), $m)) continue;
+        $set = [];
+        if (isset($it['role']) && ($r = $pick((string)$it['role'], meheRoleOptions())) !== null) $set['role'] = $r;
+        if (isset($it['level'])) { $lv = []; foreach (preg_split('/[،,|]/u', (string)$it['level']) as $x) { if ($nz($x) === '') continue; $o = $pick($x, meheLevelOptions()); if ($o === null) { $lv = null; break; } $lv[] = $o; } if ($lv) $set['level'] = implode('، ', $lv); }
+        if (isset($it['mehe_id']) && preg_match('/^\d{4,20}$/', (string)$it['mehe_id'])) $set['mehe_id'] = (string)$it['mehe_id'];
+        if (!$set) continue;
+        if ($m[1] === 'e') { $id = (string)(int)$m[2]; $cur = (array)($d['overrides']['emp'][$id] ?? []); $new = $cur;
+            foreach ($set as $k => $v) { $new[$k] = $v; if ($k === 'role') $new['admin_mode'] = $v; }
+            if ($new != $cur) { if (!is_array($d['overrides'] ?? null)) $d['overrides'] = ['emp' => [], 'months' => [], 'sum' => []]; $d['overrides']['emp'][$id] = $new; $n++; }
+        } else { $i = (int)$m[2]; if (!isset($d['manual_admins'][$i])) continue; $ch = false;
+            if (isset($set['role']) && (string)($d['manual_admins'][$i]['mode'] ?? '') !== $set['role']) { $d['manual_admins'][$i]['mode'] = $set['role']; $ch = true; }
+            if (isset($set['mehe_id']) && (string)($d['manual_admins'][$i]['mehe_id'] ?? '') !== $set['mehe_id']) { $d['manual_admins'][$i]['mehe_id'] = $set['mehe_id']; $ch = true; }
+            if ($ch) $n++; }
+    }
+    return $n;
+}
 /** يحلّ القيم اليدوية محلّ المحسوب لصفّ موظف (الشهري × أشهره = المجموع) */
 function meheApplyEmpOverride(array &$row, array $ov): void {
     if (!$ov) return;
@@ -624,6 +651,12 @@ function meheSummary(array $d, array $p): array {
     $law = meheLawCounts($d, $p);   // ⚖️ الإداريون/المستخدمون الخاضعون لقانون العمل = من الرواتب حسب نوع الوظيفة
     $staffMgmt = meheStaffMgmt($d);   // 👩‍🏫 = الراهبات (لا تدخل بخانات «الخاضعين لقانون العمل»)
     $staffTotal = $staffMgmt + (int)$d['staff_supervision'] + $staffTeaching;
+    $staffInCadre0 = count($p['tit']); $staffOutCadre0 = count($p['con']); $staffSup = (int)$d['staff_supervision']; $structOthers = (int)$d['struct_others'];
+    // 🪞 mehe-site-20261202 «بدي الموازنة اللي عنا بالبرنامج تكون متل موازنة التربية»: أعداد الهيكل تحسبها منصّة الوزارة لوحدها من دور كل موظف محفوظ
+    //   (للقراءة فقط هناك). متى قرأها المساعد عن المنصّة (site_struct) صارت هي المعروضة بالبرنامج بكل مكان (الشاشة، الإكسل، التصدير) — لا حساب ثانٍ يخالفها.
+    $ss = (array)($d['site_struct'] ?? []); $siteAt = (string)($ss['at'] ?? '');
+    if ($siteAt !== '') { $law['admin'] = (int)$ss['admin_law']; $law['worker'] = (int)$ss['workers_law']; $law['admin_by'] = []; $law['worker_by'] = []; $structOthers = (int)$ss['others'];
+        $staffMgmt = (int)$ss['mgmt']; $staffSup = (int)$ss['supervision']; $staffTeaching = (int)$ss['teaching']; $staffInCadre0 = (int)$ss['in_cadre']; $staffOutCadre0 = (int)$ss['out_cadre']; $staffTotal = (int)$ss['total']; }
     return [
         'A' => $A, 'B' => $B, 'C' => $C, 'D' => $D,
         'abL' => $abL, 'abU' => $abU, 'abcL' => $abcL, 'abcU' => $abcU, 'allL' => $allL, 'allU' => $allU,
@@ -636,7 +669,7 @@ function meheSummary(array $d, array $p): array {
         'avgDueL' => $students > 0 ? round($allL / $students / 1000) * 1000 : 0, 'avgDueU' => $students > 0 ? round($allU / $students / 1000) * 1000 : 0,
         'grTitN' => $grTitN, 'grTitLL' => $grTitLL, 'grTitUSD' => $grTitUSD, 'grOthN' => $grOthN, 'grOthLL' => $grOthLL, 'grOthUSD' => $grOthUSD,
         'sevLL' => $sevLL, 'sevUSD' => $sevUSD, 'expTotalLL' => $expTotalLL, 'expTotalUSD' => $expTotalUSD,
-        'lawAdmin' => $law['admin'], 'lawWorkers' => $law['worker'], 'lawAdminBy' => $law['admin_by'], 'lawWorkersBy' => $law['worker_by'], 'staffMgmt' => $staffMgmt, 'staffTeaching' => $staffTeaching, 'staffInCadre' => count($p['tit']), 'staffOutCadre' => count($p['con']), 'staffTotal' => $staffTotal,
+        'lawAdmin' => $law['admin'], 'lawWorkers' => $law['worker'], 'lawAdminBy' => $law['admin_by'], 'lawWorkersBy' => $law['worker_by'], 'staffMgmt' => $staffMgmt, 'staffSupervision' => $staffSup, 'structOthers' => $structOthers, 'siteStructAt' => $siteAt, 'staffTeaching' => $staffTeaching, 'staffInCadre' => $staffInCadre0, 'staffOutCadre' => $staffOutCadre0, 'staffTotal' => $staffTotal,
         'classesTotal' => array_sum(array_map('intval', (array)$d['classes_per_level'])),
     ];
 }
@@ -1000,7 +1033,7 @@ function meheBuildXlsx(array $d, array $p, array $s, array $school, string $sy):
     $X->row($si, [$c('الهيكل الإداري والتعليمي', 9)]); $head($si, ['الوصف', 'العدد']);
     $X->row($si, [$c('عدد الإداريين الخاضعين لقانون العمل', 6), $n((int)$s['lawAdmin'])]);
     $X->row($si, [$c('عدد المستخدمين الخاضعين لقانون العمل', 6), $n((int)$s['lawWorkers'])]);
-    $X->row($si, [$c('عدد باقي المرتبطين بسير العمل', 6), $n((int)$d['struct_others'])]);
+    $X->row($si, [$c('عدد باقي المرتبطين بسير العمل', 6), $n((int)$s['structOthers'])]);
     $X->row($si, []); $X->row($si, [$c('الهيكل التعليمي', 9)]); $head($si, ['المستوى التعليمي', 'عدد الفصول']);
     $f1 = $X->rowCount($si) + 1;
     foreach (meheLevels() as $lv) $X->row($si, [$c($lv, 6), $n((int)($d['classes_per_level'][$lv] ?? 0))]);
@@ -1008,7 +1041,7 @@ function meheBuildXlsx(array $d, array $p, array $s, array $school, string $sy):
     $X->row($si, [$c('إجمالي عدد الفصول', 6), $fx("SUM(B$f1:B$f2)", 7)]);
     $X->row($si, []); $X->row($si, [$c('هيكل الموظفين', 9)]); $head($si, ['الوصف', 'العدد']);
     $rm = $X->row($si, [$c('عدد القائمين بالإدارة التعليمية (مدير-مساعد-منسق- مشرف)', 6), $n((int)$s['staffMgmt'])]);
-    $rn = $X->row($si, [$c('عدد القائمين بالنظارة', 6), $n((int)$d['staff_supervision'])]);
+    $rn = $X->row($si, [$c('عدد القائمين بالنظارة', 6), $n((int)$s['staffSupervision'])]);
     $rt = $X->row($si, [$c('عدد القائمين بالتدريس', 6), $n($s['staffTeaching'])]);
     $X->row($si, [$c('عدد الداخلين في الملاك', 6), $n($s['staffInCadre'])]);
     $X->row($si, [$c('عدد غير الداخلين في الملاك', 6), $n($s['staffOutCadre'])]);
