@@ -422,6 +422,9 @@ function meheApplySite(array &$d, array $in): int {
         foreach (['admin_law', 'workers_law', 'others', 'mgmt', 'supervision', 'teaching', 'in_cadre', 'out_cadre', 'total'] as $k) { $v = $in['struct'][$k] ?? null; if (!is_numeric($v) || $v < 0 || $v > 5000 || (float)$v != floor((float)$v)) { $ok = false; break; } $ss[$k] = (int)$v; }
         if ($ok) { $old = (array)($d['site_struct'] ?? []); unset($old['at']); if ($old != $ss) { $d['site_struct'] = $ss + ['at' => date('Y-m-d H:i')]; $n++; } }
     }
+    // 🛟 (2026-12-02) عدد الفصول: الفاضي بالبرنامج فقط يأخذ رقم المنصّة (رقم مُدخَل بالبرنامج لا يُمَسّ)
+    if (isset($in['classes']) && is_array($in['classes'])) foreach (meheLevels() as $lv) { $v = $in['classes'][$lv] ?? null;
+        if (is_numeric($v) && $v > 0 && $v <= 300 && (float)$v == floor((float)$v) && (int)($d['classes_per_level'][$lv] ?? 0) === 0) { $d['classes_per_level'][$lv] = (int)$v; $n++; } }
     foreach (array_slice((array)($in['staff'] ?? []), 0, 600) as $it) {
         if (!is_array($it) || !preg_match('/^([em])(\d{1,9})$/', (string)($it['key'] ?? ''), $m)) continue;
         $set = [];

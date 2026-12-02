@@ -189,31 +189,70 @@ function render(res) {
 const MEHE_RE = /^https:\/\/psb\.mehe\.gov\.lb\//; const MEHE_BAD = 'افتح صفحة الموازنة على psb.mehe.gov.lb في هذا التبويب أوّلاً (أرسل الآن ← صفحة الإدخال).';
 /* 🎓 (2026-12-02) المعفيون: صفّ الولد ومنحته يتغيّران عبر select2 الصفحة (حدث select2:select يجلب قسط الصفّ من المنصّة) ⇒ سكربت بعالم الصفحة.
    يكبس «تعديل» السطر، يختار الصفّ كما بالبرنامج، فتضع المنصّة المنحة (ولد أستاذ ملاك = قسط الصفّ، تحسبه هي)؛ ولد غير الملاك: المبلغ من البرنامج. لا حفظ. */
-async function studentsMain(dry) {
+/* سكربت يعمل بعالم الصفحة (مكتفٍ بنفسه — لا يرى شيئاً من popup). sync = «مطابقة كاملة»: يحذف سطر المعفى غير الموجود بالبرنامج (كبسة الحذف) ويضيف الناقص
+   (كبسة «إضافة» ثمّ الاسم، وليّ الأمر الموظف، الصفّ) — على الشاشة فقط؛ الحفظ بكبسة «حفظ واستمرار». وليّ أمر غير موجود بلائحة الموقع ⇒ لا يُضاف ويُذكَر. */
+function studentsPageFn(list, dry, sync) {
+  const out = { changes: [], notes: [], filled: 0 }; const $ = window.jQuery; if (!$ || !document.getElementById('studentTable')) return out;
+  const norm = (s) => String(s || '').replace(/\u00a0/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[ًٌٍَُِّْـ]/g, '').replace(/\s+/g, ' ').trim();
+  const nc = (s) => norm(s).replace(/\s*-\s*/g, '-'); const num = (x) => parseFloat(String(x || '').replace(/,/g, '')) || 0; const fmt = (n) => Number(n).toLocaleString('en-US');
+  const nameOf = (r) => $(r).find('input[name="StudentName"]').val();
+  // وليّ الأمر: الاسم نفسه، وإلّا واحد وحيد له الاسم الأوّل والعائلة نفسهما، وإلّا واحد وحيد كل كلمات الأقصر ضمن الأطول
+  const tok = (s) => norm(s).replace(/^(الاخت|الاب|الخوري)\s+/, '').split(' ').filter(Boolean);
+  const tmatch = (name, opts) => { opts = opts.filter((o) => o.value !== '' && norm(o.textContent) !== ''); const n = norm(name); if (!n) return null;
+    let c = opts.filter((o) => norm(o.textContent) === n); if (c.length === 1) return c[0]; if (c.length > 1) return null;
+    const t = tok(name); if (t.length < 2) return null;
+    c = opts.filter((o) => { const u = tok(o.textContent); return u.length >= 2 && u[0] === t[0] && u[u.length - 1] === t[t.length - 1]; }); if (c.length === 1) return c[0]; if (c.length > 1) return null;
+    c = opts.filter((o) => { const u = tok(o.textContent); const [s, l] = u.length <= t.length ? [u, t] : [t, u]; return s.length >= 2 && s[0] === l[0] && s.every((w) => l.indexOf(w) >= 0); }); if (c.length === 1) return c[0]; if (c.length > 1) return null;
+    // إملاء مختلف بكلمة واحدة («رانيه» / «رانيا»): نفس عدد الكلمات (3+)، كلمة واحدة فقط تختلف وأوّل 3 أحرف منها نفسها
+    c = opts.filter((o) => { const u = tok(o.textContent); if (u.length !== t.length || t.length < 3) return false; const df = u.map((w, i) => i).filter((i) => u[i] !== t[i]); return df.length === 1 && u[df[0]].slice(0, 3) === t[df[0]].slice(0, 3) && u[df[0]].length > 3; }); return c.length === 1 ? c[0] : null; };
+  const rows = $('#studentTable tbody tr.student').toArray(); const used = new Set(); const pairs = [], missing = [];
+  list.forEach((g) => { const tr = rows.find((r) => !used.has(r) && norm(nameOf(r)) === norm(g.student)); if (!tr) { missing.push(g); return; } used.add(tr); pairs.push([g, tr]); });
+  if (sync) {
+    rows.filter((r) => !used.has(r)).forEach((r) => { out.changes.push('🗑 حذف معفى عن الموقع (ليس بالبرنامج): ' + nameOf(r) + ' (' + fmt(num($(r).find('.scholarship-amount-ll').val())) + ' ل.ل)');
+      if (!dry) { const b = r.querySelector('.delete-row-btn'); if (b) { b.click(); out.filled++; } } });
+    const anySel = (cls) => $('#studentTable select.' + cls).first().find('option').toArray();
+    missing.forEach((g) => { const lab = g.student + ' (' + (g.teacher || '') + ' · ' + (g.class || '') + ')';
+      if (dry) { const to = anySel('teacher-dropdown'), co = anySel('class-dropdown');
+        if (to.length && !tmatch(g.teacher, to)) { out.notes.push('⚠ معفى ' + lab + ': وليّ أمره غير موجود (أو أكثر من واحد) بلائحة موظفي الموقع — لن يُضاف؛ احفظ أقسام الموظفين أوّلاً أو أضفه بيدك'); return; }
+        if (co.length && !co.some((o) => nc(o.textContent) === nc(g.class))) { out.notes.push('⚠ معفى ' + lab + ': صفّه غير موجود بقائمة الموقع — لن يُضاف'); return; }
+        out.changes.push('➕ إضافة معفى على الموقع: ' + lab); return; }
+      const before = $('#studentTable tbody tr.student').toArray(); const add = document.getElementById('addStudent'); if (!add) { out.notes.push('⚠ لا زرّ «إضافة» بقسم المعفيين — ' + lab); return; }
+      add.click(); const tr = $('#studentTable tbody tr.student').toArray().find((r) => before.indexOf(r) < 0); if (!tr) { out.notes.push('⚠ الموقع لم يفتح سطراً جديداً — ' + lab); return; }
+      const $r = $(tr), $t = $r.find('select.teacher-dropdown'), $c = $r.find('select.class-dropdown');
+      const to = tmatch(g.teacher, $t.find('option').toArray()), co = $c.find('option').toArray().find((o) => nc(o.textContent) === nc(g.class));
+      if (!to || !co) { const b = tr.querySelector('.delete-row-btn'); if (b) b.click(); else $r.remove();
+        out.notes.push('⚠ معفى ' + lab + ': ' + (!to ? 'وليّ أمره غير موجود (أو أكثر من واحد) بلائحة موظفي الموقع' : 'صفّه غير موجود بقائمة الموقع') + ' — لم يُضَف'); return; }
+      $r.find('input[name="StudentName"]').val(g.student).trigger('input').trigger('change');
+      $c.val(co.value).trigger('change'); $t.val(to.value).trigger('change');
+      const d = ($t.select2('data') || [])[0] || { id: to.value, text: to.textContent };
+      $t.trigger({ type: 'select2:select', params: { data: d } }); // المنصّة تضع المنحة: ولد أستاذ ملاك = قسط الصفّ
+      const $a = $r.find('.scholarship-amount-ll'), $u = $r.find('.scholarship-amount-usd');
+      if (d.teacherType !== 0) { $a.prop('readonly', false).prop('disabled', false).val(num(g.ll)).trigger('input').trigger('change'); if (num(g.usd)) $u.prop('readonly', false).prop('disabled', false).val(num(g.usd)).trigger('input').trigger('change'); }
+      else if (Math.abs(num($a.val()) - num(g.ll)) > 1) out.notes.push('≠ معفى ' + g.student + ': المنصّة تحسب المنحة ' + fmt(num($a.val())) + ' والبرنامج ' + fmt(num(g.ll)) + ' (قسط الصفّ المحفوظ بقسم الإيرادات على الموقع)');
+      out.changes.push('➕ أُضيف معفى: ' + lab + ' — ' + fmt(num($a.val())) + ' ل.ل'); out.filled++; });
+  }
+  pairs.forEach(([g, tr]) => { const $r = $(tr);
+    let opened = false; const edit = () => { if (opened || dry) return; opened = true; const b = tr.querySelector('.edit-row-btn'); if (b) b.click(); };
+    const $c = $r.find('select.class-dropdown'); const curO = $c.find('option:selected')[0]; const want = nc(g.class); let classChanged = false;
+    if (!curO || nc(curO.textContent) !== want) { const opt = $c.find('option').toArray().find((o) => nc(o.textContent) === want);
+      if (!opt) out.notes.push('معفى ' + g.student + ': صفّه «' + g.class + '» غير موجود بقائمة الموقع — عدّله بيدك');
+      else { classChanged = true; out.changes.push('معفى ' + g.student + ' — الصف: ' + (curO ? curO.textContent.trim() : '(فارغ)') + ' ← ' + opt.textContent.trim());
+        if (!dry) { edit(); $c.val(opt.value).trigger('change'); $c.trigger({ type: 'select2:select', params: { data: { id: opt.value, text: opt.textContent } } }); out.filled++; } } }
+    if (dry && classChanged) return; // المنحة تحسبها المنصّة بعد تغيير الصفّ
+    const $a = $r.find('.scholarship-amount-ll'); const cur = num($a.val()); const w = num(g.ll);
+    if (Math.abs(cur - w) > 1) { const perm = String($r.find('.teacher-type').val()) === 'Permanent';
+      if (perm) out.notes.push('≠ معفى ' + g.student + ': المنصّة تحسب المنحة ' + fmt(cur) + ' والبرنامج ' + fmt(w) + ' (قسط الصفّ المحفوظ بقسم الإيرادات على الموقع)');
+      else { out.changes.push('معفى ' + g.student + ' — المنحة ل.ل: ' + fmt(cur) + ' ← ' + fmt(w)); if (!dry) { edit(); $a.prop('readonly', false).prop('disabled', false).val(w).trigger('input').trigger('change'); out.filled++; } } } });
+  return out;
+} /*END studentsPageFn*/
+async function studentsMain(dry, sync) {
   try { const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); if (!tab || !MEHE_RE.test(tab.url || '')) return null;
-    const r = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', args: [(budget && budget.students) || [], !!dry], func: (list, dry) => {
-      const out = { changes: [], notes: [], filled: 0 }; const $ = window.jQuery; if (!$ || !document.getElementById('studentTable')) return out;
-      const norm = (s) => String(s || '').replace(/\u00a0/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[ًٌٍَُِّْـ]/g, '').replace(/\s+/g, ' ').trim();
-      const nc = (s) => norm(s).replace(/\s*-\s*/g, '-'); const num = (x) => parseFloat(String(x || '').replace(/,/g, '')) || 0; const fmt = (n) => Number(n).toLocaleString('en-US');
-      const rows = $('#studentTable tbody tr.student').toArray(); const used = new Set();
-      list.forEach((g) => { const tr = rows.find((r) => !used.has(r) && norm($(r).find('input[name="StudentName"]').val()) === norm(g.student)); if (!tr) return; used.add(tr); const $r = $(tr);
-        let opened = false; const edit = () => { if (opened || dry) return; opened = true; const b = tr.querySelector('.edit-row-btn'); if (b) b.click(); };
-        const $c = $r.find('select.class-dropdown'); const curO = $c.find('option:selected')[0]; const want = nc(g.class); let classChanged = false;
-        if (!curO || nc(curO.textContent) !== want) { const opt = $c.find('option').toArray().find((o) => nc(o.textContent) === want);
-          if (!opt) out.notes.push('معفى ' + g.student + ': صفّه «' + g.class + '» غير موجود بقائمة الموقع — عدّله بيدك');
-          else { classChanged = true; out.changes.push('معفى ' + g.student + ' — الصف: ' + (curO ? curO.textContent.trim() : '(فارغ)') + ' ← ' + opt.textContent.trim());
-            if (!dry) { edit(); $c.val(opt.value).trigger('change'); $c.trigger({ type: 'select2:select', params: { data: { id: opt.value, text: opt.textContent } } }); out.filled++; } } }
-        if (dry && classChanged) return; // المنحة تحسبها المنصّة بعد تغيير الصفّ
-        const $a = $r.find('.scholarship-amount-ll'); const cur = num($a.val()); const w = num(g.ll);
-        if (Math.abs(cur - w) > 1) { const perm = String($r.find('.teacher-type').val()) === 'Permanent';
-          if (perm) out.notes.push('≠ معفى ' + g.student + ': المنصّة تحسب المنحة ' + fmt(cur) + ' والبرنامج ' + fmt(w) + ' (قسط الصفّ المحفوظ بقسم الإيرادات على الموقع)');
-          else { out.changes.push('معفى ' + g.student + ' — المنحة ل.ل: ' + fmt(cur) + ' ← ' + fmt(w)); if (!dry) { edit(); $a.prop('readonly', false).prop('disabled', false).val(w).trigger('input').trigger('change'); out.filled++; } } } });
-      return out; } });
+    const r = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', args: [(budget && budget.students) || [], !!dry, !!sync], func: studentsPageFn });
     return r && r[0] ? r[0].result : null; } catch (e) { return { changes: [], notes: ['⚠ المعفيون: ' + (e.message || e)], filled: 0 }; }
 }
 /* 🪞 (2026-12-02) البرنامج = المنصّة: ما قرأه المساعد عن الصفحة (أعداد الهيكل + أدوار/مستويات/معرّفات تُركت كما على الموقع) يُكتَب بالبرنامج، ثمّ تُجلَب الموازنة من جديد. */
 async function mirrorToProgram(res) {
-  const s = res && res.site; if (!s || (!s.struct && !(s.staff || []).length) || !budget || !budget.csrf || !budget.__base) return;
+  const s = res && res.site; if (!s || (!s.struct && !s.classes && !(s.staff || []).length) || !budget || !budget.csrf || !budget.__base) return;
   try { const body = new URLSearchParams({ mehe_site: JSON.stringify(s), csrf: budget.csrf });
     const r = await fetch(budget.__base + 'pages/mehe_budget.php', { method: 'POST', credentials: 'include', cache: 'no-store', body }); const j = await r.json();
     if (j && j.ok && j.changed > 0) { res.mirrored = j.changed; if (s.struct) res.notes = (res.notes || []).filter((x) => !/^≠ (عدد|إجمالي عدد)/.test(x)); // الأعداد صارت بالبرنامج كما على المنصّة ⇒ فروقها القديمة لا تُعرَض
@@ -224,7 +263,7 @@ async function mirrorToProgram(res) {
 async function runMehe(action) {
   const res = await sendToTab(MEHE_RE, 'content.js', { action, budget }, MEHE_BAD, '#out'); if (!res) return res;
   await mirrorToProgram(res);
-  if ((res.sections || []).indexOf('قائمة الطلاب المعفيين') >= 0) { const s = await studentsMain(action === 'check' || action === 'checksync'); if (s) { res.changes = (res.changes || []).concat(s.changes); res.notes = (res.notes || []).concat(s.notes); res.filled = (res.filled || 0) + (s.filled || 0); } }
+  if ((res.sections || []).indexOf('قائمة الطلاب المعفيين') >= 0) { const s = await studentsMain(action === 'check' || action === 'checksync', action === 'sync' || action === 'checksync'); if (s) { res.changes = (res.changes || []).concat(s.changes); res.notes = (res.notes || []).concat(s.notes); res.filled = (res.filled || 0) + (s.filled || 0); } }
   return res;
 }
 $('#fill').addEventListener('click', async () => { syncArmed = false; render(await runMehe('fill')); });

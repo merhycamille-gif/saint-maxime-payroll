@@ -14,7 +14,7 @@
   let filled = 0, matched = 0, DRY = false, SYNC = false, ctx = ''; const unmatched = [], notes = [], changes = [], extra = [], sections = [];
   // 🪞 (2026-12-02 «بدي الموازنة اللي عنا بالبرنامج تكون متل موازنة التربية»): ما تقرّره المنصّة يُردّ للبرنامج — أعداد الهيكل (تحسبها هي) ولكل موظف مطابَق
   //   دوره/مستواه الذي تُرك كما على الموقع ومعرّفه إن كان ناقصاً بالبرنامج. قراءة عن الصفحة فقط؛ الكتابة بالبرنامج يقوم بها popup برمز أمانه.
-  let curE = null, siteStruct = null; const siteStaff = {};
+  let curE = null, siteStruct = null, siteClasses = null; const siteStaff = {};
   const back = (k, v) => { if (!curE || !curE.key || v === undefined || v === null || String(v).trim() === '') return; (siteStaff[curE.key] = siteStaff[curE.key] || { key: curE.key })[k] = String(v).trim(); };
 
   /** اسم الخانة كما يراه المستخدم: عنوان العامود (بالجداول) أو التسمية المربوطة بها */
@@ -218,7 +218,10 @@
       if (el.readOnly || el.disabled) { if (String(el.value).trim() !== '') cmpRO(el, v, lb, 0.5); /* أعداد أشخاص: فرق واحد يُذكَر (2026-12-02: 3 مقابل 2 لم يكن يظهر) */ } else setVal(el, v); });
     if (isNew && siteStruct) [['teaching', 'عدد القائمين بالتدريس'], ['in_cadre', 'عدد الداخلين في الملاك'], ['out_cadre', 'عدد غير الداخلين في الملاك'], ['total', 'إجمالي عدد الموظفين']].forEach(([k, lb]) => { if (s[k] !== undefined && Math.abs(siteStruct[k] - s[k]) > 0.5) notes.push('≠ ' + lb + ': الموقع يحسب ' + fmt(siteStruct[k]) + ' والبرنامج ' + fmt(s[k])); });
     Object.keys(s.classes).forEach((lv) => { const tr = Array.from(document.querySelectorAll('input.number-of-classes, input[name^="Budget.BudgetEducationLevelPickListItemLite"]')).map((i) => i.closest('tr')).find((r) => r && norm(r.querySelector('td').textContent) === norm(lv));
-      if (tr) setVal(numIn(tr)[0], s.classes[lv]); else if (s.classes[lv]) notes.push('مرحلة غير موجودة بجدول الفصول: ' + lv); });
+      // 🛟 (2026-12-02 الحدث: أصفار البرنامج كادت تمحو 3/9/4/6 عن المنصّة) عدد فصول فاضٍ بالبرنامج لا يُكتَب فوق رقم موجود على الموقع — رقم الموقع يبقى ويأخذه البرنامج
+      if (tr) { const el = numIn(tr)[0]; const sv = el ? (numOf(el.value) || 0) : 0; const pv = Number(s.classes[lv]) || 0;
+        if (!pv && sv > 0) { (siteClasses = siteClasses || {})[lv] = sv; notes.push('عدد فصول «' + lv + '» فاضٍ بالبرنامج — بقي رقم الموقع (' + fmt(sv) + ') وأخذه البرنامج'); } else setVal(el, s.classes[lv]); }
+      else if (s.classes[lv]) notes.push('مرحلة غير موجودة بجدول الفصول: ' + lv); });
   }
   /** المعفيون: أسطر المنصّة تُعدَّل بنافذتها الخاصّة ⇒ مقارنة فقط (اسم التلميذ + المبلغ)، والفرق يُذكَر ليُصحَّح بكبسات الموقع */
   function fillStudents(b) {
@@ -227,9 +230,9 @@
     const site = rows.map((tr) => ({ n: norm(tr.querySelector('input.StudentName, input[name$="StudentName"]').value), raw: tr.querySelector('input.StudentName, input[name$="StudentName"]').value, ll: numOf((tr.querySelector('input.scholarship-amount-ll, input[name$="ScholarshipAmountLL"]') || {}).value) || 0 }));
     const used = new Set();
     (b.students || []).forEach((g) => { const i = site.findIndex((x, k) => !used.has(k) && x.n === norm(g.student));
-      if (i < 0) { notes.push('معفى ناقص على الموقع: ' + g.student + ' (' + (g.teacher || '') + ' · ' + (g.class || '') + ' · ' + fmt(g.ll) + ' ل.ل) — أضفه بكبسة الإضافة'); return; } used.add(i);
+      if (i < 0) { if (!SYNC) notes.push('معفى ناقص على الموقع: ' + g.student + ' (' + (g.teacher || '') + ' · ' + (g.class || '') + ' · ' + fmt(g.ll) + ' ل.ل) — أضفه بكبسة الإضافة'); return; } used.add(i);
     });
-    site.forEach((x, k) => { if (!used.has(k)) notes.push('معفى على الموقع وليس بالبرنامج: ' + x.raw + ' (' + fmt(x.ll) + ' ل.ل) — احذفه إن لم يعد معفى'); });
+    site.forEach((x, k) => { if (!used.has(k) && !SYNC) notes.push('معفى على الموقع وليس بالبرنامج: ' + x.raw + ' (' + fmt(x.ll) + ' ل.ل) — احذفه إن لم يعد معفى'); });
   }
   function fillSeverance(b) {
     const t = byId('severanceCompensationTable'); if (!t) return; sections.push('تعويضات الصرف للداخلين في الملاك'); ctx = '';
@@ -255,12 +258,12 @@
     rows.forEach((r) => { if (!used.has(r)) notes.push('صفّ أقساط على الموقع وليس بالبرنامج (لم يُمَسّ): ' + cls(r)); });
   }
   function run(b, dry, sync) {
-    filled = 0; matched = 0; DRY = !!dry; SYNC = !!sync; curE = null; siteStruct = null; Object.keys(siteStaff).forEach((k) => delete siteStaff[k]); ctx = ''; unmatched.length = 0; notes.length = 0; changes.length = 0; extra.length = 0; sections.length = 0;
+    filled = 0; matched = 0; DRY = !!dry; SYNC = !!sync; curE = null; siteStruct = null; siteClasses = null; Object.keys(siteStaff).forEach((k) => delete siteStaff[k]); ctx = ''; unmatched.length = 0; notes.length = 0; changes.length = 0; extra.length = 0; sections.length = 0;
     if (!b || !b.staff) return { title: 'لا موازنة', filled: 0, matched: 0, unmatched: [], notes: ['اجلب الموازنة من البرنامج أوّلاً'], changes: [], extra: [], sections: [] };
     [['معلومات المدرسة', fillInfo], ['الاستطلاع', fillSurvey], ['الموظفون', fillStaff], ['الهيكل', fillStructure], ['المعفيون', fillStudents], ['الصرف', fillSeverance], ['النفقات', fillExpenses], ['الإيرادات', fillRevenues]]
       .forEach(([nm, fn]) => { try { fn(b); } catch (e) { notes.push('⚠ ' + nm + ': ' + e.message); } });
     if (!sections.length) notes.push('لا قسم معروف مفتوح بهذه الصفحة — افتح قسماً من لائحة الأقسام (معلومات المدرسة، الاستطلاع، الملاك…) ثمّ أعد المحاولة');
-    return { title: b.school + ' — ' + b.sy + (dry ? ' (مراجعة)' : ''), dry: DRY, sync: SYNC, filled, matched, unmatched: unmatched.slice(), notes: Array.from(new Set(notes)), changes: changes.slice(), extra: extra.slice(), sections: sections.slice(), site: { struct: siteStruct, staff: Object.keys(siteStaff).map((k) => siteStaff[k]) } };
+    return { title: b.school + ' — ' + b.sy + (dry ? ' (مراجعة)' : ''), dry: DRY, sync: SYNC, filled, matched, unmatched: unmatched.slice(), notes: Array.from(new Set(notes)), changes: changes.slice(), extra: extra.slice(), sections: sections.slice(), site: { struct: siteStruct, classes: siteClasses, staff: Object.keys(siteStaff).map((k) => siteStaff[k]) } };
   }
   window.__msaMeheRun = run; // للفحص المحلي
   if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
