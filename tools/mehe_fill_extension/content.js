@@ -53,9 +53,9 @@
     return true;
   }
   /** خانة تحسبها المنصّة لوحدها: لا تُكتَب؛ إذا اختلف رقمها عن رقم البرنامج بأكثر من ليرة يُذكَر الفرق */
-  function cmpRO(el, v, what) {
+  function cmpRO(el, v, what, tol) {
     if (!el) return; const a = numOf(el.value), b = numOf(v); if (a === null || b === null) return;
-    if (Math.abs(a - b) > 1) notes.push('≠ ' + (ctx ? ctx + ' — ' : '') + (what || labelOf(el)) + ': الموقع يحسب ' + fmt(a) + ' والبرنامج ' + fmt(b));
+    if (Math.abs(a - b) > (tol === undefined ? 1 : tol)) notes.push('≠ ' + (ctx ? ctx + ' — ' : '') + (what || labelOf(el)) + ': الموقع يحسب ' + fmt(a) + ' والبرنامج ' + fmt(b));
   }
   const byName = (n) => { const q = (x) => document.querySelector('[name="' + x.replace(/"/g, '\\"') + '"]'); return q(n) || q(n.replace(/^Budget\./, '')) || q('Budget.' + n.replace(/^Budget\./, '')); };
   const byId = (id) => document.getElementById(id);
@@ -206,7 +206,7 @@
     if (!isNew && !find(rows[0][0])) return; sections.push('الهيكل الإداري والتعليمي'); ctx = '';
     // المنصّة الجديدة تعدّ هذه الأعداد لوحدها من أدوار الموظفين المحفوظين (للقراءة فقط) ⇒ مقارنة فقط؛ القديمة: كتابة
     rows.forEach(([lb, v]) => { const tr = find(lb); if (!tr) { notes.push('سطر هيكل غير موجود: ' + lb); return; } const el = numIn(tr)[0]; if (!el) return;
-      if (el.readOnly || el.disabled) { if (String(el.value).trim() !== '') cmpRO(el, v, lb); } else setVal(el, v); });
+      if (el.readOnly || el.disabled) { if (String(el.value).trim() !== '') cmpRO(el, v, lb, 0.5); /* أعداد أشخاص: فرق واحد يُذكَر (2026-12-02: 3 مقابل 2 لم يكن يظهر) */ } else setVal(el, v); });
     Object.keys(s.classes).forEach((lv) => { const tr = Array.from(document.querySelectorAll('input.number-of-classes, input[name^="Budget.BudgetEducationLevelPickListItemLite"]')).map((i) => i.closest('tr')).find((r) => r && norm(r.querySelector('td').textContent) === norm(lv));
       if (tr) setVal(numIn(tr)[0], s.classes[lv]); else if (s.classes[lv]) notes.push('مرحلة غير موجودة بجدول الفصول: ' + lv); });
   }
