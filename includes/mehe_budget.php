@@ -618,7 +618,8 @@ function meheSummary(array $d, array $p): array {
     foreach (meheExpenseItems() as $k => $_) { $expTotalLL += $g($k, 'll'); $expTotalUSD += $g($k, 'usd'); }
     // هيكل الموظفين
     $staffTeaching = count($p['tit']) + count($p['con']);
-    $staffTotal = (int)$d['staff_mgmt'] + (int)$d['staff_supervision'] + $staffTeaching;
+    $staffMgmt = meheStaffMgmt($d);   // 👩‍🏫 = الراهبات (لا تدخل بخانات «الخاضعين لقانون العمل»)
+    $staffTotal = $staffMgmt + (int)$d['staff_supervision'] + $staffTeaching;
     return [
         'A' => $A, 'B' => $B, 'C' => $C, 'D' => $D,
         'abL' => $abL, 'abU' => $abU, 'abcL' => $abcL, 'abcU' => $abcU, 'allL' => $allL, 'allU' => $allU,
@@ -631,7 +632,7 @@ function meheSummary(array $d, array $p): array {
         'avgDueL' => $students > 0 ? round($allL / $students / 1000) * 1000 : 0, 'avgDueU' => $students > 0 ? round($allU / $students / 1000) * 1000 : 0,
         'grTitN' => $grTitN, 'grTitLL' => $grTitLL, 'grTitUSD' => $grTitUSD, 'grOthN' => $grOthN, 'grOthLL' => $grOthLL, 'grOthUSD' => $grOthUSD,
         'sevLL' => $sevLL, 'sevUSD' => $sevUSD, 'expTotalLL' => $expTotalLL, 'expTotalUSD' => $expTotalUSD,
-        'staffTeaching' => $staffTeaching, 'staffInCadre' => count($p['tit']), 'staffOutCadre' => count($p['con']), 'staffTotal' => $staffTotal,
+        'staffMgmt' => $staffMgmt, 'staffTeaching' => $staffTeaching, 'staffInCadre' => count($p['tit']), 'staffOutCadre' => count($p['con']), 'staffTotal' => $staffTotal,
         'classesTotal' => array_sum(array_map('intval', (array)$d['classes_per_level'])),
     ];
 }
@@ -1002,7 +1003,7 @@ function meheBuildXlsx(array $d, array $p, array $s, array $school, string $sy):
     $f2 = $X->rowCount($si);
     $X->row($si, [$c('إجمالي عدد الفصول', 6), $fx("SUM(B$f1:B$f2)", 7)]);
     $X->row($si, []); $X->row($si, [$c('هيكل الموظفين', 9)]); $head($si, ['الوصف', 'العدد']);
-    $rm = $X->row($si, [$c('عدد القائمين بالإدارة التعليمية (مدير-مساعد-منسق- مشرف)', 6), $n((int)$d['staff_mgmt'])]);
+    $rm = $X->row($si, [$c('عدد القائمين بالإدارة التعليمية (مدير-مساعد-منسق- مشرف)', 6), $n((int)$s['staffMgmt'])]);
     $rn = $X->row($si, [$c('عدد القائمين بالنظارة', 6), $n((int)$d['staff_supervision'])]);
     $rt = $X->row($si, [$c('عدد القائمين بالتدريس', 6), $n($s['staffTeaching'])]);
     $X->row($si, [$c('عدد الداخلين في الملاك', 6), $n($s['staffInCadre'])]);

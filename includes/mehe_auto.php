@@ -32,6 +32,9 @@ function meheAutoSig(array $d, array $s): array {
     $nun = 0.0; foreach (meheAutoNuns($d) as $i) $nun += meheNunPay($d, $i) * 12;
     return ['ab' => round($s['abL'] - $nun), 'rev' => round($s['revAfterLL']), 'st' => (int)$s['students'], 'do' => round($dAll - (float)($d['expenses']['eos_contr']['ll'] ?? 0))];
 }
+/** 👩‍🏫 (2026-12-02 «الراهبات ما بيخضعو لا لقانون العمل ولا لأيّ قانون، بس بينعدّو ضمن عدد القائمين بالإدارة التعليمية») — المصدر الواحد:
+ *  عدد القائمين بالإدارة التعليمية = عدد الراهبات بجدول الإداريين (لا رقم يُكتب باليد). يُستعمل بالصفحة والطباعة والإكسل وتعبئة المنصّة والإجمالي. */
+function meheStaffMgmt(array $d): int { return count(meheAutoNuns($d)); }
 /** فهارس الراهبات بين الإداريين خارج الرواتب (الاسم يبدأ بـ«الأخت/الأم»). */
 function meheAutoNuns(array $d): array {
     $o = []; foreach ((array)($d['manual_admins'] ?? []) as $i => $m) if (preg_match('/^\s*(الأخت|الاخت|الأم|الام|الأمّ)\s/u', (string)($m['name'] ?? '') . ' ')) $o[] = $i;

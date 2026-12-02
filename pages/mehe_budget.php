@@ -184,7 +184,7 @@ if (($_GET['export'] ?? '') === 'json') {
         'staff' => ['tit' => array_map($staffRow, $p['tit']), 'con' => array_map($staffRow, $p['con']), 'adm' => array_map($staffRow, $p['adm'])],
         'months' => ['tit' => $data['months']['tit'], 'con' => $data['months']['con'], 'adm' => $data['months']['adm']],
         'structure' => ['admin_law' => (int)$data['struct_admin_law'], 'workers_law' => (int)$data['struct_workers_law'], 'others' => (int)$data['struct_others'],
-                        'classes' => $lblVal(meheLevels(), (array)$data['classes_per_level']), 'mgmt' => (int)$data['staff_mgmt'], 'supervision' => (int)$data['staff_supervision']],
+                        'classes' => $lblVal(meheLevels(), (array)$data['classes_per_level']), 'mgmt' => meheStaffMgmt($data), 'supervision' => (int)$data['staff_supervision']],
         'students' => array_values(array_map(fn($g) => ['student' => (string)$g['student'], 'teacher' => (string)($g['teacher'] ?? ''), 'class' => (string)($g['class'] ?? ''), 'll' => round((float)($g['ll'] ?? 0)), 'usd' => round((float)($g['usd'] ?? 0))], array_filter((array)$data['grants'], fn($g) => trim((string)($g['student'] ?? '')) !== ''))),
         'severance' => array_values(array_map(fn($x) => ['name' => (string)$x['name'], 'eos_ll' => round((float)($x['eos_ll'] ?? 0)), 'eos_usd' => round((float)($x['eos_usd'] ?? 0)), 'tasks_ll' => round((float)($x['tasks_ll'] ?? 0)), 'tasks_usd' => round((float)($x['tasks_usd'] ?? 0)), 'receipt_no' => (string)($x['receipt_no'] ?? ''), 'receipt_date' => $dmy($x['receipt_date'] ?? ''), 'notes' => (string)($x['notes'] ?? '')], array_filter((array)$data['severance'], fn($x) => trim((string)($x['name'] ?? '')) !== ''))),
         'expenses' => $exp,
@@ -590,7 +590,8 @@ $finLines = array_values(array_filter(array_map('trim', explode("\n", (string)$d
     </tbody></table>
     <h4 class="sec">هيكل الموظفين</h4>
     <table class="doc-table" dir="rtl" style="width:100%"><thead><tr><?= $ctlTh() ?><th>الوصف</th><th>العدد</th></tr></thead><tbody>
-        <tr<?= $rowAttr('field', 'staff_mgmt') ?>><?= $ctl() ?><td style="text-align:right">عدد القائمين بالإدارة التعليمية (مدير-مساعد-منسق-مشرف)</td><?= $ed('v', (int)$data['staff_mgmt'], (string)(int)$data['staff_mgmt'], 'n', 'text-align:center') ?></tr>
+        <?php /* 👩‍🏫 (2026-12-02) = عدد الراهبات بجدول الإداريين — يُحسب لحاله (meheStaffMgmt)، لا يُكتب باليد */ ?>
+        <tr><?= $E ? '<td class="rowctl no-print"></td>' : '' ?><td style="text-align:right">عدد القائمين بالإدارة التعليمية (مدير-مساعد-منسق-مشرف)</td><td style="text-align:center"><?= (int)$s['staffMgmt'] ?></td></tr>
         <tr<?= $rowAttr('field', 'staff_supervision') ?>><?= $ctl() ?><td style="text-align:right">عدد القائمين بالنظارة</td><?= $ed('v', (int)$data['staff_supervision'], (string)(int)$data['staff_supervision'], 'n', 'text-align:center') ?></tr>
         <tr><?= $E ? '<td class="rowctl no-print"></td>' : '' ?><td style="text-align:right">عدد القائمين بالتدريس</td><td style="text-align:center"><?= (int)$s['staffTeaching'] ?></td></tr>
         <tr><?= $E ? '<td class="rowctl no-print"></td>' : '' ?><td style="text-align:right">عدد الداخلين في الملاك</td><td style="text-align:center"><?= (int)$s['staffInCadre'] ?></td></tr>
