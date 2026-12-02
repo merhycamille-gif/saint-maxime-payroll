@@ -11823,12 +11823,16 @@ try {
         && strpos($ce2, "expect('padd', 'أساتذة جدد', plan.keep.length)") !== false && strpos($ce2, "expect('gdel', d.name)") !== false && strpos($ce2, 'function verifyFinal(lines)') !== false && strpos($ce2, 'verifyFinal(Q.all || Q.lines)') !== false;
     // 🏛️ مساعد موازنة الوزارة بنفس الضمانات (2026-11-09 «بدّي البرنامج آخذ احتياط لكل الحالات… الموازنات»): مطابقة الجدول كلّه على مراحل، سطر الموقع لا يأخذه موظفان، والشكّ لا يُعبَّأ ويُذكر
     $cm2 = (string)file_get_contents($PROJ . '/tools/mehe_fill_extension/content.js');
-    $okMatch2 = $okMatch2 && strpos($cm2, 'function assignStaff(table, emps, allIds, kind)') !== false && strpos($cm2, 'function matchRow(') === false && substr_count($cm2, 'assignStaff(') >= 4
+    $okMatch2 = $okMatch2 && ($pj = (string)file_get_contents($PROJ . '/tools/mehe_fill_extension/popup.js')) !== '' && strpos($cm2, 'function assignStaff(table, emps, allIds, kind)') !== false && strpos($cm2, 'function matchRow(') === false && substr_count($cm2, 'assignStaff(') >= 2
         /* 🔄 (2026-12-02 «جرّب بدون أخطاء»): المنصّة صارت أقساماً وخانات بأصناف ⇒ المساعد يعبّئ القسم المفتوح فقط؛ ما تحسبه المنصّة (للقراءة فقط) لا يُكتَب بل يُقارَن؛
            «أوّل كلمتين» لا تكفي للمطابقة (ندى ميلاد بو خليل ≠ ندى ميلاد بوجبرايل)؛ دور/مستوى محدّد على الموقع لا يُمحى بقيمة عامّة؛ لا حفظ ولا حذف ولا إضافة ولا إرسال. */
         && strpos($cm2, 'if (el.readOnly || el.disabled) return false;') !== false && strpos($cm2, 'if (!DRY) cmpRO(el, v);') !== false && strpos($cm2, 'sk(fam(rn(r))) === sk(fam(nm))') !== false
         && strpos($cm2, "byId('permanentherTable')") !== false && strpos($cm2, "byId('contractorTable')") !== false && strpos($cm2, "if (kind === 'level' && lab.length === 1 && norm(lab[0]) === GEN") !== false
-        && strpos($cm2, 'navigate-btn') === false && strpos($cm2, 'delete-row') === false && strpos($cm2, 'RowButton') === false && strpos($cm2, '.submit(') === false && strpos($cm2, 'fetch(') === false && strpos($cm2, 'XMLHttpRequest') === false
+        && strpos($cm2, 'navigate-btn') === false && strpos($cm2, '.submit(') === false && strpos($cm2, 'fetch(') === false && strpos($cm2, 'XMLHttpRequest') === false
+        /* 1.6.0: الإضافة/الحذف على الشاشة فقط بوضع SYNC (كبسة «مطابقة كاملة» بخطوتين: عرض الأسماء ثمّ تأكيد)؛ محجوب للشكّ ⇒ لا يُضاف ولا يُحذَف شيء بقسمه؛ لا حفظ ولا إرسال أبداً */
+        && substr_count($cm2, 'delete-row') === 1 && strpos($cm2, 'const canDel = SYNC && m.blocked.size === 0;') !== false && strpos($cm2, 'if (canDel && btn) {') !== false
+        && strpos($cm2, 'if (!tr && SYNC && !m.blocked.has(i) && norm(e.name) !==') !== false
+        && strpos($pj, "if (!syncArmed) { const res = await runMehe('checksync');") !== false && strpos($pj, "world: 'MAIN'") !== false && strpos($pj, 'navigate-btn') === false
         && strpos($cm2, 'return idv ? x === idv : !allIds.has(x);') !== false && strpos($cm2, 'if (c.length === 1) { res[i] = c[0]; used.add(c[0]); }') !== false;
     $ok302 = $okEp2 && $okExt2 && $okHeal2 && $okAuto2 && $okGone2 && $okMatch2;
     $why302 = 'endpoint=' . (int)$okEp2 . ' ext=' . (int)$okExt2 . ' heal=' . (int)$okHeal2 . ' auto=' . (int)$okAuto2 . ' gone=' . (int)$okGone2 . '(' . count($g2) . ') match=' . (int)$okMatch2 . ' lines=' . count($j2a['lines'] ?? []);

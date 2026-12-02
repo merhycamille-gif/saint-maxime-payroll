@@ -313,7 +313,10 @@ function mehePayroll(PDO $db, array $ids, string $sy, array $data): array {
         $sel[] = "SUM(($expr) > 0) `{$k}_m`";
         $sel[] = "SUM(CASE WHEN ms.month = 10 AND ms.year = $y1 THEN ($expr) ELSE 0 END) `{$k}_oct`";
         // الراتب الحالي = قيمة العمود بآخر شهر فيه قيمة > 0 (الأحدث بالسنة والشهر)
-        $sel[] = "SUBSTRING_INDEX(GROUP_CONCAT(CASE WHEN ($expr) > 0 THEN ($expr) END ORDER BY ms.year DESC, ms.month DESC SEPARATOR '|'), '|', 1) `{$k}_last`";
+        // 🧮 (2026-12-02، منصّة الوزارة تحسب الضمان والصندوق لوحدها من الأساس + الإضافي): اشتراكات المدرسة تؤخذ من آخر شهر فيه الأجر الإضافي،
+        //   لا من شهر صيفي يُدفَع فيه الأساس فقط (ليا ضاهر: 122,000 بدل 4,282,000 ⇒ فرق 49,920,000 بين النفقات والإيرادات على المنصّة). بلا إضافي إطلاقاً ⇒ آخر شهر كما كان.
+        $ord = in_array($k, ['cnss', 'cnss3', 'fund'], true) ? '((ms.extra_lbp + ms.prime_fixe_lbp) > 0) DESC, ' : '';
+        $sel[] = "SUBSTRING_INDEX(GROUP_CONCAT(CASE WHEN ($expr) > 0 THEN ($expr) END ORDER BY {$ord}ms.year DESC, ms.month DESC SEPARATOR '|'), '|', 1) `{$k}_last`";
     }
     $st = $db->prepare("SELECT e.*, s.name_ar school_name, COUNT(ms.id) months_all, " . implode(', ', $sel) . "
                         FROM employees e JOIN monthly_salaries ms ON ms.employee_id = e.id AND ms.school_year = ?

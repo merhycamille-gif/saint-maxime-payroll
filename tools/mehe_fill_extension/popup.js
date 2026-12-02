@@ -169,7 +169,7 @@ function showInfo() {
   $('#info').innerHTML = `<b>${esc(budget.school)}</b> — ${esc(budget.sy)}<br>ملاك ${s.tit ? s.tit.length : 0} · متعاقدون ${s.con ? s.con.length : 0} · إداريون ${s.adm ? s.adm.length : 0} · معفيون ${(budget.students || []).length} · صفوف أقساط ${(budget.revenues || []).length}`
     + `<br><span class="${budget.summary && budget.summary.okBalance && budget.summary.okRatio ? 'ok' : 'bad'}">${budget.summary && budget.summary.okBalance && budget.summary.okRatio ? '✅ متوازنة وضمن النسب' : '⚠️ غير متوازنة بعد — الفرق ' + fmt(budget.summary ? budget.summary.diffL : 0) + ' ل.ل'}</span>`
     + `<br><span class="muted">جُلبت ${new Date(budget.generated).toLocaleString('ar-LB')}</span>`;
-  $('#fill').disabled = false; $('#check').disabled = false;
+  $('#fill').disabled = false; $('#check').disabled = false; $('#sync').disabled = false;
 }
 $('#fetch').addEventListener('click', async () => { const j = await fetchJson('pages/mehe_budget.php?export=json', '#info'); if (!j) return; budget = j; chrome.storage.local.set({ budget }); showInfo(); });
 function render(res) {
@@ -186,5 +186,42 @@ function render(res) {
   $('#out').innerHTML = h;
 }
 const MEHE_RE = /^https:\/\/psb\.mehe\.gov\.lb\//; const MEHE_BAD = 'افتح صفحة الموازنة على psb.mehe.gov.lb في هذا التبويب أوّلاً (أرسل الآن ← صفحة الإدخال).';
-$('#fill').addEventListener('click', async () => render(await sendToTab(MEHE_RE, 'content.js', { action: 'fill', budget }, MEHE_BAD, '#out')));
-$('#check').addEventListener('click', async () => render(await sendToTab(MEHE_RE, 'content.js', { action: 'check', budget }, MEHE_BAD, '#out')));
+/* 🎓 (2026-12-02) المعفيون: صفّ الولد ومنحته يتغيّران عبر select2 الصفحة (حدث select2:select يجلب قسط الصفّ من المنصّة) ⇒ سكربت بعالم الصفحة.
+   يكبس «تعديل» السطر، يختار الصفّ كما بالبرنامج، فتضع المنصّة المنحة (ولد أستاذ ملاك = قسط الصفّ، تحسبه هي)؛ ولد غير الملاك: المبلغ من البرنامج. لا حفظ. */
+async function studentsMain(dry) {
+  try { const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); if (!tab || !MEHE_RE.test(tab.url || '')) return null;
+    const r = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', args: [(budget && budget.students) || [], !!dry], func: (list, dry) => {
+      const out = { changes: [], notes: [], filled: 0 }; const $ = window.jQuery; if (!$ || !document.getElementById('studentTable')) return out;
+      const norm = (s) => String(s || '').replace(/\u00a0/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[ًٌٍَُِّْـ]/g, '').replace(/\s+/g, ' ').trim();
+      const nc = (s) => norm(s).replace(/\s*-\s*/g, '-'); const num = (x) => parseFloat(String(x || '').replace(/,/g, '')) || 0; const fmt = (n) => Number(n).toLocaleString('en-US');
+      const rows = $('#studentTable tbody tr.student').toArray(); const used = new Set();
+      list.forEach((g) => { const tr = rows.find((r) => !used.has(r) && norm($(r).find('input[name="StudentName"]').val()) === norm(g.student)); if (!tr) return; used.add(tr); const $r = $(tr);
+        let opened = false; const edit = () => { if (opened || dry) return; opened = true; const b = tr.querySelector('.edit-row-btn'); if (b) b.click(); };
+        const $c = $r.find('select.class-dropdown'); const curO = $c.find('option:selected')[0]; const want = nc(g.class); let classChanged = false;
+        if (!curO || nc(curO.textContent) !== want) { const opt = $c.find('option').toArray().find((o) => nc(o.textContent) === want);
+          if (!opt) out.notes.push('معفى ' + g.student + ': صفّه «' + g.class + '» غير موجود بقائمة الموقع — عدّله بيدك');
+          else { classChanged = true; out.changes.push('معفى ' + g.student + ' — الصف: ' + (curO ? curO.textContent.trim() : '(فارغ)') + ' ← ' + opt.textContent.trim());
+            if (!dry) { edit(); $c.val(opt.value).trigger('change'); $c.trigger({ type: 'select2:select', params: { data: { id: opt.value, text: opt.textContent } } }); out.filled++; } } }
+        if (dry && classChanged) return; // المنحة تحسبها المنصّة بعد تغيير الصفّ
+        const $a = $r.find('.scholarship-amount-ll'); const cur = num($a.val()); const w = num(g.ll);
+        if (Math.abs(cur - w) > 1) { const perm = String($r.find('.teacher-type').val()) === 'Permanent';
+          if (perm) out.notes.push('≠ معفى ' + g.student + ': المنصّة تحسب المنحة ' + fmt(cur) + ' والبرنامج ' + fmt(w) + ' (قسط الصفّ المحفوظ بقسم الإيرادات على الموقع)');
+          else { out.changes.push('معفى ' + g.student + ' — المنحة ل.ل: ' + fmt(cur) + ' ← ' + fmt(w)); if (!dry) { edit(); $a.prop('readonly', false).prop('disabled', false).val(w).trigger('input').trigger('change'); out.filled++; } } } });
+      return out; } });
+    return r && r[0] ? r[0].result : null; } catch (e) { return { changes: [], notes: ['⚠ المعفيون: ' + (e.message || e)], filled: 0 }; }
+}
+async function runMehe(action) {
+  const res = await sendToTab(MEHE_RE, 'content.js', { action, budget }, MEHE_BAD, '#out'); if (!res) return res;
+  if ((res.sections || []).indexOf('قائمة الطلاب المعفيين') >= 0) { const s = await studentsMain(action === 'check' || action === 'checksync'); if (s) { res.changes = (res.changes || []).concat(s.changes); res.notes = (res.notes || []).concat(s.notes); res.filled = (res.filled || 0) + (s.filled || 0); } }
+  return res;
+}
+$('#fill').addEventListener('click', async () => { syncArmed = false; render(await runMehe('fill')); });
+$('#check').addEventListener('click', async () => { syncArmed = false; render(await runMehe('check')); });
+/* 🔁 (2026-12-02) «مطابقة كاملة»: مثل التعبئة + يضيف الموظفين الناقصين على الموقع ويحذف أسطر مَن ليسوا بالبرنامج — على الشاشة فقط، بخطوتين:
+   الكبسة الأولى تعرض الأسماء (بلا كتابة) والثانية تنفّذ. الحفظ يبقى بكبسة «حفظ واستمرار» للمستخدم. */
+let syncArmed = false;
+$('#sync').addEventListener('click', async () => {
+  if (!syncArmed) { const res = await runMehe('checksync'); render(res); if (res && (res.changes || []).length) { syncArmed = true; $('#sync').textContent = '⚠ تأكيد: نفّذ ما بالقائمة (إضافة/حذف/تعبئة) على الشاشة'; } return; }
+  syncArmed = false; $('#sync').textContent = SYNC_LABEL; render(await runMehe('sync'));
+});
+const SYNC_LABEL = $('#sync').textContent;

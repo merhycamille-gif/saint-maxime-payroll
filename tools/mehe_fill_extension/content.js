@@ -11,7 +11,7 @@
   const numOf = (x) => { const t = String(x === null || x === undefined ? '' : x).replace(/,/g, '').trim(); if (!/^-?\d+(\.\d+)?$/.test(t)) return null; return parseFloat(t); };
   const fmt = (x) => { const n = numOf(x); return n === null ? String(x === null || x === undefined ? '' : x) : n.toLocaleString('en-US', { maximumFractionDigits: 2 }); };
   const raw = (x) => String(x || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
-  let filled = 0, matched = 0, DRY = false, ctx = ''; const unmatched = [], notes = [], changes = [], extra = [], sections = [];
+  let filled = 0, matched = 0, DRY = false, SYNC = false, ctx = ''; const unmatched = [], notes = [], changes = [], extra = [], sections = [];
 
   /** اسم الخانة كما يراه المستخدم: عنوان العامود (بالجداول) أو التسمية المربوطة بها */
   function labelOf(el) {
@@ -107,7 +107,7 @@
     const rn = (r) => norm((nameIn(r) || {}).value); const rid = (r) => norm((fundIn(r) || {}).value);
     const sk = (s) => norm(s).replace(/[اويءآ]/g, '');
     const fam = (s) => { const w = norm(s).split(' '); return w.slice(2).join('').replace(/^ال/, ''); }; // اسم العائلة (ما بعد الاسم واسم الأب) ملتصقاً بلا «ال»
-    const res = (emps || []).map(() => null); const used = new Set();
+    const res = (emps || []).map(() => null); const used = new Set(); const blocked = new Set();
     const free = (r, idv) => { if (used.has(r)) return false; const x = rid(r); if (!x) return true; return idv ? x === idv : !allIds.has(x); };
     const passes = [
       (idv) => (idv ? rows.filter((r) => !used.has(r) && rid(r) === idv) : []),
@@ -118,11 +118,13 @@
     passes.forEach((pass) => (emps || []).forEach((e, i) => { if (res[i]) return; const c = pass(norm(e.mehe_id), norm(e.name)); if (c.length === 1) { res[i] = c[0]; used.add(c[0]); } }));
     (emps || []).forEach((e, i) => { if (res[i]) return; const idv = norm(e.mehe_id), nm = norm(e.name);
       const same = rows.filter((r) => rn(r) === nm); const k2 = nm.split(' ').slice(0, 2).join(' '); const near = rows.filter((r) => !used.has(r) && rn(r).indexOf(k2 + ' ') === 0);
+      const n0 = notes.length;
       if (same.length > 1) notes.push('✋ ' + e.name + ': الاسم مكرّر على الموقع (' + same.length + ' أسطر) — لم يُعبَّأ، عبّه بيدك');
       else if (same.length === 1 && idv && rid(same[0]) && rid(same[0]) !== idv) notes.push('✋ ' + e.name + ': معرّف الموظف بالبرنامج (' + idv + ') غير المعرّف على الموقع (' + rid(same[0]) + ') — لم يُعبَّأ، راجعه');
       else if (same.length === 1 && used.has(same[0])) notes.push('✋ ' + e.name + ': سطره على الموقع أخذه موظف آخر بنفس الاسم/المعرّف — لم يُعبَّأ، راجعه');
-      else if (near.length) notes.push('✋ ' + e.name + ': على الموقع اسم قريب «' + near.map((r) => (nameIn(r) || {}).value).join('»، «') + '» باسم عائلة مختلف — لم يُعبَّأ؛ إذا هو نفس الشخص صحّح الاسم بالبرنامج أو على الموقع'); });
-    rows.forEach((r) => { if (!used.has(r)) extra.push(kind + ': ' + ((nameIn(r) || {}).value || '(بلا اسم)')); });
+      else if (near.length) notes.push('✋ ' + e.name + ': على الموقع اسم قريب «' + near.map((r) => (nameIn(r) || {}).value).join('»، «') + '» باسم عائلة مختلف — لم يُعبَّأ؛ إذا هو نفس الشخص صحّح الاسم بالبرنامج أو على الموقع');
+      if (notes.length > n0) blocked.add(i); });
+    res.unused = rows.filter((r) => !used.has(r)); res.blocked = blocked;
     return res;
   }
   const staffIds = (b) => { const s = new Set(); ['tit', 'con', 'adm'].forEach((k) => ((b.staff || {})[k] || []).forEach((e) => { const v = norm(e.mehe_id); if (v) s.add(v); })); return s; };
@@ -150,33 +152,51 @@
     setSelect(el, lab, opt || {}); };
   const staffTables = () => ({ T: byId('permanentherTable'), C: byId('contractorTable') || byId('conractedTeacherTable'), A: byId('adminTeacherTable') });
   const months = (ids, v) => { const el = ids.map((x) => byId(x) || byName(x)).find(Boolean); if (el) setVal(el, v); };
+  const ROWFILL = {
+    tit: (tr, e) => {
+      if (e.mehe_id) setSfx(tr, 'FundId', e.mehe_id);
+      selKind(tr, 'role', e.role); selKind(tr, 'level', e.level, { multi: true }); selKind(tr, 'qual', e.qual);
+      setSfx(tr, 'StartDate', e.cadre_date); setSfx(tr, 'WorkStartDate', e.start_date); setSfx(tr, 'WeeklyHoursPerm', e.h_cadre); setSfx(tr, 'WeeklyHoursContract', e.h_extra);
+      setSfx(tr, 'BasicSalary', e.base); setSfx(tr, 'SocialAssistanceLL', e.extra_ll); setSfx(tr, 'SocialAssistanceUSD', e.extra_usd); setSfx(tr, 'RetroEffectLL', e.retro);
+      setSfx(tr, 'BonuseAssistanceLL', e.bonus); setSfx(tr, 'AdditionalTasksFees', e.tasks_ll); setSfx(tr, 'FamilyContributionLL', e.family); setSfx(tr, 'TransportationLL', e.transport);
+      // بعد كتابة الأساس والإضافي تحسب المنصّة هذه الخانات لوحدها ⇒ مقارنة فقط
+      setSfx(tr, 'CompensationWorkDoneAboveQuotaLL', e.missions_ll); setSfx(tr, 'CompensationWorkGreater35HoursLL', e.missions35); setSfx(tr, 'NSSFContributionLL', e.cnss); setSfx(tr, 'CompensationFundLL', e.fund); },
+    con: (tr, e) => {
+      if (e.mehe_id) setSfx(tr, 'FundId', e.mehe_id);
+      selKind(tr, 'role', e.role); selKind(tr, 'level', e.level, { multi: true }); selKind(tr, 'mode', e.mode); selKind(tr, 'nssf', e.cnss_type); selKind(tr, 'qual', e.qual);
+      setSfx(tr, 'WorkStartDate', e.start_date); setSfx(tr, 'WeeklyHoursContract', e.h_cadre);
+      setSfx(tr, 'BasicSalary', e.base); setSfx(tr, 'SocialAssistanceLL', e.extra_ll); setSfx(tr, 'SocialAssistanceUSD', e.extra_usd); setSfx(tr, 'BonuseAssistanceLL', e.bonus); setSfx(tr, 'AdditionalTasksFees', e.tasks_ll); setSfx(tr, 'TransportationLL', e.transport);
+      setSfx(tr, 'NSSFContributionLL', e.cnss); },
+    adm: (tr, e) => {
+      if (e.mehe_id) setSfx(tr, 'FundId', e.mehe_id);
+      selKind(tr, 'role', e.role); selKind(tr, 'adm', e.admin_type); selKind(tr, 'nssf', e.cnss_type);
+      setSfx(tr, 'WorkStartDate', e.start_date); setSfx(tr, 'BasicSalary', e.base); setSfx(tr, 'SocialAssistanceLL', e.extra_ll); setSfx(tr, 'SocialAssistanceUSD', e.extra_usd); setSfx(tr, 'AdditionalTasksFees', e.tasks_ll); setSfx(tr, 'ScholarshipsLL', e.grants_ll); setSfx(tr, 'TransportationLL', e.transport);
+      setSfx(tr, 'NSSFContributionLL', e.cnss); },
+  };
+  const ADDBTN = { tit: 'addPermenenrRowButton', con: 'addContractorRowButton', adm: 'addAdminRowButton' };
+  /* قسم موظفين واحد. الوضع العادي: الناقص والزائد يُذكَران فقط. وضع «المطابقة الكاملة» (SYNC — بكبسة صريحة من المستخدم بعد عرض الأسماء عليه):
+     الزائد على الموقع يُشال بكبسة «حذف» سطره، والناقص يُضاف بكبسة «+» القسم ويُعبَّأ. الموظف المحجوب للشكّ (✋ اسم قريب/مكرّر) لا يُضاف أبداً،
+     وما دام هناك محجوب لا يُحذَف أيّ سطر بهذا القسم (قد يكون سطره هو). كلّه على الشاشة فقط — الحفظ بكبسة «حفظ واستمرار» للمستخدم. */
+  function staffSection(table, key, kind, title, b, ids) {
+    sections.push(title); const emps = b.staff[key] || []; const m = assignStaff(table, emps, ids, kind);
+    const canDel = SYNC && m.blocked.size === 0;
+    m.unused.forEach((r) => { const nm = (nameIn(r) || {}).value || '(بلا اسم)'; const btn = r.querySelector('button.delete-row');
+      if (canDel && btn) { changes.push(kind + ' · ' + nm + ': يُحذَف سطره عن الموقع (ليس بالبرنامج)'); if (!DRY) { btn.click(); filled++; } }
+      else extra.push(kind + ': ' + nm); });
+    emps.forEach((e, i) => { let tr = m[i];
+      if (!tr && SYNC && !m.blocked.has(i) && norm(e.name) !== '') { const btn = byId(ADDBTN[key]);
+        if (btn) { changes.push(kind + ' · ' + e.name + ': سطر جديد على الموقع'); if (DRY) return;
+          const had = new Set(Array.from(table.querySelectorAll('tbody tr'))); btn.click(); tr = Array.from(table.querySelectorAll('tbody tr')).find((r) => !had.has(r) && nameIn(r)) || null;
+          if (tr) { const ni = nameIn(tr); ni.value = e.name; fire(ni); filled++; } else notes.push('⚠ ' + e.name + ': كبسة الإضافة لم تفتح سطراً جديداً — أضفه بيدك'); } }
+      if (!tr) { unmatched.push(kind + ': ' + e.name); return; }
+      matched++; ctx = kind + ' · ' + e.name; ROWFILL[key](tr, e); });
+    ctx = kind;
+  }
   function fillStaff(b) {
     const { T, C, A } = staffTables(); const ids = staffIds(b);
-    if (T) { sections.push('أعضاء هيئة التدريس في الملاك'); const m = assignStaff(T, b.staff.tit, ids, 'ملاك');
-      b.staff.tit.forEach((e, i) => { const tr = m[i]; if (!tr) { unmatched.push('ملاك: ' + e.name); return; } matched++; ctx = 'ملاك · ' + e.name;
-        if (e.mehe_id) setSfx(tr, 'FundId', e.mehe_id);
-        selKind(tr, 'role', e.role); selKind(tr, 'level', e.level, { multi: true }); selKind(tr, 'qual', e.qual);
-        setSfx(tr, 'StartDate', e.cadre_date); setSfx(tr, 'WorkStartDate', e.start_date); setSfx(tr, 'WeeklyHoursPerm', e.h_cadre); setSfx(tr, 'WeeklyHoursContract', e.h_extra);
-        setSfx(tr, 'BasicSalary', e.base); setSfx(tr, 'SocialAssistanceLL', e.extra_ll); setSfx(tr, 'SocialAssistanceUSD', e.extra_usd); setSfx(tr, 'RetroEffectLL', e.retro);
-        setSfx(tr, 'BonuseAssistanceLL', e.bonus); setSfx(tr, 'AdditionalTasksFees', e.tasks_ll); setSfx(tr, 'FamilyContributionLL', e.family); setSfx(tr, 'TransportationLL', e.transport);
-        // بعد كتابة الأساس والإضافي تحسب المنصّة هذه الخانات لوحدها ⇒ مقارنة فقط
-        setSfx(tr, 'CompensationWorkDoneAboveQuotaLL', e.missions_ll); setSfx(tr, 'CompensationWorkGreater35HoursLL', e.missions35); setSfx(tr, 'NSSFContributionLL', e.cnss); setSfx(tr, 'CompensationFundLL', e.fund); });
-      ctx = 'ملاك'; months(['permanentSalaryMonths', 'Budget.PermanentTeaherSalaryMonths'], b.months.tit.salary); months(['permanentTransportationMonths', 'Budget.PermanentTeaherTransportationMonths'], b.months.tit.transport); }
-    if (C) { sections.push('أعضاء هيئة التدريس المتعاقدين'); const m = assignStaff(C, b.staff.con, ids, 'متعاقد');
-      b.staff.con.forEach((e, i) => { const tr = m[i]; if (!tr) { unmatched.push('متعاقد: ' + e.name); return; } matched++; ctx = 'متعاقد · ' + e.name;
-        if (e.mehe_id) setSfx(tr, 'FundId', e.mehe_id);
-        selKind(tr, 'role', e.role); selKind(tr, 'level', e.level, { multi: true }); selKind(tr, 'mode', e.mode); selKind(tr, 'nssf', e.cnss_type); selKind(tr, 'qual', e.qual);
-        setSfx(tr, 'WorkStartDate', e.start_date); setSfx(tr, 'WeeklyHoursContract', e.h_cadre);
-        setSfx(tr, 'BasicSalary', e.base); setSfx(tr, 'SocialAssistanceLL', e.extra_ll); setSfx(tr, 'SocialAssistanceUSD', e.extra_usd); setSfx(tr, 'BonuseAssistanceLL', e.bonus); setSfx(tr, 'AdditionalTasksFees', e.tasks_ll); setSfx(tr, 'TransportationLL', e.transport);
-        setSfx(tr, 'NSSFContributionLL', e.cnss); });
-      ctx = 'متعاقدون'; months(['contractorSalaryMonths', 'Budget.ContractedTeaherSalaryMonths'], b.months.con.salary); months(['contractorTransportationMonths', 'Budget.ContractedTeaherTransportationMonths'], b.months.con.transport); }
-    if (A) { sections.push('الموظفون الإداريون'); const m = assignStaff(A, b.staff.adm, ids, 'إداري');
-      b.staff.adm.forEach((e, i) => { const tr = m[i]; if (!tr) { unmatched.push('إداري: ' + e.name); return; } matched++; ctx = 'إداري · ' + e.name;
-        if (e.mehe_id) setSfx(tr, 'FundId', e.mehe_id);
-        selKind(tr, 'role', e.role); selKind(tr, 'adm', e.admin_type); selKind(tr, 'nssf', e.cnss_type);
-        setSfx(tr, 'WorkStartDate', e.start_date); setSfx(tr, 'BasicSalary', e.base); setSfx(tr, 'SocialAssistanceLL', e.extra_ll); setSfx(tr, 'SocialAssistanceUSD', e.extra_usd); setSfx(tr, 'AdditionalTasksFees', e.tasks_ll); setSfx(tr, 'ScholarshipsLL', e.grants_ll); setSfx(tr, 'TransportationLL', e.transport);
-        setSfx(tr, 'NSSFContributionLL', e.cnss); });
-      ctx = 'إداريون'; months(['administrativeTeaherSalaryMonths', 'Budget.AdministrativeTeaherSalaryMonths'], b.months.adm.salary); months(['administrativeTeaherTransportationMonths', 'Budget.AdministrativeTeaherTransportationMonths'], b.months.adm.transport); }
+    if (T) { staffSection(T, 'tit', 'ملاك', 'أعضاء هيئة التدريس في الملاك', b, ids); months(['permanentSalaryMonths', 'Budget.PermanentTeaherSalaryMonths'], b.months.tit.salary); months(['permanentTransportationMonths', 'Budget.PermanentTeaherTransportationMonths'], b.months.tit.transport); }
+    if (C) { staffSection(C, 'con', 'متعاقد', 'أعضاء هيئة التدريس المتعاقدين', b, ids); months(['contractorSalaryMonths', 'Budget.ContractedTeaherSalaryMonths'], b.months.con.salary); months(['contractorTransportationMonths', 'Budget.ContractedTeaherTransportationMonths'], b.months.con.transport); }
+    if (A) { staffSection(A, 'adm', 'إداري', 'الموظفون الإداريون', b, ids); months(['administrativeTeaherSalaryMonths', 'Budget.AdministrativeTeaherSalaryMonths'], b.months.adm.salary); months(['administrativeTeaherTransportationMonths', 'Budget.AdministrativeTeaherTransportationMonths'], b.months.adm.transport); }
     ctx = '';
   }
   function fillStructure(b) {
@@ -198,7 +218,7 @@
     const used = new Set();
     (b.students || []).forEach((g) => { const i = site.findIndex((x, k) => !used.has(k) && x.n === norm(g.student));
       if (i < 0) { notes.push('معفى ناقص على الموقع: ' + g.student + ' (' + (g.teacher || '') + ' · ' + (g.class || '') + ' · ' + fmt(g.ll) + ' ل.ل) — أضفه بكبسة الإضافة'); return; } used.add(i);
-      if (Math.abs(site[i].ll - (numOf(g.ll) || 0)) > 1) notes.push('معفى ' + g.student + ': المنحة على الموقع ' + fmt(site[i].ll) + ' وبالبرنامج ' + fmt(g.ll) + ' — عدّلها بكبسة التعديل'); });
+    });
     site.forEach((x, k) => { if (!used.has(k)) notes.push('معفى على الموقع وليس بالبرنامج: ' + x.raw + ' (' + fmt(x.ll) + ' ل.ل) — احذفه إن لم يعد معفى'); });
   }
   function fillSeverance(b) {
@@ -224,17 +244,17 @@
       setVal(tr.querySelector('input.TuitionLL, input[name$=".TuitionLL"]'), rv.fee_ll); setVal(tr.querySelector('input.TuitionUSD, input[name$=".TuitionUSD"]'), rv.fee_usd); setVal(tr.querySelector('input.NumberOfStudents, input[name$=".NumberOfStudents"]'), rv.students); }); ctx = '';
     rows.forEach((r) => { if (!used.has(r)) notes.push('صفّ أقساط على الموقع وليس بالبرنامج (لم يُمَسّ): ' + cls(r)); });
   }
-  function run(b, dry) {
-    filled = 0; matched = 0; DRY = !!dry; ctx = ''; unmatched.length = 0; notes.length = 0; changes.length = 0; extra.length = 0; sections.length = 0;
+  function run(b, dry, sync) {
+    filled = 0; matched = 0; DRY = !!dry; SYNC = !!sync; ctx = ''; unmatched.length = 0; notes.length = 0; changes.length = 0; extra.length = 0; sections.length = 0;
     if (!b || !b.staff) return { title: 'لا موازنة', filled: 0, matched: 0, unmatched: [], notes: ['اجلب الموازنة من البرنامج أوّلاً'], changes: [], extra: [], sections: [] };
     [['معلومات المدرسة', fillInfo], ['الاستطلاع', fillSurvey], ['الموظفون', fillStaff], ['الهيكل', fillStructure], ['المعفيون', fillStudents], ['الصرف', fillSeverance], ['النفقات', fillExpenses], ['الإيرادات', fillRevenues]]
       .forEach(([nm, fn]) => { try { fn(b); } catch (e) { notes.push('⚠ ' + nm + ': ' + e.message); } });
     if (!sections.length) notes.push('لا قسم معروف مفتوح بهذه الصفحة — افتح قسماً من لائحة الأقسام (معلومات المدرسة، الاستطلاع، الملاك…) ثمّ أعد المحاولة');
-    return { title: b.school + ' — ' + b.sy + (dry ? ' (مراجعة)' : ''), dry: DRY, filled, matched, unmatched: unmatched.slice(), notes: Array.from(new Set(notes)), changes: changes.slice(), extra: extra.slice(), sections: sections.slice() };
+    return { title: b.school + ' — ' + b.sy + (dry ? ' (مراجعة)' : ''), dry: DRY, sync: SYNC, filled, matched, unmatched: unmatched.slice(), notes: Array.from(new Set(notes)), changes: changes.slice(), extra: extra.slice(), sections: sections.slice() };
   }
   window.__msaMeheRun = run; // للفحص المحلي
   if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => { if (!msg || !msg.action) return;
-      sendResponse(run(msg.budget, msg.action === 'check')); return true; });
+      sendResponse(run(msg.budget, msg.action === 'check' || msg.action === 'checksync', msg.action === 'sync' || msg.action === 'checksync')); return true; });
   }
 })();
