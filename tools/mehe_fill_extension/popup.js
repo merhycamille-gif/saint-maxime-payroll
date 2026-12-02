@@ -174,10 +174,15 @@ function showInfo() {
 $('#fetch').addEventListener('click', async () => { const j = await fetchJson('pages/mehe_budget.php?export=json', '#info'); if (!j) return; budget = j; chrome.storage.local.set({ budget }); showInfo(); });
 function render(res) {
   if (!res) { $('#out').innerHTML = '<span class="bad">لا جواب من الصفحة</span>'; return; }
-  let h = `<b>${esc(res.title || '')}</b><br>خانات عُبِّئت: <b>${res.filled}</b> · موظفون طُوبقوا: <b>${res.matched}</b>`;
+  const li = (a, n) => '<ul>' + a.slice(0, n).map(x => `<li>${esc(x)}</li>`).join('') + (a.length > n ? `<li>… و${a.length - n} غيرها</li>` : '') + '</ul>';
+  const ch = res.changes || [], ex = res.extra || [];
+  let h = `<b>${esc(res.title || '')}</b>` + ((res.sections || []).length ? `<br>القسم المفتوح: <b>${esc(res.sections.join('، '))}</b>` : '') + `<br>${res.dry ? 'خانات ستتغيّر' : 'خانات عُبِّئت'}: <b>${res.dry ? ch.length : res.filled}</b>` + (res.matched ? ` · موظفون طُوبقوا: <b>${res.matched}</b>` : '');
+  if (ex.length) h += `<br><span class="bad">على الموقع وليسوا بالبرنامج (${ex.length}) — لم يُمَسّوا؛ احذفهم بكبسة «حذف» إن تركوا:</span>` + li(ex, 40);
   if (res.unmatched && res.unmatched.length) h += `<br><span class="bad">موظفون غير موجودين بصفحة الوزارة (${res.unmatched.length}):</span><ul>` + res.unmatched.map(x => `<li>${esc(x)}</li>`).join('') + '</ul><span class="muted">أضفهم على الموقع (إن كان فيه زرّ إضافة) ثمّ أعد التعبئة.</span>';
   if (res.notes && res.notes.length) h += '<ul>' + res.notes.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>';
-  if (res.filled) h += '<br><span class="ok">راجع كل قسم بـ«التالي»، ثمّ اكبس «أرسل» على الموقع.</span>';
+  if (ch.length) h += `<details${res.dry ? ' open' : ''}><summary>${res.dry ? 'ما الذي سيتغيّر' : 'ما الذي تغيّر'} (${ch.length})</summary>` + li(ch, 400) + '</details>';
+  if (res.filled) h += '<br><span class="ok">راجع القسم، ثمّ اكبس أنت «حفظ واستمرار» على الموقع وافتح القسم التالي وأعد «تعبئة». «ارسل» بآخر قسم — أنت فقط.</span>';
+  else if (!res.dry && (res.sections || []).length && !ch.length) h += '<br><span class="ok">هذا القسم مطابق للبرنامج — لا شيء يتغيّر.</span>';
   $('#out').innerHTML = h;
 }
 const MEHE_RE = /^https:\/\/psb\.mehe\.gov\.lb\//; const MEHE_BAD = 'افتح صفحة الموازنة على psb.mehe.gov.lb في هذا التبويب أوّلاً (أرسل الآن ← صفحة الإدخال).';
