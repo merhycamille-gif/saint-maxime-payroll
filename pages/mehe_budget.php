@@ -744,6 +744,9 @@ function meheGo(i){
     document.querySelectorAll('.mehe-nav a').forEach(function(a){ a.classList.toggle('on',parseInt(a.dataset.sec,10)===i); });
     try{ history.replaceState(null,'','#sec='+i); sessionStorage.setItem('meheSec',String(i)); }catch(e){}
     var card=document.querySelector('.mehe-app'); if(card && window.scrollY>card.offsetTop) window.scrollTo(0, Math.max(0, card.offsetTop-8));
+    /* 📐 (2026-12-02 «بصفحة الأساتذة عم تطلع مقطوعة على الجانب») القسم الذي يُفتح بعد تحميل الصفحة كان مخفيّاً وقت قياس الجداول ⇒ جدوله العريض
+       (الملاك/المتعاقدون/الإداريون) يبقى بلا ملاءمة ولا أسانسور فينقصّ طرفه. يُعاد القياس فور إظهار القسم. */
+    try{ if(window.msaStkRunIfChanged) window.msaStkRunIfChanged(); }catch(e){}
 }
 (function(){ var m=(location.hash||'').match(/sec=(\d+)/), i=m?parseInt(m[1],10):null; if(i===null){ try{ var s=sessionStorage.getItem('meheSec'); if(s!==null) i=parseInt(s,10); }catch(e){} } meheGo(i||0); })();
 /* 🔢 «بفواصل / بلا فواصل» (2026-11-08): على الشاشة فقط — كل رقم بفواصل آلاف داخل الموازنة يُعرض بلا فواصل لينسخه ويلصقه بخانات منصّة الوزارة.
