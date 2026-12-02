@@ -153,6 +153,8 @@
     const curT = Array.from(el.options).filter((o) => o.selected).map((o) => norm(o.textContent)); const GEN = norm('غير محدد');
     const selRaw = () => Array.from(el.options).filter((o) => o.selected).map((o) => raw(o.textContent));
     if (kind === 'level' && lab.length === 1 && norm(lab[0]) === GEN && curT.some((x) => x !== GEN)) { back('level', selRaw().join('، ')); return; }
+    // دور بالبرنامج تسميته ليست من لائحة المنصّة (مثل «عامل / عاملة تنظيفات» من ملفّ الموظف) والموقع فيه دور محدَّد ⇒ يبقى دور الموقع ويأخذه البرنامج (البرنامج = المنصّة)
+    if (kind === 'role' && norm(label) !== '' && !Array.from(el.options).some((o) => norm(o.textContent) === norm(label)) && curT.length && curT[0] !== '' && curT[0] !== GEN) { back('role', selRaw()[0]); return; }
     if (kind === 'role' && norm(label) === norm('أستاذ \\ معلم') && curT.length && curT[0] !== norm(label) && curT[0] !== GEN) { notes.push('ℹ ' + ((nameIn(tr) || {}).value || '') + ': دوره على الموقع «' + raw(Array.from(el.options).find((o) => o.selected).textContent) + '» وبالبرنامج «أستاذ \\ معلم» — تُرك كما على الموقع؛ إذا تغيّر دوره فعلاً حدّده بملفّه بالبرنامج'); back('role', selRaw()[0]); return; }
     setSelect(el, lab, opt || {}); };
   const staffTables = () => ({ T: byId('permanentherTable'), C: byId('contractorTable') || byId('conractedTeacherTable'), A: byId('adminTeacherTable') });

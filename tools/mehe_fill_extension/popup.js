@@ -233,6 +233,10 @@ function studentsPageFn(list, dry, sync) {
   }
   pairs.forEach(([g, tr]) => { const $r = $(tr);
     let opened = false; const edit = () => { if (opened || dry) return; opened = true; const b = tr.querySelector('.edit-row-btn'); if (b) b.click(); };
+    // وليّ الأمر على الموقع غير الذي بالبرنامج (الحدث: آيفي تاجي على اسم دوللي كرم والبرنامج ريتا طنوس) ⇒ بالمطابقة الكاملة يُصحَّح
+    if (sync) { const $t = $r.find('select.teacher-dropdown'); const to = tmatch(g.teacher, $t.find('option').toArray()); const curT = $t.find('option:selected')[0];
+      if (to && String($t.val()) !== String(to.value)) { out.changes.push('معفى ' + g.student + ' — وليّ الأمر: ' + (curT ? curT.textContent.trim() : '(فارغ)') + ' ← ' + to.textContent.trim());
+        if (!dry) { edit(); $t.prop('disabled', false).val(to.value).trigger('change'); const d = ($t.select2('data') || [])[0] || { id: to.value, text: to.textContent }; $t.trigger({ type: 'select2:select', params: { data: d } }); out.filled++; } } }
     const $c = $r.find('select.class-dropdown'); const curO = $c.find('option:selected')[0]; const want = nc(g.class); let classChanged = false;
     if (!curO || nc(curO.textContent) !== want) { const opt = $c.find('option').toArray().find((o) => nc(o.textContent) === want);
       if (!opt) out.notes.push('معفى ' + g.student + ': صفّه «' + g.class + '» غير موجود بقائمة الموقع — عدّله بيدك');
