@@ -334,7 +334,7 @@ function mehePayroll(PDO $db, array $ids, string $sy, array $data): array {
             'start_date' => ($hD = shownHireDate($r)) ? formatDate($hD, 'j/n/Y') : '',
             'h_cadre' => (float)($r['hours_per_week'] ?? 0) == floor((float)($r['hours_per_week'] ?? 0)) ? (int)$r['hours_per_week'] : (float)$r['hours_per_week'],
             'h_extra' => 0, 'mode' => 'دوام كامل', 'cnss_type' => ((int)($r['cnss_subject'] ?? 1) === 1) ? 'مضمون' : 'غير مضمون',
-            'admin_type' => 'عادي', 'admin_mode' => meheRoleText($r),
+            'admin_type' => 'عادي', 'admin_mode' => meheRoleText($r), 'job' => (string)($r['job_title'] ?? ''),
             'extra_usd' => 0, 'retro' => 0, 'missions_ll' => 0, 'missions35' => 0, 'tasks_ll' => 0, 'grants_ll' => 0,
             'mehe_id' => '',   // معرّف الموظف بمنصّة الوزارة (يُدخل مرّة من الورقة ويُرحَّل سنة بعد سنة)
             'months' => [],
@@ -618,6 +618,7 @@ function meheSummary(array $d, array $p): array {
     foreach (meheExpenseItems() as $k => $_) { $expTotalLL += $g($k, 'll'); $expTotalUSD += $g($k, 'usd'); }
     // هيكل الموظفين
     $staffTeaching = count($p['tit']) + count($p['con']);
+    $law = meheLawCounts($d, $p);   // ⚖️ الإداريون/المستخدمون الخاضعون لقانون العمل = من الرواتب حسب نوع الوظيفة
     $staffMgmt = meheStaffMgmt($d);   // 👩‍🏫 = الراهبات (لا تدخل بخانات «الخاضعين لقانون العمل»)
     $staffTotal = $staffMgmt + (int)$d['staff_supervision'] + $staffTeaching;
     return [
@@ -632,7 +633,7 @@ function meheSummary(array $d, array $p): array {
         'avgDueL' => $students > 0 ? round($allL / $students / 1000) * 1000 : 0, 'avgDueU' => $students > 0 ? round($allU / $students / 1000) * 1000 : 0,
         'grTitN' => $grTitN, 'grTitLL' => $grTitLL, 'grTitUSD' => $grTitUSD, 'grOthN' => $grOthN, 'grOthLL' => $grOthLL, 'grOthUSD' => $grOthUSD,
         'sevLL' => $sevLL, 'sevUSD' => $sevUSD, 'expTotalLL' => $expTotalLL, 'expTotalUSD' => $expTotalUSD,
-        'staffMgmt' => $staffMgmt, 'staffTeaching' => $staffTeaching, 'staffInCadre' => count($p['tit']), 'staffOutCadre' => count($p['con']), 'staffTotal' => $staffTotal,
+        'lawAdmin' => $law['admin'], 'lawWorkers' => $law['worker'], 'lawAdminBy' => $law['admin_by'], 'lawWorkersBy' => $law['worker_by'], 'staffMgmt' => $staffMgmt, 'staffTeaching' => $staffTeaching, 'staffInCadre' => count($p['tit']), 'staffOutCadre' => count($p['con']), 'staffTotal' => $staffTotal,
         'classesTotal' => array_sum(array_map('intval', (array)$d['classes_per_level'])),
     ];
 }
@@ -994,8 +995,8 @@ function meheBuildXlsx(array $d, array $p, array $s, array $school, string $sy):
     $si = $X->sheet($T[5], [50, 16]);
     $X->row($si, [$c($T[5], 1)], 26); $X->row($si, []);
     $X->row($si, [$c('الهيكل الإداري والتعليمي', 9)]); $head($si, ['الوصف', 'العدد']);
-    $X->row($si, [$c('عدد الإداريين الخاضعين لقانون العمل', 6), $n((int)$d['struct_admin_law'])]);
-    $X->row($si, [$c('عدد المستخدمين الخاضعين لقانون العمل', 6), $n((int)$d['struct_workers_law'])]);
+    $X->row($si, [$c('عدد الإداريين الخاضعين لقانون العمل', 6), $n((int)$s['lawAdmin'])]);
+    $X->row($si, [$c('عدد المستخدمين الخاضعين لقانون العمل', 6), $n((int)$s['lawWorkers'])]);
     $X->row($si, [$c('عدد باقي المرتبطين بسير العمل', 6), $n((int)$d['struct_others'])]);
     $X->row($si, []); $X->row($si, [$c('الهيكل التعليمي', 9)]); $head($si, ['المستوى التعليمي', 'عدد الفصول']);
     $f1 = $X->rowCount($si) + 1;

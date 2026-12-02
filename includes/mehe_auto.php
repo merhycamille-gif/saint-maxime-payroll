@@ -32,6 +32,34 @@ function meheAutoSig(array $d, array $s): array {
     $nun = 0.0; foreach (meheAutoNuns($d) as $i) $nun += meheNunPay($d, $i) * 12;
     return ['ab' => round($s['abL'] - $nun), 'rev' => round($s['revAfterLL']), 'st' => (int)$s['students'], 'do' => round($dAll - (float)($d['expenses']['eos_contr']['ll'] ?? 0))];
 }
+/** ⚖️ (2026-12-02 «ما بدها أرقام باليد الخاضعين لقانون العمل… منحطّون واضحين بالبرنامج») — المصدر الواحد لخانتَي «الهيكل الإداري»:
+ *  عدد الإداريين / المستخدمين الخاضعين لقانون العمل = موظفو الرواتب غير الأساتذة حسب «نوع الوظيفة» بملفّهم (لا رقم يُكتب باليد).
+ *  إداري: مدير/مسؤول/سكرتير/محاسب/ناظر/مساعِدة اجتماعية/ممرّضة/أمين مكتبة · مستخدم: تنظيفات/ناطور/سائق/مطبخ/صيانة.
+ *  بلا نوع وظيفة = تنظيفات (قراره). وظيفة بنصّ حرّ: مستخدم إن دلّ اسمها على عمل يدوي، وإلّا إداري. الراهبات خارج الخانتين (meheStaffMgmt). */
+function meheLawClass(string $job, string $label = ''): string {
+    $j = trim($job);
+    if ($j === '') return 'worker';
+    if (in_array($j, ['chauffeur', 'nettoyage', 'maintenance', 'concierge', 'cuisine'], true)) return 'worker';
+    if (in_array($j, ['directeur', 'directrice', 'responsable', 'secretaire', 'comptable', 'surveillant', 'assistante_sociale', 'infirmiere', 'bibliothecaire'], true)) return 'admin';
+    return preg_match('/تنظيف|نظاف|ناطور|حارس|سائق|شوفير|طبّاخ|طباخ|مطبخ|عامل|صيانة|بستان|حاجب|nettoy|entretien|chauff|concierge|gardien|cuisin|jardin|ouvri/iu', $j . ' ' . $label) ? 'worker' : 'admin';
+}
+/** يرجّع ['admin' => عدد, 'worker' => عدد, 'admin_by' => [الوظيفة => عدد], 'worker_by' => […]] من صفوف الإداريين بالموازنة ($p['adm']). */
+function meheLawCounts(array $d, array $p): array {
+    $o = ['admin' => 0, 'worker' => 0, 'admin_by' => [], 'worker_by' => []];
+    foreach ((array)($p['adm'] ?? []) as $a) {
+        $label = trim((string)($a['admin_mode'] ?? ''));
+        if (!empty($a['manual'])) {                                                              // خارج الرواتب: الراهبة لا تُعدّ هنا؛ غيرها حسب دورها المكتوب
+            if (preg_match('/^\s*(الأخت|الاخت|الأم|الام|الأمّ)\s/u', (string)($a['name'] ?? '') . ' ')) continue;
+            $cls = meheLawClass($label !== '' ? $label : 'إداري', $label);
+        } else {
+            $job = array_key_exists('job', $a) ? (string)$a['job'] : $label;                    // صفوف موازنة مثبَّتة قديمة بلا «job»: من نصّ الدور
+            $cls = meheLawClass($job, $label);
+            if (trim($job) === '') $label = 'تنظيفات (بلا نوع وظيفة بالملفّ)';
+        }
+        $o[$cls]++; $o[$cls . '_by'][$label] = ($o[$cls . '_by'][$label] ?? 0) + 1;
+    }
+    return $o;
+}
 /** 👩‍🏫 (2026-12-02 «الراهبات ما بيخضعو لا لقانون العمل ولا لأيّ قانون، بس بينعدّو ضمن عدد القائمين بالإدارة التعليمية») — المصدر الواحد:
  *  عدد القائمين بالإدارة التعليمية = عدد الراهبات بجدول الإداريين (لا رقم يُكتب باليد). يُستعمل بالصفحة والطباعة والإكسل وتعبئة المنصّة والإجمالي. */
 function meheStaffMgmt(array $d): int { return count(meheAutoNuns($d)); }

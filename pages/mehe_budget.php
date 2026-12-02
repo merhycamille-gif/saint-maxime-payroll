@@ -183,7 +183,7 @@ if (($_GET['export'] ?? '') === 'json') {
                      'internet' => meheMulti($data['internet_sel'] ?? ''), 'other' => meheMulti($data['other_sel'] ?? '')],
         'staff' => ['tit' => array_map($staffRow, $p['tit']), 'con' => array_map($staffRow, $p['con']), 'adm' => array_map($staffRow, $p['adm'])],
         'months' => ['tit' => $data['months']['tit'], 'con' => $data['months']['con'], 'adm' => $data['months']['adm']],
-        'structure' => ['admin_law' => (int)$data['struct_admin_law'], 'workers_law' => (int)$data['struct_workers_law'], 'others' => (int)$data['struct_others'],
+        'structure' => ['admin_law' => (int)$s['lawAdmin'], 'workers_law' => (int)$s['lawWorkers'], 'others' => (int)$data['struct_others'],
                         'classes' => $lblVal(meheLevels(), (array)$data['classes_per_level']), 'mgmt' => meheStaffMgmt($data), 'supervision' => (int)$data['staff_supervision']],
         'students' => array_values(array_map(fn($g) => ['student' => (string)$g['student'], 'teacher' => (string)($g['teacher'] ?? ''), 'class' => (string)($g['class'] ?? ''), 'll' => round((float)($g['ll'] ?? 0)), 'usd' => round((float)($g['usd'] ?? 0))], array_filter((array)$data['grants'], fn($g) => trim((string)($g['student'] ?? '')) !== ''))),
         'severance' => array_values(array_map(fn($x) => ['name' => (string)$x['name'], 'eos_ll' => round((float)($x['eos_ll'] ?? 0)), 'eos_usd' => round((float)($x['eos_usd'] ?? 0)), 'tasks_ll' => round((float)($x['tasks_ll'] ?? 0)), 'tasks_usd' => round((float)($x['tasks_usd'] ?? 0)), 'receipt_no' => (string)($x['receipt_no'] ?? ''), 'receipt_date' => $dmy($x['receipt_date'] ?? ''), 'notes' => (string)($x['notes'] ?? '')], array_filter((array)$data['severance'], fn($x) => trim((string)($x['name'] ?? '')) !== ''))),
@@ -579,7 +579,11 @@ $finLines = array_values(array_filter(array_map('trim', explode("\n", (string)$d
 <?= $secStart(5) ?>
     <h4 class="sec" style="margin-top:0">الهيكل الإداري والتعليمي</h4>
     <table class="doc-table" dir="rtl" style="width:100%"><thead><tr><?= $ctlTh() ?><th>الوصف</th><th>العدد</th></tr></thead><tbody>
-        <?php foreach ([['عدد الإداريين الخاضعين لقانون العمل', 'struct_admin_law'], ['عدد المستخدمين الخاضعين لقانون العمل', 'struct_workers_law'], ['عدد باقي المرتبطين بسير العمل', 'struct_others']] as [$lb, $k]): ?>
+        <?php /* ⚖️ (2026-12-02) الخانتان الأوليان تُحسبان من الرواتب حسب نوع الوظيفة (meheLawCounts) — لا تُكتبان باليد؛ تحت كل عدد مَن دخل فيه (لا يُطبع) */
+        foreach ([['عدد الإداريين الخاضعين لقانون العمل', 'lawAdmin', 'lawAdminBy'], ['عدد المستخدمين الخاضعين لقانون العمل', 'lawWorkers', 'lawWorkersBy']] as [$lb, $k, $kb]): ?>
+        <tr><?= $E ? '<td class="rowctl no-print"></td>' : '' ?><td style="text-align:right"><?= e($lb) ?><?php if ($s[$kb]): ?><div class="no-print" style="font-size:.82em;color:#5b6b7f;font-weight:400"><?= e(implode(' · ', array_map(fn($n, $c) => $n . ' ' . $c, array_keys($s[$kb]), $s[$kb]))) ?></div><?php endif; ?></td><td style="text-align:center"><?= (int)$s[$k] ?></td></tr>
+        <?php endforeach; ?>
+        <?php foreach ([['عدد باقي المرتبطين بسير العمل', 'struct_others']] as [$lb, $k]): ?>
         <tr<?= $rowAttr('field', $k) ?>><?= $ctl() ?><td style="text-align:right"><?= e($lb) ?></td><?= $ed('v', (int)$data[$k], (string)(int)$data[$k], 'n', 'text-align:center') ?></tr>
         <?php endforeach; ?>
     </tbody></table>
