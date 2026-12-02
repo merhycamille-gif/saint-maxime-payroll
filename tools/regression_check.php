@@ -42,7 +42,8 @@ $db = getDB();
 $GLOBALS['msa_recalc_paid_ok'] = true; // 🔒 أداة فحص = فعل صريح: التجارب الحيّة تعيد حساب أشهر مدفوعة بسنين سابقة (القسم 164 يختبر الحماية بإطفاء العلم مؤقتاً)
 // 🧷 (2026-11-02) الفحص لا يترك أثراً: لقطة حرفية لجداول الداتا قبل البدء وإرجاعها بالنهاية (التجارب الحيّة كانت تعدّل أشهراً مدفوعة وملفّات حقيقية —
 //    إتيان حليحل 1646 بالفحص 269، كلاديس الصبّاغ 1809 بالفحص 89، باميلا نضّور 1802 بالفحص 74 — واكتُشفت بالمقارنة صفّاً صفّاً مع نسخة ما قبل التنظيف)
-$REG_SNAP_TABLES = ['employees', 'monthly_salaries', 'employee_bonuses', 'employee_grade_history', 'compliance_decisions', 'settings', 'school_year_locks'];
+// 🧷 (2026-12-02) + mehe_budget: فحص يعدّل الرواتب مؤقّتاً ثمّ يفتح صفحة الموازنة كان يجعل «التوزين التلقائي» يحفظ موازنة موزونة على رقم مؤقّت (مكسيموس المحلّية صارت غير موزونة بـ99م؛ الأونلاين لم يتأثّر)
+$REG_SNAP_TABLES = ['employees', 'monthly_salaries', 'employee_bonuses', 'employee_grade_history', 'compliance_decisions', 'settings', 'school_year_locks', 'mehe_budget'];
 function regSnapRestore(array $tables, bool $drop = true): array {
     $db = getDB(); $done = [];
     try { $db->exec("SET FOREIGN_KEY_CHECKS = 0"); } catch (Throwable $e) {} // المفاتيح الأجنبية (employees ← monthly_salaries/bonuses/grade_history CASCADE): الإرجاع جدولاً جدولاً بلا تسلسل حذف
