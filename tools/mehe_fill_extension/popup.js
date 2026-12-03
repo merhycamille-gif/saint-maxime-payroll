@@ -200,6 +200,8 @@ function studentsPageFn(list, dry, sync) {
   const tok = (s) => norm(s).replace(/^(الاخت|الاب|الخوري)\s+/, '').split(' ').filter(Boolean);
   const tmatch = (name, opts) => { opts = opts.filter((o) => o.value !== '' && norm(o.textContent) !== ''); const n = norm(name); if (!n) return null;
     let c = opts.filter((o) => norm(o.textContent) === n); if (c.length === 1) return c[0]; if (c.length > 1) return null;
+    // (2026-12-03 أبلح: «ابوزيدان» بالبرنامج و«ابو زيدان» على المنصّة) نفس الاسم بلا فراغات
+    const ns = n.replace(/ /g, ''); c = opts.filter((o) => norm(o.textContent).replace(/ /g, '') === ns); if (c.length === 1) return c[0]; if (c.length > 1) return null;
     const t = tok(name); if (t.length < 2) return null;
     c = opts.filter((o) => { const u = tok(o.textContent); return u.length >= 2 && u[0] === t[0] && u[u.length - 1] === t[t.length - 1]; }); if (c.length === 1) return c[0]; if (c.length > 1) return null;
     c = opts.filter((o) => { const u = tok(o.textContent); const [s, l] = u.length <= t.length ? [u, t] : [t, u]; return s.length >= 2 && s[0] === l[0] && s.every((w) => l.indexOf(w) >= 0); }); if (c.length === 1) return c[0]; if (c.length > 1) return null;
