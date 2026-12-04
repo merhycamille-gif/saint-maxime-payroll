@@ -19,3 +19,7 @@ make_online_deploy.py
 tools/_render_one.php
 _moved_block.txt
 config/pdf_service.php
+
+# (2026-12-04) backups of settings files must never be published
+config/*.bak*
+*.bak_*

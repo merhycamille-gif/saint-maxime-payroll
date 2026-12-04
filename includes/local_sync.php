@@ -196,7 +196,7 @@ function localSyncRun(): array {
         $pdo->exec('RENAME TABLE ' . implode(',', $pairs));
         $pdo->exec("DROP DATABASE IF EXISTS `$tmpdb`");
         // 🧷 (2026-11-04) ما كُتب على الكمبيوتر بين الرفع والسحب يرجع من القاعدة السابقة (لا يضيع) ويُرفع بالدورة التالية
-        if ($target === $prevdb) { try { $resc = localSyncRescueLocalChanges($pdo, $prevdb, $dbname); if ($resc) localSyncLog("🧷 أُعيد $resc صفّاً كُتبت على الكمبيوتر أثناء السحب"); } catch (Throwable $e) { localSyncLog('تعذّر إرجاع تعديلات الكمبيوتر: ' . $e->getMessage()); } }
+        if ($target === $prevdb && !(defined('ONLINE_SYNC_NO_PUSH') && ONLINE_SYNC_NO_PUSH)) { /* (2026-12-04) نسخة حفظ ONLINE_SYNC_NO_PUSH: لا يُعاد شيء محلي — طبق الأصل عن الأونلاين */ try { $resc = localSyncRescueLocalChanges($pdo, $prevdb, $dbname); if ($resc) localSyncLog("🧷 أُعيد $resc صفّاً كُتبت على الكمبيوتر أثناء السحب"); } catch (Throwable $e) { localSyncLog('تعذّر إرجاع تعديلات الكمبيوتر: ' . $e->getMessage()); } }
         $final = (int)$pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$dbname'")->fetchColumn();
     } catch (Throwable $e) {
         return $done(false, 'خطأ بقاعدة البيانات: ' . mb_substr($e->getMessage(), 0, 200));
