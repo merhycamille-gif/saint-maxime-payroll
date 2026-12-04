@@ -18,7 +18,7 @@ a{display:inline-block;background:#c9a961;color:#0a2240;text-decoration:none;fon
   <p>Vérifiez la connexion puis réessayez.</p>
   <h1 dir="rtl">لا يوجد اتصال بالإنترنت</h1>
   <p dir="rtl">تأكّد من الاتصال ثم أعد المحاولة.</p>
-<p id="copie" style="display:none"><a id="copieLien" href="http://localhost/saint-maxime-payroll/" style="background:#198754;color:#fff">Ouvrir la copie de l’école / افتح نسخة المدرسة</a></p>
+<p id="copie" style="display:none"><a id="copieLien" href="https://192.168.1.60/saint-maxime-payroll/" style="background:#198754;color:#fff">Ouvrir la copie de l’école / افتح نسخة المدرسة</a></p>
 <script>
 // 2026-12-04 «نفس الكبسة»: on a computer that holds the school copy (flag: 1 = this computer keeps the copy, set once with ?copie=1 · 2 = computer inside the school, set by itself when the program is opened from the school (msaSchoolPc): the copy on the school server, opened by itself only if that server answers), the same icon opens that copy by itself when the online program does not answer.
 (function(){try{var K="msa_copie_ecole",q=new URLSearchParams(location.search).get("copie");if(q==="1"||q==="2")localStorage.setItem(K,q);if(q==="0")localStorage.removeItem(K);var f=localStorage.getItem(K);if(f!=="1"&&f!=="2")return;if(f==="2")document.getElementById("copieLien").href="https://192.168.1.60/saint-maxime-payroll/";var b=document.getElementById("copie"),u=document.getElementById("copieLien").href;b.style.display="block";if(q!==null)return;var t=Number(sessionStorage.getItem(K+"_t")||0);if(Date.now()-t<30000)return;sessionStorage.setItem(K+"_t",String(Date.now()));setTimeout(function(){location.href=u;},2000);}catch(e){}})();

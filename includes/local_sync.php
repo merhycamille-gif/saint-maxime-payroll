@@ -393,6 +393,13 @@ function localSyncCycleInner(bool $force): array {
     try { $diff = localSyncLocalDiff(); } catch (Throwable $e) { localSyncLog('تعذّر فحص تعديلات الكمبيوتر: ' . $e->getMessage()); $diff = []; }
     $hasLocal = is_array($diff) && count($diff) > 0;
     if (!$hasLocal && !empty($st['pending_push'])) { $st = localSyncState(); $st['pending_push'] = 0; localSyncSaveState($st); }   // لا تعديلات معلّقة بعد الآن
+    // 🚫 (2026-12-04) «نسختان فقط تتبادلان: الأونلاين + سيرفر المدرسة»: نسخة بـONLINE_SYNC_NO_PUSH (كمبيوتر المدير) تأخذ ولا تعطي —
+    //    ما كُتب عليها لا يُرفع أبداً؛ تُعاد طبق الأصل عن الأونلاين بسحب كامل (فلا تضارب ممكناً منها).
+    if ($hasLocal && defined('ONLINE_SYNC_NO_PUSH') && ONLINE_SYNC_NO_PUSH) {
+        $st = localSyncState(); $st['pending_push'] = 0; $st['last_push_msg'] = 'no push (backup copy)'; localSyncSaveState($st);
+        localSyncLog('🚫 نسخة حفظ: ' . count($diff) . ' جدولاً فيه تعديل محلي — لا يُرفع، تُعاد النسخة طبق الأصل عن الأونلاين');
+        return localSyncRun();
+    }
     if ($hasLocal) {
         $p = localSyncPush($diff);
         $st = localSyncState(); $st['pending_push'] = $p['ok'] ? 0 : 1; $st['last_push_msg'] = $p['msg']; if ($p['ok']) $st['last_push_ok'] = time(); localSyncSaveState($st);
