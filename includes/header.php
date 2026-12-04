@@ -162,6 +162,8 @@ $secIcon = $sectionIcons[$sec] ?? 'fa-gauge-high';
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="<?= BASE_URL ?>assets/img/icon-192.png">
     <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('<?= BASE_URL ?>sw.js').catch(function () {});</script>
+<?php /* 🏫 (2026-12-04) opened from inside the school => this computer is marked by itself (once): if online stops answering, the same icon opens the school server's copy */ if (function_exists('msaSchoolPc') && !msaIsMirrorHost() && msaSchoolPc()): ?>    <script>try{if(!localStorage.getItem('msa_copie_ecole'))localStorage.setItem('msa_copie_ecole','2')}catch(e){}</script>
+<?php endif; ?>
 
     <!-- App CSS -->
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/app.css?v=<?= @filemtime(__DIR__ . '/../assets/css/app.css') ?: '1' ?>">

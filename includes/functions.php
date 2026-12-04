@@ -129,6 +129,16 @@ function pcReadOnly(): bool {
 }
 /** 🖥️ (2026-10-21 «نحطّ برنامج الرواتب على السيرفر متل الأقساط») هل هذا الطلب على نسخة المرآة (الكمبيوتر أو سيرفر المدرسة)؟
  *  localhost/127.0.0.1 دائماً، أو أي مضيف مذكور بـONLINE_SYNC_LOCAL_HOSTS بـconfig المحلي (مثل '192.168.1.60'، مفصولة بفواصل). الأونلاين لا يعرّفها. */
+/** 🏫 (2026-12-04) Is this computer inside the school (Saint Maxime)? = its internet address is in the same block of 16 as a known address of the school.
+ *  The known addresses are written by the school server itself into tmp/ip_ecole.txt ("address date" per line; the school's address changes often).
+ *  Only used to mark the computer so the same icon opens the school server's copy when the online program does not answer (hors-ligne.html). */
+function msaSchoolPc(): bool {
+    static $r = null; if ($r !== null) return $r;
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? ''); if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) return $r = false;
+    $f = __DIR__ . '/../tmp/ip_ecole.txt'; if (!is_file($f)) return $r = false;
+    foreach ((array)@file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $l) { $x = trim(explode(' ', trim((string)$l))[0]); if (filter_var($x, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && (ip2long($x) >> 4) === (ip2long($ip) >> 4)) return $r = true; }
+    return $r = false;
+}
 function msaIsMirrorHost(): bool {
     $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
     if ($host === '') return false;
