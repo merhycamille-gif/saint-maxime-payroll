@@ -3393,7 +3393,7 @@ html[dir=rtl] #schoolPicker .school-menu { left: auto !important; right: 0 !impo
 .sc-h1{margin:0;font-size:22px;color:#0f2d5e;line-height:1.2}.sc-h1 .ar-sub{font-size:14px;margin-top:2px}
 .sc-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .sc-btn2{display:inline-flex;flex-direction:column;align-items:center;line-height:1.15;gap:1px}.sc-btn2 small{font-size:11px;font-weight:600;opacity:.85}
-.sc-del{background:#fff;color:#b91c1c;border:1px solid #fecaca}.sc-del:hover{background:#fef2f2}
+.sc-del{background:#b91c1c;color:#fff;border:1px solid #b91c1c}.sc-del:hover{background:#991b1b}.sc-del *{color:#fff}
 .sc-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid #dfe5ee;border-radius:14px;padding:10px 14px;margin-bottom:14px}
 .sc-search{flex:1;min-width:260px;font-size:16px !important;font-weight:600;padding:10px 14px !important;border:2px solid #1e4fa3;border-radius:12px;background:#f8fbff}
 .sc-year{display:flex;align-items:center;gap:6px}.sc-year label{font-size:12.5px;font-weight:700;color:#475569;white-space:nowrap}.sc-year select{width:auto;min-width:120px}
@@ -3452,8 +3452,10 @@ html[dir=rtl] #schoolPicker .school-menu { left: auto !important; right: 0 !impo
   html body .btn.btn-primary, html body .btn.btn-info, html body .btn.btn-gold, html body .btn.btn-warning, html body .btn.btn-secondary, html body .page-content .btn.btn-light, html body .export-toolbar .btn.btn-primary, html body .export-toolbar .btn.btn-info, html body .export-toolbar .btn.btn-gold
     { background: #16365c !important; background-image: none !important; border-color: #16365c !important; color: #fff !important; text-shadow: none !important; box-shadow: none !important; border-bottom-width: 1px !important; }
   html body .page-content .btn.btn-primary *, html body .page-content .btn.btn-info *, html body .page-content .btn.btn-gold *, html body .page-content .btn.btn-warning *, html body .page-content .btn.btn-secondary *, html body .page-content .btn.btn-light * { color: #fff !important; }
-  html body .page-content .btn.btn-success, html body .export-toolbar .btn.btn-success { background: #fff !important; background-image: none !important; color: #16365c !important; border: 1px solid #16365c !important; text-shadow: none !important; box-shadow: none !important; }
-  html body .page-content .btn.btn-success * { color: #16365c !important; }
+  /* 🟢 (2026-12-05 «رتّب كل الصفحات»): كانت بيضاء بإطار كحلي (62 صفحة: Excel، «وافق»…) — قاعدته «ما بدّي كبسات بيض» ⇒ خضراء ممتلئة بلون «حفظ» */
+  html body .page-content .btn.btn-success, html body .export-toolbar .btn.btn-success { background: #1e9e4a !important; background-image: none !important; color: #fff !important; border: 1px solid #1e9e4a !important; text-shadow: none !important; box-shadow: none !important; }
+  html body .page-content .btn.btn-success:hover, html body .export-toolbar .btn.btn-success:hover { background: #17863d !important; border-color: #17863d !important; }
+  html body .page-content .btn.btn-success *, html body .export-toolbar .btn.btn-success * { color: #fff !important; }
   html body .btn.btn-danger { background-image: none !important; box-shadow: none !important; border-bottom-width: 1px !important; }
   html body .tabs.emp-tabs .tab { filter: saturate(.62) brightness(.97); box-shadow: none !important; }
 }
@@ -3539,4 +3541,17 @@ html[dir=rtl] #schoolPicker .school-menu { left: auto !important; right: 0 !impo
   .msa-tabs .nl2 .nl-fr { font-size: 12px; }
   .msa-tabs .nl2 .nl-ar { font-size: 11px; }
   .msa-tabs a.mt-tab, .msa-tabs .mt-group > .mt-btn { padding-inline-start: 3px; gap: 4px; }
+}
+
+/* ═══ msa-filters-row-2026-12-05 ═══ 🧹 («رتّب كل الصفحات»): خانات الفلترة بسطر واحد بدل خانة تحت خانة (التعويض العائلي، المكافآت الجماعية) */
+@media screen {
+  .msa-sp-few { flex: 0 1 auto; }
+  .msa-sp-few .school-checks.msa-school-pick { display: flex; flex-wrap: wrap; gap: 4px 12px; width: max-content; max-width: 100%; align-items: center; }
+  .msa-sp-few .school-checks .chk.all { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; grid-column: auto; }
+  .fa-filters > .form-group { flex: 0 1 auto; }
+  .fa-filters .fa-cats .school-checks { width: max-content; max-width: 100%; }
+  html body form.form-row:has(> .msa-sp-few) { display: flex !important; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+  html body form.form-row:has(> .msa-sp-few) > .form-group { flex: 0 1 auto; width: auto; }
+  .fa-filters .form-group { min-width: 0 !important; }
+  .fa-filters select.form-select { width: 170px !important; min-width: 0; }
 }

@@ -923,8 +923,10 @@ function pageSchoolScopeSql(array $scope, string $column = 'e.school_id'): strin
 function pageSchoolPickerHtml(array $scope, string $formId = ''): string {
     if (!isSuperAdmin()) return $scope['hidden'];
     $sub = '(window.msaSubmitSoon||function(f){f.submit()})(this.form)'; // ⏳ إرسال مؤجَّل يجمع عدّة مدارس بإرسال واحد (app.js)
-    $h = '<div class="form-group mb-0" style="grid-column:1 / -1;flex:1 1 100%"><label class="form-label"><i class="fas fa-school"></i> Écoles / المدارس'
-       . ' <small style="font-weight:400;color:#64748b">— وحدة لحالها أو مجموعة معاً أو الكل / une, plusieurs ou toutes</small></label>'
+    $spList = msaSelectedSchools(allSchools());
+    $spFew = count($spList) <= 3;   // 🧹 (2026-12-05 «رتّب كل الصفحات»): مدرسة أو اثنتان/ثلاث ⇒ خانة عادية بنفس سطر الفلاتر، لا سطر كامل العرض
+    $h = '<div class="form-group mb-0' . ($spFew ? ' msa-sp-few' : '') . '"' . ($spFew ? '' : ' style="grid-column:1 / -1;flex:1 1 100%"') . '><label class="form-label"><i class="fas fa-school"></i> Écoles / <bdi>المدارس</bdi>'
+       . ($spFew ? '' : ' <small style="font-weight:400;color:#64748b">— وحدة لحالها أو مجموعة معاً أو الكل / une, plusieurs ou toutes</small>') . '</label>'
        . '<div class="school-checks msa-school-pick"><input type="hidden" name="sch_set" value="1">'
        . '<span hidden data-msa-sync-name="sch_all" data-msa-sync-values="' . ($scope['all'] ? '1' : '') . '"></span>' // 🔁 msaSyncForms
        . '<span hidden data-msa-sync-name="sch[]" data-msa-sync-values="' . ($scope['all'] ? '' : implode(',', $scope['ids'])) . '"></span>'
