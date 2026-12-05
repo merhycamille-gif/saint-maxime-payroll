@@ -8520,7 +8520,7 @@ if ($e179) {
     $bodyDigits = fn(string $t) => preg_match('#<tbody>(.*?)</tbody>#su', $t, $m) ? preg_match_all('/\d{1,3}(?:,\d{3})+/', strip_tags(preg_replace('#<td class="row-month">.*?</td>#su', '', $m[1]))) : -1;
     $c179('normal-has-amounts', $noFatal($hN) && $bodyDigits($tbl($hN)) > 10 && strpos($hN, 'blank=1') !== false && strpos($hN, 'blank=2') !== false);
     $c179('blank1-no-amounts', $noFatal($hB) && $bodyDigits($tbl($hB)) === 0 && strpos($hB, 'class="row-month"') !== false && strpos($hB, 'TOTAL') !== false && strpos($hB, 'class="slip-rate"') === false
-        && preg_match('#<span class="lbl">N° CNSS / رقم الضمان</span><span class="val">[^<&]+</span>#u', $hB) === 1 /* الهوية تبقى */ && strpos($hB, 'Avec montants / بالمبالغ') !== false);
+        && preg_match('#<span class="lbl">N° CNSS / رقم الضمان</span><span class="val">[^<&]+</span>#u', $hB) === 1 /* الهوية تبقى */ && strpos($hB, 'Avec montants<small>بالمبالغ</small>') !== false /* 🧰 2026-12-05: بند لائحة «خيارات» */);
     $c179('blank2-no-identity', $noFatal($hF) && $bodyDigits($tbl($hF)) === 0 && preg_match('#<span class="slip-pname"> _+ </span>#u', $hF) === 1 && preg_match('#<span class="val"[^>]*>[^<&]+</span>#u', $hF) === 0);
     $hPA = renderPage('pages/annual_slip.php', ['action' => 'print_all', 'school_year' => '2025-2026', 'type_set' => 1, 'type' => ['enseignant_titulaire'], 'blank' => 1], [], [(int)$db->query("SELECT school_id FROM employees WHERE id = $e179")->fetchColumn()]);
     $c179('print-all-blank', $noFatal($hPA) && $bodyDigits($tbl($hPA)) === 0 && strpos($hPA, 'blank%3D1') !== false);
@@ -8843,7 +8843,7 @@ check('☑️📐 باقي الشرائط صفوفاً مرتّبة (2026-09-27)
       strpos($fn189, 'class="salcomp-bar att-opts no-print no-export"') !== false && strpos($fn189, "salaryCompModeTiles('contract_grade_mode', \$cgm, true)") !== false
       && $tb189 !== '' && substr_count($tb189, 'class="att-row') === 5 && strpos($tb189, 'name="comp[]" value="extra"') !== false && strpos($tb189, 'name="transport_mode"') !== false && strpos($tb189, 'name="due_mode"') !== false && strpos($tb189, 'name="netfam_mode"') !== false && strpos($tb189, 'name="contract_grade_mode"') !== false
       && strpos($css189, '.school-checks.emp-type-checks,.fa-cats .school-checks{display:flex;flex-wrap:wrap;gap:4px 14px}') !== false && strpos($css189, '.salcomp-bar.att-opts{display:grid;gap:0 22px}') !== false
-      && $noFatal($hS189) && substr_count($hS189, 'Calcul / احتساب</strong>') === 1 && substr_count($hS189, 'Export / تصدير وطباعة</strong>') === 1 /* 211: أسطر slip-rows */ && strpos($hS189, '<span style="color:var(--gray-400)">|</span>') === false && strpos($hS189, 'name="from_m"') !== false && strpos($hS189, 'blank=2') !== false
+      && $noFatal($hS189) && substr_count($hS189, '</i> Calculer / احتساب <i class="fas fa-chevron-down sm-car">') === 1 && substr_count($hS189, '</i> Imprimer · Exporter · Envoyer / طباعة · تصدير · إرسال <i class="fas fa-chevron-down sm-car">') === 1 /* 211 (2026-12-05): شريط واحد بلوائح */ && strpos($hS189, '<span style="color:var(--gray-400)">|</span>') === false && strpos($hS189, 'name="from_m"') !== false && strpos($hS189, 'blank=2') !== false
       && $noFatal($hI189) && substr_count($hI189, 'class="att-row wide"') === 2 && strpos($hI189, '<strong class="att-k"><i class="fas fa-calendar-days"></i> Année de mise à jour') !== false && strpos($hI189, 'name="sy"') !== false
       && $noFatal($hE189) && strpos($hE189, 'فتّش عن أستاذ أو موظف</label>') !== false /* 🔍 (2026-11-05) خانة البحث الكبيرة */ && strpos($hE189, 'Statut / الحالة</label>') !== false && strpos($hE189, 'name="status"') !== false
       && strpos((string)file_get_contents($PROJ . '/pages/bulk_allowances.php'), '<div class="ba-cats"><strong>أي بند؟</strong>') !== false && strpos((string)file_get_contents($PROJ . '/pages/bulk_allowances.php'), '.ba-cats label { font-weight:600; cursor:pointer; white-space:nowrap; min-width:150px;') !== false
@@ -9339,8 +9339,8 @@ $as205 = (string)file_get_contents($PROJ . '/pages/annual_slip.php'); $ex205 = (
 $okSrc205 = is_file($PROJ . '/includes/annual_slip_xlsx.php')
     && strpos($ex205, "require_once __DIR__ . '/../includes/annual_slip_xlsx.php';") !== false && strpos($ex205, "define('ANNUAL_SLIP_LIB', 1);") !== false
     && substr_count($ex205, 'annualSlipSendXlsx(') === 3 && substr_count($ex205, 'annualSlipHtml($db, $emp, $schoolYear)') === 2
-    && strpos($as205, 'annual_slip_export.php?<?= $expQ ?>&format=xlsx<?= $blankQ ?>"') !== false
-    && strpos($as205, 'annual_slip_export.php?<?= $expAllQ ?>&format=xlsx<?= $blankQ ?>"') !== false;
+    && strpos($as205, "'pages/annual_slip_export.php?' . \$expQ . '&format=xlsx' . \$blankQ") !== false
+    && strpos($as205, "'pages/annual_slip_export.php?' . \$expAllQ . '&format=xlsx' . \$blankQ") !== false;
 $sheet205 = function (string $bin): string { $tmp = tempnam(sys_get_temp_dir(), 'r205'); file_put_contents($tmp, $bin); $z = new ZipArchive(); $x = ''; if ($z->open($tmp) === true) { $x = (string)$z->getFromName('xl/worksheets/sheet1.xml'); $z->close(); } @unlink($tmp); return $x; };
 $text205 = fn(string $x): string => html_entity_decode(strip_tags(str_replace('</r>', ' ', $x)), ENT_QUOTES | ENT_XML1, 'UTF-8');
 $why205 = ['src=' . (int)$okSrc205]; $okLive205 = true;
@@ -9506,11 +9506,14 @@ $h211 = '';
 $e211 = $db->query("SELECT ms.employee_id FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id WHERE e.is_deleted = 0 AND ms.school_year = " . $db->quote(currentSchoolYear()) . " AND ms.net_salary_lbp > 0 LIMIT 1")->fetchColumn();
 if ($e211) $h211 = (string)shell_exec('"' . PHP_BINARY . '" ' . escapeshellarg($PROJ . '/tools/_render_one.php') . ' ' . escapeshellarg('pages/annual_slip.php') . ' ' . base64_encode(json_encode(['employee_id' => (int)$e211, 'school_year' => currentSchoolYear()])) . ' "" ' . base64_encode(json_encode([])) . ' "" ' . escapeshellarg(currentSchoolYear()));
 $ok211 = strpos($src211, '<form method="GET" class="slip-sel">') !== false && strpos($src211, 'class="form-row cols-4"') === false
-    && strpos($css211, '.slip-sel { display: grid;') !== false && strpos($css211, '.slip-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr);') !== false
-    && substr_count($h211, '<strong class="slip-k">') === 7 && substr_count($h211, 'class="slip-v') === 7 /* 🎁 2026-10-22 + سطر «شهر التعويض» */
+    && strpos($css211, '.slip-sel { display: grid;') !== false && strpos($css211, '.slip-bar { display: flex;') !== false && strpos($css211, 'position: sticky; top: var(--msa-topbar-h, 0px); z-index: 22;') !== false
+    && strpos($css211, '.slip-rows') === false && strpos($src211, 'slip-rows') === false /* 🧰 2026-12-05 p1 «الفوضى بالكبسات آخدين كل الصفحة»: لا أسطر كبسات — شريط واحد لاصق بأربع لوائح */
+    && substr_count($h211, '<div class="slip-bar no-print">') === 1 && substr_count($h211, '<div class="slip-menu') === 4 && substr_count($h211, '<strong class="slip-k">') === 0
+    && strpos($h211, 'action=calc_year&') !== false && strpos($h211, 'print_pdf.php?target=') !== false && strpos($h211, 'format=xlsx') !== false && strpos($h211, 'msaSavePdfStart(this)') !== false
+    && strpos($h211, 'ppWhatsApp(') !== false && strpos($h211, 'blank=1') !== false && strpos($h211, 'blank=2') !== false && strpos($h211, 'm13=') !== false && strpos($h211, 'action=calc_all_year&') !== false && strpos($h211, 'action=print_all&') !== false /* كل الأفعال باقية */
     && strpos($h211, "<option value='10' selected>") !== false && strpos($h211, "<option value='9' selected>") !== false
     && strpos($h211, 'slip-to-file') !== false && strpos($h211, 'att-row wide') === false;
-check('📐 صفحة البطاقة السنوية مرتّبة: شريط الاختيار شبكة + 7 أسطر أزرار بعمود عناوين محاذى (+ شهر التعويض 2026-10-22) + الفترة الافتراضية ت1 ← أيلول (2026-10-01)', $ok211, 'k=' . substr_count($h211, '<strong class="slip-k">') . ' v=' . substr_count($h211, 'class="slip-v') . ' len=' . strlen($h211));
+check('📐 صفحة البطاقة السنوية مرتّبة: سطر اختيار + شريط واحد لاصق بأربع لوائح (احتساب · طباعة/تصدير/إرسال · خيارات · كل المدرسة) وكل الأفعال باقية (2026-12-05) + الفترة الافتراضية ت1 ← أيلول (2026-10-01)', $ok211, 'bar=' . substr_count($h211, '<div class="slip-bar no-print">') . ' menus=' . substr_count($h211, '<div class="slip-menu') . ' len=' . strlen($h211));
 
 /* =====================================================================
  * 211b) 🎁 (2026-10-22 «عم أطبع البطاقة السنوية لإلو أو بطاقة فاضية — قبل الطبع عندي خيار أذكر فيها كمان شهر تعويض وأطبع»):
@@ -9520,8 +9523,8 @@ check('📐 صفحة البطاقة السنوية مرتّبة: شريط الا
 $srcM = (string)file_get_contents($PROJ . '/pages/annual_slip.php');
 $dataM = (string)file_get_contents($PROJ . '/includes/annual_slip_data.php');
 $okM = strpos($srcM, "\$GLOBALS['slip_force_m13'] = (\$slipM13 === 1); \$GLOBALS['slip_skip_m13'] = (\$slipM13 === 0);") !== false
-    && strpos($srcM, '13ème mois / شهر التعويض</strong>') !== false && strpos($srcM, 'Avec 13ème mois / مع شهر التعويض') !== false && strpos($srcM, 'Sans 13ème mois / بلا شهر التعويض') !== false
-    && substr_count($srcM, '$blankQ . $m13Q') === 2 && strpos($srcM, "urlencode(\$schoolYear) . \$m13Q;") !== false && strpos($srcM, '&blank=1<?= $m13Q ?>') !== false
+    && strpos($srcM, "\$smSec('fas fa-gift', '13ème mois', 'شهر التعويض')") !== false && substr_count($srcM, "'Avec 13ème mois', 'مع شهر التعويض'") === 2 && substr_count($srcM, "'Sans 13ème mois', 'بلا شهر التعويض'") === 2 /* 🧰 2026-12-05: بنود لائحة «خيارات» (المفردة + الكل) */
+    && substr_count($srcM, '$blankQ . $m13Q') === 2 && strpos($srcM, "urlencode(\$schoolYear) . \$m13Q;") !== false && strpos($srcM, "\$allBase . '&blank=1' . \$m13Q") !== false
     && strpos($dataM, "(((int)\$emp['has_13th_month'] === 1 || \$force13) && !\$skip13)") !== false && strpos($dataM, "\$def13 = \$force13 && (int)\$emp['has_13th_month'] !== 1;") !== false;
 $eM = $db->query("SELECT e.* FROM employees e JOIN monthly_salaries ms ON ms.employee_id = e.id AND ms.school_year = " . $db->quote(currentSchoolYear()) . " WHERE e.is_deleted = 0 AND e.has_13th_month = 0 AND ms.net_salary_lbp > 0 GROUP BY e.id HAVING COUNT(*) >= 3 LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 $liveM = 'no-emp'; $okLiveM = true;
@@ -9549,7 +9552,7 @@ $ok212 = strpos($css212, '.form-row > .emp-type-picker { grid-column: 1 / -1; or
     && strpos($css212, '.btn-bar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }') !== false
     && strpos($css212, '.btn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));') !== false
     && strpos((string)file_get_contents($PROJ . '/pages/official_forms.php'), '<div class="btn-grid">') !== false
-    && strpos((string)file_get_contents($PROJ . '/pages/annual_slip.php'), '<div class="btn-bar mb-3 no-print">') !== false;
+    && substr_count((string)file_get_contents($PROJ . '/pages/annual_slip.php'), '<div class="slip-bar no-print">') === 3; /* 🧰 2026-12-05: شريط واحد لاصق (مفردة · الكل · بلا موظف) */
 check('📐 ترتيب الكبسات بكل البرنامج: الفئة بسطرها + صفّ التصفية بزرّه بسطر واحد + شريط/شبكة أزرار عامّان (الطباعة الجماعية، ر5) (2026-10-01)', $ok212);
 
 /* =====================================================================
@@ -10020,8 +10023,8 @@ check('📲 كبسة واتساب تبعت الـPDF دغري (مشاركة ال
  * =================================================================== */
 $as244 = (string)file_get_contents($PROJ . '/pages/annual_slip.php');
 check('📲✉️ البطاقة السنوية: كبستا واتساب وإيميل بسطر التصدير (المفردة + الكل)',
-      substr_count($as244, 'onclick="ppWhatsApp(') === 2 && substr_count($as244, 'onclick="ppEmail(') === 2
-      && substr_count($as244, '<?php if (!isViewer()): ?><button type="button" class="btn btn-light" onclick="ppEmail(') === 2);
+      substr_count($as244, '$smB("ppWhatsApp(') === 2 && substr_count($as244, '$smB("ppEmail(') === 2
+      && substr_count($as244, '(!isViewer() ? $smB("ppEmail(') === 2 /* 🧰 2026-12-05: بنود لائحة «طباعة · تصدير · إرسال» */);
 
 /* =====================================================================
  * 245) 📐🧹 (2026-10-03 p12 «الترتيب وعدم التكرار لنفس الشي بنفس الصفحة» + «رتّب كل البرنامج» + «بكل البرنامج لازم يكون في كل شي من كل شي»):
@@ -10057,7 +10060,7 @@ try {
     $ok246 = !$bad246; $why246 = 'bad=' . implode(',', $bad246);
 } catch (Throwable $e) { $why246 = $e->getMessage(); }
 check('🖨️ كل خيارات الطبع بأي صفحة: كبسة «خيارات الطبع» (الشريط الكامل) بصفحات الإدارة/القوائم/اللوحة + البطاقة السنوية بسطرها الكامل', $ok246
-      && strpos($hd246, '} elseif (empty($ownExportRow)) {') !== false && substr_count($as246, 'onclick="ppWord(') === 2 && substr_count($as246, 'onclick="msaSavePdfStart(this)"') === 2
+      && strpos($hd246, '} elseif (empty($ownExportRow)) {') !== false && substr_count($as246, '(!isViewer() ? $smB("ppWord(') === 2 && substr_count($as246, "\$smB('msaSavePdfStart(this)'") === 2
       && strpos((string)file_get_contents($PROJ . '/assets/js/export.js'), 'function dropGenericXls()') !== false, $why246);
 
 

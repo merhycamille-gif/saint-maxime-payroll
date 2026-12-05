@@ -886,7 +886,7 @@ document.addEventListener('submit', function (e) {
                 if ($__isAct && !empty($__extraActive) && in_array($__g['fr'], ['Personnel', 'Paie', 'Rapports', 'Système'], true)) $__isAct = false;   // الصفحة تخصّ باباً مخصَّصاً (الضمان/الصندوق/المالية) ⇒ يضيء هو وحده
                 $__n = preg_match_all('~<a ~', $__g['links']);
                 echo '<div class="mt-tab mt-group' . ($__isAct ? ' active' : '') . '" style="--tc:' . e($__g['color']) . '">'
-                   . '<button type="button" class="mt-btn" aria-haspopup="true" aria-expanded="false"><i class="fas ' . ($__tabIcons[$__g['fr']] ?? 'fa-folder') . '"></i><span class="nl2"><span class="nl-fr">' . e($__g['fr']) . '</span><span class="nl-ar">' . e($__g['ar']) . '</span></span><i class="fas fa-chevron-down mt-car"></i></button>'
+                   . '<button type="button" class="mt-btn" aria-haspopup="true" aria-expanded="false"><i class="fas ' . ($__tabIcons[$__g['fr']] ?? 'fa-folder') . '"></i><span class="nl2"><span class="nl-fr">' . str_replace(' &amp; ', ' &amp;&nbsp;', e($__g['fr'])) . '</span><span class="nl-ar">' . e($__g['ar']) . '</span></span><i class="fas fa-chevron-down mt-car"></i></button>'
                    . '<div class="mt-drop' . (!empty($__g['wide']) ? ' mt-wide' : ($__n > 7 ? ' mt-cols' : '')) . '"><div class="mt-drop-hd"><i class="fas ' . ($__tabIcons[$__g['fr']] ?? 'fa-folder') . '"></i> <span dir="ltr">' . e($__g['fr']) . '</span> <span class="mt-hd-ar">' . e($__g['ar']) . '</span></div><div class="mt-links">' . $__g['links'] . '</div></div>'
                    . '</div>';
             }

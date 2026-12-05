@@ -551,15 +551,29 @@ include __DIR__ . '/../includes/header.php';
 </style>
 <?php endif; ?>
 
-<div class="card no-print">
-    <div class="card-header">
-        <h3>
-            <span dir="ltr"><i class="fas fa-file-invoice-dollar"></i> Sélection</span>
-            <div style="font-size:0.85em;font-weight:600;opacity:0.9">اختيار</div>
-        </h3>
-    </div>
+<?php
+/* 🧰 (2026-12-05 p1 «الفوضى بالكبسات، مش مرتّبين، آخدين كل الصفحة»): صفحة الكشف السنوي كانت بطاقة «اختيار» كبيرة + ستّة أسطر كبسات
+   (احتساب · فترة · تصدير · فاضية · شهر التعويض · الملف) تملأ الشاشة قبل أن تظهر البطاقة. الآن: سطر اختيار واحد + شريط واحد لاصق،
+   والكبسات المتشابهة مجموعة بلوائح منسدلة (الروابط والأفعال نفسها بالحرف — لا شيء تغيّر بالحساب ولا بالبطاقة المجمّدة). */
+$smA = function (string $href, string $icon, string $fr, string $ar, string $extra = ''): string {
+    return '<a class="sm-i" href="' . $href . '"' . ($extra !== '' ? ' ' . $extra : '') . '><i class="' . $icon . '"></i><span>' . e($fr) . '<small>' . e($ar) . '</small></span></a>';
+};
+$smB = function (string $onclick, string $icon, string $fr, string $ar, string $extra = ''): string {
+    return '<button type="button" class="sm-i" onclick="' . $onclick . '"' . ($extra !== '' ? ' ' . $extra : '') . '><i class="' . $icon . '"></i><span>' . e($fr) . '<small>' . e($ar) . '</small></span></button>';
+};
+$smSec = function (string $icon, string $fr, string $ar): string { return '<div class="sm-sec"><i class="' . $icon . '"></i> <bdi>' . e($fr) . '</bdi>' . ($ar !== '' ? ' · <bdi>' . e($ar) . '</bdi>' : '') . '</div>'; };
+$smMenu = function (string $icon, string $fr, string $ar, string $body, string $cls = ''): string {
+    return '<div class="slip-menu' . ($cls !== '' ? ' ' . $cls : '') . '"><button type="button" class="btn btn-primary sm-btn" aria-haspopup="true" aria-expanded="false"><i class="' . $icon . '"></i> ' . e($fr) . ' / ' . e($ar) . ' <i class="fas fa-chevron-down sm-car"></i></button><div class="sm-dd">' . $body . '</div></div>';
+};
+$slipSchoolLbl = $typeFilter ? employeeTypeLabel($typeFilter) : ($typeState['all'] ? 'Tous / الكل' : empTypeTitleFrom($typeState));
+// 🏫 «كل المدرسة»: احتساب وطباعة جماعية للسنة المختارة حسب الفئات المشيّكة
+$slipSchoolMenu = $smSec('fas fa-users', $slipSchoolLbl, $schoolYear)
+    . $smA('?action=calc_all_year&school_year=' . e($schoolYear) . $typeQ, 'fas fa-calculator', "Calculer toute l'année — tous", 'احتساب كل السنة لكل المعروضين',
+           'onclick="return confirm(\'احتساب رواتب كل الموظفين المعروضين لكامل السنة الدراسية ' . e($schoolYear) . '؟ قد تأخذ وقتاً.\')"')
+    . $smA('?action=print_all&school_year=' . e($schoolYear) . $typeQ, 'fas fa-print', 'Afficher / imprimer tous les relevés', 'عرض / طباعة كل الكشوف');
+?>
+<div class="card no-print slip-tools">
     <div class="card-body">
-        <?php /* 📐 (2026-10-01 p1 «كلو بدو ترتيب»): شبكة مرتّبة — الموظف + السنة + عرض بسطر واحد، والفئة تحتها بعرض السطر */ ?>
         <form method="GET" class="slip-sel">
             <div class="form-group mb-0 slip-sel-emp">
                 <label class="form-label">Employé / موظف واحد</label>
@@ -595,20 +609,6 @@ include __DIR__ . '/../includes/header.php';
             </div>
             <div class="slip-sel-cat"><?= empTypeCheckboxes($typeState, true, 'type') /* ☑️ (2026-09-25) خانات تشييك: المشيّكة فقط تبيّن */ ?></div>
         </form>
-
-        <!-- أزرار الكل: احتساب وطباعة جماعية للسنة المختارة حسب الفلتر -->
-        <div class="slip-rows slip-rows-all">
-            <strong class="slip-k"><i class="fas fa-users"></i> Toute l'école / كل المدرسة<small><?= e($typeFilter ? employeeTypeLabel($typeFilter) : ($typeState['all'] ? 'Tous / الكل' : empTypeTitleFrom($typeState))) ?> — <span dir="ltr"><?= e($schoolYear) ?></span></small></strong>
-            <div class="slip-v">
-            <a href="?action=calc_all_year&school_year=<?= e($schoolYear) ?><?= $typeQ ?>" class="btn btn-gold"
-               onclick="return confirm('احتساب رواتب كل الموظفين المعروضين لكامل السنة الدراسية <?= e($schoolYear) ?>؟ قد تأخذ وقتاً.')">
-                <i class="fas fa-calculator"></i> Calculer toute l'année / احتساب الكل للسنة
-            </a>
-            <a href="?action=print_all&school_year=<?= e($schoolYear) ?><?= $typeQ ?>" class="btn btn-primary">
-                <i class="fas fa-print"></i> Afficher/imprimer tous les relevés / عرض/طباعة كل الكشوف
-            </a>
-            </div>
-        </div>
     </div>
 </div>
 
@@ -622,34 +622,42 @@ if (!empty($_SESSION['flash_error'])) { echo '<div class="alert alert-danger no-
     $empsP = getYearEmployees($db, $schoolYear, $typeState);
     $typeLbl = $typeFilter ? employeeTypeLabel($typeFilter) : ($typeState['all'] ? 'الكل / Tous' : empTypeTitleFrom($typeState));
 ?>
-    <div class="btn-bar mb-3 no-print"><?php /* 📐 (2026-10-01 «رتّب الكبسات بكل البرنامج»): شريط واحد بفراغات متساوية */ ?>
-        <a href="<?= BASE_URL ?>pages/annual_slip.php?school_year=<?= e($schoolYear) ?><?= $typeQ ?>" class="btn btn-light">
+    <div class="slip-bar no-print">
+        <a href="<?= BASE_URL ?>pages/annual_slip.php?school_year=<?= e($schoolYear) ?><?= $typeQ ?>" class="btn btn-primary">
             <i class="fas fa-arrow-left"></i> Retour / رجوع
         </a>
         <span class="badge badge-info"><?= count($empsP) ?> — <?= e($typeLbl) ?> — <span dir="ltr"><?= e($schoolYear) ?></span></span>
-        <div class="btn-bar btn-bar-end">
             <?php
                 $expAllQ = 'all=1' . $typeQ . '&school_year=' . urlencode($schoolYear) . $m13Q;
                 // «PDF رسمي (الكل)» = طبق الأصل عبر Chrome (صفحة لكل أستاذ، نفس تصميم الشاشة)
                 $allTarget = rawurlencode('pages/annual_slip.php?action=print_all' . $typeQ . '&school_year=' . $schoolYear . $blankQ . $m13Q); // ☑️ الفئات المشيّكة (+ فاضية)
+                $slipShareAllT = jsAttr('Relevés annuels ' . $schoolYear . ' - ' . $typeLbl);
+                /* 📏 بلا fit=1: المسار العادي صار يملأ الورقة كاملة (وضع fit القديم كان يطبع أصغر — ملاحظة المستخدم p1) */
+                $mx = $smSec('fas fa-print', 'Imprimer', 'طباعة')
+                    . $smA(BASE_URL . 'pages/print_pdf.php?target=' . $allTarget . '&name=releves_' . e($typeFilter ?: 'tous'), 'fas fa-file-pdf', 'PDF officiel (tous)', 'PDF رسمي (الكل)', 'target="_blank"')
+                    . $smB('window.print()', 'fas fa-print', 'Imprimer (navigateur)', 'طباعة المتصفّح')
+                    . $smSec('fas fa-download', 'Enregistrer', 'حفظ عالكمبيوتر')
+                    . $smB('msaSavePdfStart(this)', 'fas fa-file-pdf', 'PDF', 'احفظ PDF عالكمبيوتر', 'title="تنزيل ملف PDF عالكمبيوتر مباشرة"')
+                    . $smA(BASE_URL . 'pages/annual_slip_export.php?' . $expAllQ . '&format=xlsx' . $blankQ, 'fas fa-file-excel', 'Excel', 'إكسل')
+                    . (!isViewer() ? $smB("ppWord('" . $slipShareAllT . "')", 'fas fa-file-word', 'Word', 'وورد') : '')
+                    . $smSec('fas fa-paper-plane', 'Envoyer', 'إرسال')
+                    . $smB("ppWhatsApp('" . $slipShareAllT . "','')", 'fab fa-whatsapp', 'WhatsApp', 'واتساب', 'data-wa="1"')
+                    . (!isViewer() ? $smB("ppEmail('" . $slipShareAllT . "','')", 'fas fa-envelope', 'Email', 'إيميل') : '');
+                echo $smMenu('fas fa-print', 'Imprimer · Exporter · Envoyer', 'طباعة · تصدير · إرسال', $mx);
+                /* 🎁 (2026-10-22) شهر التعويض لهذه الطبعة فقط */ $m13BaseAll = '?action=print_all&school_year=' . e($schoolYear) . $typeQ . $blankQ;
+                $allBase = '?action=print_all&school_year=' . e($schoolYear) . $typeQ;
+                $mo = $smSec('fas fa-file-lines', 'Vierge', 'فاضية')
+                    . ($slipBlank ? $smA($allBase . $m13Q, 'fas fa-rotate-left', 'Avec montants', 'بالمبالغ') : '')
+                    . ($slipBlank !== 1 ? $smA($allBase . '&blank=1' . $m13Q, 'fas fa-file-lines', 'Vierges (montants)', 'فاضية من المبالغ', 'title="كل البطاقات بالأسماء بلا مبالغ — للتعبئة باليد"') : '')
+                    . ($slipBlank !== 2 ? $smA($allBase . '&blank=2' . $m13Q, 'fas fa-file', 'Formulaires vierges', 'نماذج فارغة بلا اسم', 'title="نماذج فارغة بلا اسم ولا مبالغ — نسخة لكل أستاذ مختار"') : '')
+                    . $smSec('fas fa-gift', '13ème mois', 'شهر التعويض')
+                    . ($slipM13 !== 1 ? $smA($m13BaseAll . '&m13=1', 'fas fa-gift', 'Avec 13ème mois', 'مع شهر التعويض', 'title="يضيف سطر شهر التعويض (13) لكل البطاقات بهذه الطبعة — ملفّات الأساتذة لا تتغيّر"') : '')
+                    . ($slipM13 !== 0 ? $smA($m13BaseAll . '&m13=0', 'fas fa-gift', 'Sans 13ème mois', 'بلا شهر التعويض', 'title="يخفي سطر شهر التعويض بهذه الطبعة"') : '')
+                    . ($slipM13 !== null ? $smA($m13BaseAll, 'fas fa-rotate-left', '13ème mois selon dossier', 'كما بالملف', 'title="شهر التعويض كما هو بملف كل أستاذ"') : '');
+                echo $smMenu('fas fa-sliders', 'Options', 'خيارات', $mo);
             ?>
-            <?php /* 📏 بلا fit=1: المسار العادي صار يملأ الورقة كاملة (وضع fit القديم كان يطبع أصغر — ملاحظة المستخدم p1) */ ?>
-            <a href="<?= BASE_URL ?>pages/print_pdf.php?target=<?= $allTarget ?>&name=releves_<?= e($typeFilter ?: 'tous') ?>" class="btn btn-danger" target="_blank"><i class="fas fa-file-pdf"></i> PDF officiel (tous) / PDF رسمي (الكل)</a>
-            <a href="<?= BASE_URL ?>pages/annual_slip_export.php?<?= $expAllQ ?>&format=xlsx<?= $blankQ ?>" class="btn btn-success"><i class="fas fa-file-excel"></i> Excel</a>
-            <button type="button" onclick="window.print()" class="btn btn-light"><i class="fas fa-print"></i> Imprimer (navigateur) / طباعة المتصفّح</button>
-            <?php $slipShareAllT = jsAttr('Relevés annuels ' . $schoolYear . ' - ' . $typeLbl); ?>
-            <button type="button" class="btn btn-danger" onclick="msaSavePdfStart(this)" title="تنزيل ملف PDF عالكمبيوتر مباشرة"><i class="fas fa-file-pdf"></i> PDF — احفظ عالكمبيوتر</button>
-            <?php if (!isViewer()): ?><button type="button" class="btn btn-info" onclick="ppWord('<?= $slipShareAllT ?>')"><i class="fas fa-file-word"></i> Word</button><?php endif; ?>
-            <button type="button" class="btn" style="background:#25D366;color:#fff" onclick="ppWhatsApp('<?= $slipShareAllT ?>','')"><i class="fab fa-whatsapp"></i> WhatsApp</button>
-            <?php if (!isViewer()): ?><button type="button" class="btn btn-light" onclick="ppEmail('<?= $slipShareAllT ?>','')"><i class="fas fa-envelope"></i> Email</button><?php endif; ?>
-            <?php if ($slipBlank): ?><a href="?action=print_all&school_year=<?= e($schoolYear) ?><?= $typeQ ?><?= $m13Q ?>" class="btn btn-secondary"><i class="fas fa-rotate-left"></i> Avec montants / بالمبالغ</a><?php endif; ?>
-            <?php if ($slipBlank !== 1): ?><a href="?action=print_all&school_year=<?= e($schoolYear) ?><?= $typeQ ?>&blank=1<?= $m13Q ?>" class="btn btn-warning" title="كل البطاقات بالأسماء بلا مبالغ — للتعبئة باليد"><i class="fas fa-file-lines"></i> Vierges (montants) / فاضية من المبالغ</a><?php endif; ?>
-            <?php if ($slipBlank !== 2): ?><a href="?action=print_all&school_year=<?= e($schoolYear) ?><?= $typeQ ?>&blank=2<?= $m13Q ?>" class="btn btn-warning" title="نماذج فارغة بلا اسم ولا مبالغ — نسخة لكل أستاذ مختار"><i class="fas fa-file"></i> Formulaires vierges / نماذج فارغة بلا اسم</a><?php endif; ?>
-            <?php /* 🎁 (2026-10-22) شهر التعويض لهذه الطبعة فقط */ $m13BaseAll = '?action=print_all&school_year=' . e($schoolYear) . $typeQ . $blankQ; ?>
-            <?php if ($slipM13 !== 1): ?><a href="<?= $m13BaseAll ?>&m13=1" class="btn btn-info" title="يضيف سطر شهر التعويض (13) لكل البطاقات بهذه الطبعة — ملفّات الأساتذة لا تتغيّر"><i class="fas fa-gift"></i> Avec 13ème mois / مع شهر التعويض</a><?php endif; ?>
-            <?php if ($slipM13 !== 0): ?><a href="<?= $m13BaseAll ?>&m13=0" class="btn btn-info" title="يخفي سطر شهر التعويض بهذه الطبعة"><i class="fas fa-gift"></i> Sans 13ème mois / بلا شهر التعويض</a><?php endif; ?>
-            <?php if ($slipM13 !== null): ?><a href="<?= $m13BaseAll ?>" class="btn btn-secondary" title="شهر التعويض كما هو بملف كل أستاذ"><i class="fas fa-rotate-left"></i> 13ème mois selon dossier / كما بالملف</a><?php endif; ?>
-        </div>
+        <span class="slip-bar-sp"></span>
+        <?= $smMenu('fas fa-users', "Toute l'école", 'كل المدرسة', $slipSchoolMenu, 'sm-end') ?>
     </div>
     <?php if ($slipM13 !== null): ?><div class="alert alert-info no-print" style="margin-bottom:12px">🎁 هذه الطبعة <?= $slipM13 === 1 ? 'مع سطر شهر التعويض (13) لكل البطاقات' : 'بلا سطر شهر التعويض' ?> — خيار طباعة فقط، ملفّات الأساتذة والحساب لم يتغيّرا.</div><?php endif; ?>
     <?php if ($slipBlank): ?><div class="alert alert-warning no-print" style="margin-bottom:12px">📝 بطاقات <?= $slipBlank === 2 ? 'نموذج فارغ' : 'بلا مبالغ' ?> — للتعبئة باليد. الحساب لم يُمَسّ.</div><?php endif; ?>
@@ -667,77 +675,79 @@ if (!empty($_SESSION['flash_error'])) { echo '<div class="alert alert-danger no-
     $emp = $stmt->fetch();
     if (!$emp) { echo "<div class='alert alert-danger'>Employé introuvable dans cette école</div>"; include __DIR__ . '/../includes/footer.php'; exit; }
 ?>
-    <div class="card no-print" style="margin-bottom:14px">
-        <div class="card-body slip-rows"><?php /* 📐 (2026-10-01 p1 «كلو بدو ترتيب»): أسطر بعمود عناوين واحد محاذى — احتساب السنة · احتساب فترة · تصدير وطباعة · فاضية · الملف — الأزرار نفسها */ ?>
-            <strong class="slip-k"><i class="fas fa-calculator"></i> Calcul / احتساب</strong>
-            <div class="slip-v">
-            <a href="?action=calc_year&employee_id=<?= $employeeId ?>&school_year=<?= e($schoolYear) ?>" class="btn btn-gold"
-               onclick="return confirm('احسب رواتب كل أشهر السنة لهذا الأستاذ؟')">
-                <i class="fas fa-calculator"></i> احسب كل الأشهر / Toute l'année
-            </a>
-            </div>
-            <strong class="slip-k"><i class="fas fa-calendar-days"></i> Période / فترة</strong>
-            <form method="GET" class="slip-v slip-range">
-                <input type="hidden" name="action" value="calc_range">
-                <input type="hidden" name="employee_id" value="<?= $employeeId ?>">
-                <input type="hidden" name="school_year" value="<?= e($schoolYear) ?>">
-                <span class="slip-lbl">De / من</span>
-                <select name="from_m" class="form-select" aria-label="De / من شهر"><?php for($i=1;$i<=12;$i++) echo "<option value='$i'" . ($i === 10 ? ' selected' : '') . ">".monthName($i,'fr',true)."</option>"; ?></select>
-                <input type="number" name="from_y" class="form-control" value="<?= $y1 ?>" aria-label="Année / سنة">
-                <span class="slip-lbl">À / إلى</span>
-                <select name="to_m" class="form-select" aria-label="À / إلى شهر"><?php for($i=1;$i<=12;$i++) echo "<option value='$i'" . ($i === 9 ? ' selected' : '') . ">".monthName($i,'fr',true)."</option>"; ?></select>
-                <input type="number" name="to_y" class="form-control" value="<?= $y2 ?>" aria-label="Année / سنة">
-                <button class="btn btn-secondary"><i class="fas fa-calculator"></i> Calculer la période / احسب الفترة</button>
-            </form>
-            <strong class="slip-k"><i class="fas fa-print"></i> Export / تصدير وطباعة</strong>
-            <div class="slip-v">
+    <div class="slip-bar no-print"><?php /* 🧰 (2026-12-05) شريط واحد: احتساب · طباعة/تصدير/إرسال · خيارات · الملف · كل المدرسة — الأفعال نفسها */ ?>
             <?php
                 $expQ = 'employee_id=' . $employeeId . '&school_year=' . urlencode($schoolYear) . $m13Q;
                 // «PDF رسمي» = طبق الأصل عن الشاشة عبر Chrome (نفس تصميم الكشف بالضبط، بلا قصّ)
                 $slipTarget = rawurlencode('pages/annual_slip.php?employee_id=' . $employeeId . '&school_year=' . $schoolYear . $blankQ . $m13Q);
-            ?>
-            <?php /* 📏 بلا fit=1: المسار العادي صار يملأ الورقة كاملة (وضع fit القديم كان يطبع أصغر — ملاحظة المستخدم p1) */ ?>
-            <a href="<?= BASE_URL ?>pages/print_pdf.php?target=<?= $slipTarget ?>&name=releve_<?= $employeeId ?>" class="btn btn-danger" target="_blank"><i class="fas fa-file-pdf"></i> PDF officiel / PDF رسمي</a>
-            <a href="<?= BASE_URL ?>pages/annual_slip_export.php?<?= $expQ ?>&format=xlsx<?= $blankQ ?>" class="btn btn-success"><i class="fas fa-file-excel"></i> Excel</a>
-            <button onclick="window.print()" class="btn btn-light"><i class="fas fa-print"></i> Imprimer (navigateur) / طباعة المتصفّح</button>
-            <?php /* 📲 «ما في واتساب ولا إيميل هون ليش» (2026-10-03): نفس كبستَي التقارير — الـPDF يتجهّز وينبعت دغري (حساب المدرسة: واتساب فقط) */ ?>
-            <?php $slipShareT = jsAttr('Relevé annuel ' . $schoolYear . ' - ' . trim(($emp['first_name_fr'] ?? '') . ' ' . ($emp['last_name_fr'] ?? '')) ?: 'Relevé annuel'); ?>
-            <button type="button" class="btn btn-danger" onclick="msaSavePdfStart(this)" title="تنزيل ملف PDF عالكمبيوتر مباشرة"><i class="fas fa-file-pdf"></i> PDF — احفظ عالكمبيوتر</button>
-            <?php if (!isViewer()): ?><button type="button" class="btn btn-info" onclick="ppWord('<?= $slipShareT ?>')"><i class="fas fa-file-word"></i> Word</button><?php endif; ?>
-            <button type="button" class="btn" style="background:#25D366;color:#fff" onclick="ppWhatsApp('<?= $slipShareT ?>','<?= jsAttr(preg_replace('/[^0-9]/', '', (string)($emp['phone1'] ?? ''))) ?>')"><i class="fab fa-whatsapp"></i> WhatsApp</button>
-            <?php if (!isViewer()): ?><button type="button" class="btn btn-light" onclick="ppEmail('<?= $slipShareT ?>','<?= jsAttr((string)($emp['email'] ?? '')) ?>')"><i class="fas fa-envelope"></i> Email</button><?php endif; ?>
-            </div>
-            <strong class="slip-k"><i class="fas fa-file-lines"></i> Vierge / فاضية</strong>
-            <div class="slip-v">
-            <?php if ($slipBlank): ?><a href="?<?= $expQ ?>" class="btn btn-secondary"><i class="fas fa-rotate-left"></i> Avec montants / بالمبالغ</a>
-            <?php if ($slipBlank === 1): ?><a href="?<?= $expQ ?>&blank=2" class="btn btn-warning" title="نموذج فارغ بلا اسم ولا مبالغ — لأي أستاذ"><i class="fas fa-file"></i> Formulaire vierge / نموذج فارغ بلا اسم</a><?php else: ?><a href="?<?= $expQ ?>&blank=1" class="btn btn-warning"><i class="fas fa-file-lines"></i> Vierge (montants) / فاضية من المبالغ</a><?php endif; ?>
-            <?php else: ?>
-            <a href="?<?= $expQ ?>&blank=1" class="btn btn-warning" title="بطاقة هذا الأستاذ بلا مبالغ — للتعبئة باليد"><i class="fas fa-file-lines"></i> Vierge (montants) / فاضية من المبالغ</a>
-            <a href="?<?= $expQ ?>&blank=2" class="btn btn-warning" title="نموذج فارغ بلا اسم ولا مبالغ — لأي أستاذ"><i class="fas fa-file"></i> Formulaire vierge / نموذج فارغ لأي أستاذ</a>
-            <?php endif; ?>
-            </div>
-            <?php /* 🎁 (2026-10-22 «قبل الطبع عندي خيار أذكر فيها كمان شهر تعويض وأطبع»): خيار لهذه الطبعة فقط — ملف الأستاذ لا يتغيّر */
+                /* 📲 «ما في واتساب ولا إيميل هون ليش» (2026-10-03): نفس كبستَي التقارير — الـPDF يتجهّز وينبعت دغري (حساب المدرسة: واتساب فقط) */
+                $slipShareT = jsAttr('Relevé annuel ' . $schoolYear . ' - ' . trim(($emp['first_name_fr'] ?? '') . ' ' . ($emp['last_name_fr'] ?? '')) ?: 'Relevé annuel');
+                $slipIsEmp = ($emp['employee_type'] === 'employe');
+                ob_start(); ?>
+                <?= $smSec('fas fa-user', $slipIsEmp ? 'Cet employé' : 'Cet enseignant', $slipIsEmp ? 'هذا الموظف' : 'هذا الأستاذ') ?>
+                <?= $smA('?action=calc_year&employee_id=' . $employeeId . '&school_year=' . e($schoolYear), 'fas fa-calculator', "Calculer toute l'année", 'احسب كل أشهر السنة', 'onclick="return confirm(\'احسب رواتب كل أشهر السنة لهذا الأستاذ؟\')"') ?>
+                <?= $smSec('fas fa-calendar-days', 'Une période seulement', 'فترة فقط') ?>
+                <form method="GET" class="slip-range">
+                    <input type="hidden" name="action" value="calc_range">
+                    <input type="hidden" name="employee_id" value="<?= $employeeId ?>">
+                    <input type="hidden" name="school_year" value="<?= e($schoolYear) ?>">
+                    <span class="slip-lbl">De / من</span>
+                    <select name="from_m" class="form-select" aria-label="De / من شهر"><?php for($i=1;$i<=12;$i++) echo "<option value='$i'" . ($i === 10 ? ' selected' : '') . ">".monthName($i,'fr',true)."</option>"; ?></select>
+                    <input type="number" name="from_y" class="form-control" value="<?= $y1 ?>" aria-label="Année / سنة">
+                    <span class="slip-lbl">À / إلى</span>
+                    <select name="to_m" class="form-select" aria-label="À / إلى شهر"><?php for($i=1;$i<=12;$i++) echo "<option value='$i'" . ($i === 9 ? ' selected' : '') . ">".monthName($i,'fr',true)."</option>"; ?></select>
+                    <input type="number" name="to_y" class="form-control" value="<?= $y2 ?>" aria-label="Année / سنة">
+                    <button class="btn btn-primary"><i class="fas fa-calculator"></i> Calculer la période / احسب الفترة</button>
+                </form>
+            <?php
+                echo $smMenu('fas fa-calculator', 'Calculer', 'احتساب', ob_get_clean());
+                /* 📏 بلا fit=1: المسار العادي صار يملأ الورقة كاملة (وضع fit القديم كان يطبع أصغر — ملاحظة المستخدم p1) */
+                $mx = $smSec('fas fa-print', 'Imprimer', 'طباعة')
+                    . $smA(BASE_URL . 'pages/print_pdf.php?target=' . $slipTarget . '&name=releve_' . $employeeId, 'fas fa-file-pdf', 'PDF officiel', 'PDF رسمي', 'target="_blank"')
+                    . $smB('window.print()', 'fas fa-print', 'Imprimer (navigateur)', 'طباعة المتصفّح')
+                    . $smSec('fas fa-download', 'Enregistrer', 'حفظ عالكمبيوتر')
+                    . $smB('msaSavePdfStart(this)', 'fas fa-file-pdf', 'PDF', 'احفظ PDF عالكمبيوتر', 'title="تنزيل ملف PDF عالكمبيوتر مباشرة"')
+                    . $smA(BASE_URL . 'pages/annual_slip_export.php?' . $expQ . '&format=xlsx' . $blankQ, 'fas fa-file-excel', 'Excel', 'إكسل')
+                    . (!isViewer() ? $smB("ppWord('" . $slipShareT . "')", 'fas fa-file-word', 'Word', 'وورد') : '')
+                    . $smSec('fas fa-paper-plane', 'Envoyer', 'إرسال')
+                    . $smB("ppWhatsApp('" . $slipShareT . "','" . jsAttr(preg_replace('/[^0-9]/', '', (string)($emp['phone1'] ?? ''))) . "')", 'fab fa-whatsapp', 'WhatsApp', 'واتساب', 'data-wa="1"')
+                    . (!isViewer() ? $smB("ppEmail('" . $slipShareT . "','" . jsAttr((string)($emp['email'] ?? '')) . "')", 'fas fa-envelope', 'Email', 'إيميل') : '');
+                echo $smMenu('fas fa-print', 'Imprimer · Exporter · Envoyer', 'طباعة · تصدير · إرسال', $mx);
+                /* 🎁 (2026-10-22 «قبل الطبع عندي خيار أذكر فيها كمان شهر تعويض وأطبع»): خيار لهذه الطبعة فقط — ملف الأستاذ لا يتغيّر */
                 $empHas13 = ((int)($emp['has_13th_month'] ?? 0) === 1); $eff13 = $slipM13 === null ? $empHas13 : ($slipM13 === 1);
-                $m13Base = '?employee_id=' . $employeeId . '&school_year=' . urlencode($schoolYear) . $blankQ; ?>
-            <strong class="slip-k"><i class="fas fa-gift"></i> 13ème mois / شهر التعويض</strong>
-            <div class="slip-v">
-            <?php if (!$eff13): ?><a href="<?= $m13Base ?>&m13=1" class="btn btn-info" title="يضيف سطر شهر التعويض (13) للبطاقة بهذه الطبعة — ملف الأستاذ لا يتغيّر"><i class="fas fa-gift"></i> Avec 13ème mois / مع شهر التعويض</a>
-            <?php else: ?><a href="<?= $m13Base ?>&m13=0" class="btn btn-info" title="يخفي سطر شهر التعويض بهذه الطبعة"><i class="fas fa-gift"></i> Sans 13ème mois / بلا شهر التعويض</a><?php endif; ?>
-            <?php if ($slipM13 !== null): ?><a href="<?= $m13Base ?>" class="btn btn-secondary" title="كما بملف الأستاذ"><i class="fas fa-rotate-left"></i> Selon dossier / كما بالملف</a><?php endif; ?>
-            <span class="badge badge-light" style="align-self:center"><?= $eff13 ? '🎁 مع شهر التعويض' : 'بلا شهر التعويض' ?><?= $slipM13 !== null ? ' — لهذه الطبعة فقط' : ' — كما بالملف' ?></span>
-            </div>
-            <strong class="slip-k"><i class="fas fa-folder-open"></i> Dossier / الملف</strong>
-            <div class="slip-v">
+                $m13Base = '?employee_id=' . $employeeId . '&school_year=' . urlencode($schoolYear) . $blankQ;
+                $mo = $smSec('fas fa-file-lines', 'Vierge', 'فاضية')
+                    . ($slipBlank ? $smA('?' . $expQ, 'fas fa-rotate-left', 'Avec montants', 'بالمبالغ') : '')
+                    . ($slipBlank !== 1 ? $smA('?' . $expQ . '&blank=1', 'fas fa-file-lines', 'Vierge (montants)', 'فاضية من المبالغ', 'title="بطاقة هذا الأستاذ بلا مبالغ — للتعبئة باليد"') : '')
+                    . ($slipBlank !== 2 ? $smA('?' . $expQ . '&blank=2', 'fas fa-file', 'Formulaire vierge', 'نموذج فارغ لأي أستاذ', 'title="نموذج فارغ بلا اسم ولا مبالغ — لأي أستاذ"') : '')
+                    . $smSec('fas fa-gift', '13ème mois', 'شهر التعويض')
+                    . '<div class="sm-note"><bdi>' . ($eff13 ? 'Actuellement : avec' : 'Actuellement : sans') . ($slipM13 !== null ? ' (cette impression)' : ' (selon dossier)') . '</bdi><bdi>' . ($eff13 ? 'الآن: مع شهر التعويض' : 'الآن: بلا شهر التعويض') . ($slipM13 !== null ? ' — لهذه الطبعة فقط' : ' — كما بالملف') . '</bdi></div>'
+                    . (!$eff13 ? $smA($m13Base . '&m13=1', 'fas fa-gift', 'Avec 13ème mois', 'مع شهر التعويض', 'title="يضيف سطر شهر التعويض (13) للبطاقة بهذه الطبعة — ملف الأستاذ لا يتغيّر"')
+                               : $smA($m13Base . '&m13=0', 'fas fa-gift', 'Sans 13ème mois', 'بلا شهر التعويض', 'title="يخفي سطر شهر التعويض بهذه الطبعة"'))
+                    . ($slipM13 !== null ? $smA($m13Base, 'fas fa-rotate-left', 'Selon dossier', 'كما بالملف', 'title="كما بملف الأستاذ"') : '');
+                echo $smMenu('fas fa-sliders', 'Options', 'خيارات', $mo);
+            ?>
+            <?php if ($slipM13 !== null): ?><span class="badge badge-info"><i class="fas fa-gift"></i> <?= $eff13 ? 'Avec 13ème mois / مع شهر التعويض' : 'Sans 13ème mois / بلا شهر التعويض' ?></span><?php endif; ?>
             <?php /* 👤 (2026-09-30 «وقت اللي بكون بصفحة اطبع البطاقة السنوية ما في كبسة ترجعني على ملفو للأستاذ — بدي ياها»): زرّ واحد يفتح ملفه (تبويب المالي) — بشريط الأزرار غير المطبوع، البطاقة نفسها لم تُمَسّ */ ?>
-            <a href="<?= BASE_URL ?>pages/employees.php?action=edit&id=<?= $employeeId ?>&tab=finance" class="btn btn-primary slip-to-file"><i class="fas fa-user-pen"></i> <?= $emp['employee_type'] === 'employe' ? "Dossier de l'employé / ملف الموظف" : "Dossier de l'enseignant / ملف الأستاذ" ?></a>
-            </div>
-        </div>
+            <a href="<?= BASE_URL ?>pages/employees.php?action=edit&id=<?= $employeeId ?>&tab=finance" class="btn btn-primary slip-to-file"><i class="fas fa-user-pen"></i> <?= $slipIsEmp ? "Dossier de l'employé / ملف الموظف" : "Dossier de l'enseignant / ملف الأستاذ" ?></a>
+        <span class="slip-bar-sp"></span>
+        <?= $smMenu('fas fa-users', "Toute l'école", 'كل المدرسة', $slipSchoolMenu, 'sm-end') ?>
     </div>
     <?php if ($slipBlank): ?><div class="alert alert-warning no-print" style="margin-bottom:12px">📝 <?= $slipBlank === 2 ? 'نموذج فارغ لأي أستاذ (بلا اسم ولا مبالغ)' : 'بطاقة هذا الأستاذ بلا مبالغ' ?> — للتعبئة باليد. الحساب والبطاقة العادية لم يُمَسّا.</div><?php endif; ?>
 
     <?php echo annualSlipHtml($db, $emp, $schoolYear); ?>
 
 <?php else: ?>
+    <div class="slip-bar no-print"><?php /* بلا موظف مختار: فعلا «كل المدرسة» ظاهران مباشرة */ ?>
+        <span class="badge badge-info"><i class="fas fa-users"></i> Toute l'école / كل المدرسة — <?= e($slipSchoolLbl) ?> — <span dir="ltr"><?= e($schoolYear) ?></span></span>
+        <a href="?action=calc_all_year&school_year=<?= e($schoolYear) ?><?= $typeQ ?>" class="btn btn-primary"
+           onclick="return confirm('احتساب رواتب كل الموظفين المعروضين لكامل السنة الدراسية <?= e($schoolYear) ?>؟ قد تأخذ وقتاً.')">
+            <i class="fas fa-calculator"></i> Calculer toute l'année / احتساب الكل للسنة
+        </a>
+        <a href="?action=print_all&school_year=<?= e($schoolYear) ?><?= $typeQ ?>" class="btn btn-primary">
+            <i class="fas fa-print"></i> Afficher/imprimer tous les relevés / عرض/طباعة كل الكشوف
+        </a>
+    </div>
     <div class="empty-state">
         <i class="fas fa-file-invoice-dollar"></i>
         <h4>
@@ -748,4 +758,19 @@ if (!empty($_SESSION['flash_error'])) { echo '<div class="alert alert-danger no-
     </div>
 <?php endif; ?>
 
+<script>
+/* 🧰 (2026-12-05) لوائح شريط الكشف السنوي: كبسة تفتح لائحتها وتسكّر غيرها؛ كبسة برّا أو Esc تسكّر */
+(function () {
+    var menus = document.querySelectorAll('.slip-bar .slip-menu'); if (!menus.length) return;
+    function closeAll(except) { for (var i = 0; i < menus.length; i++) if (menus[i] !== except) { menus[i].classList.remove('open'); var b = menus[i].querySelector('.sm-btn'); if (b) b.setAttribute('aria-expanded', 'false'); } }
+    document.addEventListener('click', function (ev) {
+        var btn = ev.target.closest ? ev.target.closest('.slip-bar .sm-btn') : null;
+        if (btn) { var m = btn.parentNode, on = !m.classList.contains('open'); closeAll(m); m.classList.toggle('open', on); btn.setAttribute('aria-expanded', on ? 'true' : 'false'); return; }
+        var inDd = ev.target.closest ? ev.target.closest('.slip-bar .sm-dd') : null;
+        if (inDd) { if (ev.target.closest('.sm-i')) setTimeout(function () { closeAll(null); }, 0); return; }   // اختيار بند ⇒ تسكّر؛ خانات «الفترة» لا تسكّرها
+        closeAll(null);
+    });
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeAll(null); });
+})();
+</script>
 <?php include __DIR__ . '/../includes/footer.php'; ?>
