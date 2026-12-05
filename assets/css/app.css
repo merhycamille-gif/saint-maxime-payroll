@@ -3564,3 +3564,14 @@ html[dir=rtl] #schoolPicker .school-menu { left: auto !important; right: 0 !impo
   html body .ba-x, html body button[data-x="1"][title="إغلاق"] { background: #dc2626 !important; color: #fff !important; border: 0 !important; width: 30px; height: 30px; min-width: 30px; padding: 0 !important; border-radius: 50%; font-size: 18px !important; line-height: 1 !important; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(15, 23, 42, .3) !important; }
   html body .ba-x:hover, html body button[data-x="1"][title="إغلاق"]:hover { background: #b91c1c !important; }
 }
+/* ═══ msa-narrow-bars-2026-12-05 ═══ 🧹 («كل شي بروفيسيونال بدون أخطاء») على التابلت والموبايل شريط الكبسات اللاصق يلتفّ على عدّة أسطر ويغطّي الخانات والكبسات تحته ⇒ على الشاشات الضيّقة يصير بمكانه العادي (غير لاصق). الكمبيوتر كما هو. */
+@media screen and (max-width: 1000px) {
+  html body .msa-bars-row.msa-acts { position: static !important; box-shadow: none !important; }
+}
+@media screen and (max-width: 700px) {
+  html body .lockedit-bar { position: static !important; }
+}
+/* ═══ msa-print-no-buttons-2026-12-05 ═══ 🖨️ («كل شي بروفيسيونال بدون أخطاء») عند الطباعة من المتصفّح (Ctrl+P) كانت كبسات تبقى ظاهرة على الورقة بـ42 صفحة ⇒ ولا كبسة تُطبع بأيّ صفحة. */
+@media print {
+  html body .btn, html body button, html body input[type=submit], html body input[type=button] { display: none !important; }
+}
