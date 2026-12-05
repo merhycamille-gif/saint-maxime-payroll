@@ -417,7 +417,7 @@ $bonusTypeLbl = ['prime_fixe'=>'➕ الأجر الإضافي / Supplément', 'a
 /* المودال */
 .ba-overlay { position:fixed; inset:0; background:rgba(15,23,42,.45); z-index:1000; display:none; align-items:flex-start; justify-content:center; padding:4vh 12px; overflow:auto; }
 .ba-overlay.open { display:flex; }
-.ba-modal { background:#fff; border-radius:14px; width:100%; max-width:760px; box-shadow:0 24px 60px rgba(0,0,0,.25); }
+.ba-modal { background:#fff; border-radius:14px; width:100%; max-width:960px; box-shadow:0 24px 60px rgba(0,0,0,.25); }
 .ba-modal-head { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; border-bottom:1px solid #e2e8f0; }
 .ba-modal-head h4 { margin:0; font-size:15px; color:#1F4E5F; }
 .ba-modal-body { padding:16px 20px; }

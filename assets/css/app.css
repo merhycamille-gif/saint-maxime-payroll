@@ -3558,3 +3558,9 @@ html[dir=rtl] #schoolPicker .school-menu { left: auto !important; right: 0 !impo
 
 /* ═══ msa-lockbar-in-card-2026-12-05 ═══ 🧹 شريط «Modifier / تعديل» اللاصق كان ينزل فوق الخانات داخل أي بطاقة (.card = overflow:hidden ⇒ اللصق يُحسب من البطاقة لا من الصفحة)؛ clip يقصّ الزوايا بلا ما يصير حاوية تمرير */
 .card:has(.lockedit-bar) { overflow: clip; }
+
+/* ═══ msa-close-x-2026-12-05 ═══ 🧹 («عمول كل شي مرتّب»): كبسة إغلاق النوافذ ✕ كانت شفّافة رمادية — صارت دائرة حمراء واضحة (قاعدة: إغلاق = أحمر، لا كبسة بلا لون) */
+@media screen {
+  html body .ba-x, html body button[data-x="1"][title="إغلاق"] { background: #dc2626 !important; color: #fff !important; border: 0 !important; width: 30px; height: 30px; min-width: 30px; padding: 0 !important; border-radius: 50%; font-size: 18px !important; line-height: 1 !important; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(15, 23, 42, .3) !important; }
+  html body .ba-x:hover, html body button[data-x="1"][title="إغلاق"]:hover { background: #b91c1c !important; }
+}

@@ -6932,7 +6932,7 @@ check('🎓 صفحة اقتراحات الدخول بالملاك (كود + رن
       && strpos($html142, 'pages/cadre_due.php" class="active"') !== false
       && substr_count($html142, '<th>أساسه بالملاك حسب القانون (السلسلة)</th>') === substr_count($html142, '<th>راتبه الآن (متعاقد)</th>') // 🧮 عمود القانون (ماريا اسكندر 2026-09-19)
       && ($n142b === 0 || preg_match('/<strong>1,[0-9]{3},000<\/strong> <small>\(درجة [0-9.]+\)<\/small><br><small>كانون: <strong>1,[0-9]{3},000<\/strong>/u', $html142) === 1)
-      && strpos($html142i, 'FATAL') === false && ($n142b === 0 || strpos($html142i, 'الصفحة الكاملة / Page complète') !== false),
+      && strpos($html142i, 'FATAL') === false && ($n142b === 0 || strpos($html142i, 'Page complète / <bdi>الصفحة الكاملة</bdi>') !== false),
       'معلّق=' . $n142 . '/' . $n142b . ' · الشارة ' . round($ms142) . ' ms');
 
 // 🔢 «إضافي 6 %» بدل 60 % (2026-09-19، ظهر بتجربة الترسيم على اسبر منصور بالانتقال): rtrim('60','0') = '6' ⇒ pctFmt بكل المواضع + شفاء نصوص القرارات/التدقيق المخزّنة
