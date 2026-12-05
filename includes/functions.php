@@ -7793,7 +7793,7 @@ function empTypeHiddenFrom(array $st, string $param = 'emp_type'): string {
 function empTypeCheckboxes(array $st, bool $submitOnChange = false, string $param = 'emp_type'): string {
     $lbl = ['enseignant_titulaire' => 'Titulaires / الملاك', 'enseignant_contractuel' => 'Contractuels / المتعاقدين', 'employe' => 'Employés / الموظفين'];
     $oc = $submitOnChange ? ' onchange="(window.msaSubmitSoon||function(f){f.submit()})(this.form)"' : ''; // ⏳ إرسال مؤجَّل يجمع الكبسات (msaSubmitSoon، app.js)
-    $h = '<div class="form-group mb-0 emp-type-picker"><label class="form-label"><i class="fas fa-users"></i> Catégorie / الفئة <small class="text-muted">(المشيّكة فقط تبيّن)</small></label>'
+    $h = '<div class="form-group mb-0 emp-type-picker"><label class="form-label"><i class="fas fa-users"></i> Catégorie / <bdi>الفئة</bdi> <small class="text-muted"><bdi>(المشيّكة فقط تبيّن)</bdi></small></label>'
        . '<input type="hidden" name="' . $param . '_set" value="1"><div class="school-checks emp-type-checks">'
        . '<span hidden data-msa-sync-name="' . $param . '[]" data-msa-sync-values="' . e(implode(',', $st['sel'])) . '"></span>'; // 🔁 القيم التي حُسبت عليها الصفحة (msaSyncForms)
     foreach ($lbl as $k => $l) {
