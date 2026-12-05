@@ -2510,7 +2510,7 @@ if ($id > 0 && function_exists('protectPaidMonths') && protectPaidMonths($ppSyFo
                 </script>
 
                 <?php /* «الحفظ دغري بس قدّام يلي غيّرتو»: زرّ حفظ بنفس التبويب — يحفظ ملف الأستاذ كاملاً */ ?>
-                <div style="margin-top:18px"><button type="submit" class="btn btn-success btn-sm"><i class="fas fa-save"></i> حفظ / Enregistrer</button></div>
+                <div style="margin-top:18px"><button type="submit" class="btn btn-success btn-sm"><i class="fas fa-save"></i> Enregistrer / <bdi>حفظ</bdi></button></div>
             </div>
         </div>
     </div>

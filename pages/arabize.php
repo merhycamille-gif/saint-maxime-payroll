@@ -62,7 +62,7 @@ include __DIR__ . '/../includes/header.php';
                 <strong><?= count($items) ?> خانة عند <?= count($rows) ?> أستاذاً</strong>
                 <button type="button" class="btn btn-sm btn-light" onclick="document.querySelectorAll('.az-s').forEach(function(c){c.checked=true})"><i class="fas fa-check-double"></i> شيك الكل</button>
                 <button type="button" class="btn btn-sm btn-light" onclick="document.querySelectorAll('.az-s').forEach(function(c){c.checked=false})"><i class="fas fa-xmark"></i> ولا واحد</button>
-                <button class="btn btn-primary" name="save" value="1"><i class="fas fa-floppy-disk"></i> احفظ المشيّك بملفات الأساتذة / Enregistrer</button>
+                <button class="btn btn-primary" name="save" value="1"><i class="fas fa-floppy-disk"></i> Enregistrer / <bdi>احفظ المشيّك بملفات الأساتذة</bdi></button>
             </div>
             <div class="report-table-wrap" dir="rtl"><table class="table doc-table" dir="rtl" style="font-size:13px">
                 <thead><tr><th>#</th><th>الأستاذ / Enseignant</th><th>الخانة</th><th>المكتوب بالملف</th><th style="min-width:220px">المقترح بالعربي (عدّله إذا لزم)</th><th>✓</th></tr></thead>
@@ -80,7 +80,7 @@ include __DIR__ . '/../includes/header.php';
                 <?php endforeach; ?>
                 </tbody>
             </table></div>
-            <div style="margin-top:10px"><button class="btn btn-primary" name="save" value="1"><i class="fas fa-floppy-disk"></i> احفظ المشيّك بملفات الأساتذة / Enregistrer</button></div>
+            <div style="margin-top:10px"><button class="btn btn-primary" name="save" value="1"><i class="fas fa-floppy-disk"></i> Enregistrer / <bdi>احفظ المشيّك بملفات الأساتذة</bdi></button></div>
         </form>
         <?php endif; ?>
     </div>

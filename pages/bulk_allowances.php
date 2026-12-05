@@ -600,7 +600,7 @@ $bonusTypeLbl = ['prime_fixe'=>'➕ الأجر الإضافي / Supplément', 'a
                     </div></div>
                     <div class="ba-step"><span class="ba-num">٣</span><div style="min-width:0">
                         <span class="ba-hint">قيمة بتتغيّر بنص السنة عند فئة = طبّق مرّتين بفترتين مختلفتين. الفترة قدّام كل فئة (افتراضياً كل السنة تشرين ← أيلول).</span>
-                        <div style="margin-top:10px"><button type="submit" class="btn btn-primary" id="opBtn" style="font-weight:800" data-confirm="تطبيق؟"><i class="fas fa-check"></i> <span id="opBtnTxt">طبّق</span> / Appliquer</button></div>
+                        <div style="margin-top:10px"><button type="submit" class="btn btn-primary" id="opBtn" style="font-weight:800" data-confirm="تطبيق؟"><i class="fas fa-check"></i> Appliquer / <bdi><span id="opBtnTxt">طبّق</span></bdi></button></div>
                     </div></div>
                     <div class="ba-warn" style="margin-top:6px" id="opWarn">⚠️ الزرّ يستبدل <b id="opWarnType">الأجر الإضافي</b> الحالي عند <b>كل</b> موظفي كل فئة مؤشَّرة (كل فتراته) بسطرها. الفئات غير المؤشَّرة والأنواع التانية ما بتتأثّر. شخص بدّك تخلّيه على شي مختلف؟ بعد التطبيق عدّله من ملفه ← تبويب «المكافآت». <b>كل متعاقد إلو رقمه</b> (مبلغ بالدولار و/أو بالليرة)؟ ما تستعمل هالبطاقة — زرّ <b>«مبالغ فردية (لكل واحد)»</b> تحت، أو <b>إكسل</b>.</div>
                 </form>
@@ -695,7 +695,7 @@ $bonusTypeLbl = ['prime_fixe'=>'➕ الأجر الإضافي / Supplément', 'a
         <div class="ba-toolbar">
             <div style="font-weight:800;color:#1F4E5F;font-size:14.5px"><i class="fas fa-table-list"></i> البنود السارية — <?= e(scopeLabel($scopeAll,$schoolId)) ?> — <?= e($schoolYear) ?></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button type="button" class="btn btn-primary" onclick="baOpen('baModalAdd')"><i class="fas fa-plus"></i> بند جديد / Ajouter</button>
+                <button type="button" class="btn btn-primary" onclick="baOpen('baModalAdd')"><i class="fas fa-plus"></i> Ajouter / <bdi>بند جديد</bdi></button>
                 <button type="button" class="btn btn-success" onclick="baOpen('baModalIndiv')"><i class="fas fa-user-pen"></i> مبالغ فردية (لكل واحد)</button>
                 <button type="button" class="btn btn-light" onclick="baOpen('baModalDaily')"><i class="fas fa-bus"></i> نقل يومي</button>
                 <button type="button" class="btn btn-light" style="color:#b91c1c" onclick="baOpen('baModalRemove')"><i class="fas fa-trash"></i> إزالة</button>
@@ -933,7 +933,7 @@ $bonusTypeLbl = ['prime_fixe'=>'➕ الأجر الإضافي / Supplément', 'a
         </div>
         <div class="ba-modal-foot">
             <button type="button" class="btn btn-light" onclick="baClose('baModalEdit')">إلغاء / Annuler</button>
-            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> حفظ / Enregistrer</button>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Enregistrer / <bdi>حفظ</bdi></button>
         </div>
     </form>
   </div>

@@ -158,7 +158,7 @@ function eosEditBar(string $form, int $empId, array $saved): string {
             <button type="button" class="btn btn-sm btn-primary" id="ofeEdit" onclick="ofeToggle()"><i class="fas fa-pen"></i> تعديل الخانات / Modifier</button>
             <form method="post" id="ofeSaveForm" style="display:inline" onsubmit="return ofeCollect(this)">
                 <?= csrfField() ?><input type="hidden" name="ofe_action" value="save"><input type="hidden" name="ofe_form" value="<?= e($form) ?>"><input type="hidden" name="ofe_emp" value="<?= $empId ?>"><input type="hidden" name="ofe_data" value="">
-                <button type="submit" class="btn btn-sm btn-success"><i class="fas fa-save"></i> حفظ / Enregistrer</button>
+                <button type="submit" class="btn btn-sm btn-success"><i class="fas fa-save"></i> Enregistrer / <bdi>حفظ</bdi></button>
             </form>
             <?php if ($saved['updated_at']): ?>
             <form method="post" style="display:inline" onsubmit="return confirm('حذف التعديلات المحفوظة والرجوع للتعبئة التلقائية؟')">

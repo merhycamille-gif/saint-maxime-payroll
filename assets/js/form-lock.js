@@ -90,7 +90,7 @@
       editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'btn btn-warning btn-sm';
-      editBtn.innerHTML = compact ? '<i class="fas fa-pen"></i> تعديل' : '<i class="fas fa-pen"></i> تعديل / Modifier';
+      editBtn.innerHTML = compact ? '<i class="fas fa-pen"></i> تعديل' : '<i class="fas fa-pen"></i> Modifier / <bdi>تعديل</bdi>';
       if (compact) {
         form.insertBefore(editBtn, form.firstChild);
       } else {
@@ -110,7 +110,7 @@
           proxySave = document.createElement('button');
           proxySave.type = 'button';
           proxySave.className = 'btn btn-success btn-sm msa-save lockedit-save';
-          proxySave.innerHTML = '<i class="fas fa-save"></i> حفظ / Enregistrer';
+          proxySave.innerHTML = '<i class="fas fa-save"></i> Enregistrer / <bdi>حفظ</bdi>';
           proxySave.style.display = 'none';
           proxySave.addEventListener('click', function (e) { e.preventDefault(); mains[0].click(); });
           btns.appendChild(proxySave);
@@ -206,7 +206,7 @@
     btn = document.createElement('button');
     btn.type = 'submit';
     btn.className = 'btn btn-success btn-sm quicksave-btn';
-    btn.innerHTML = '<i class="fas fa-save"></i> حفظ / Enregistrer';
+    btn.innerHTML = '<i class="fas fa-save"></i> Enregistrer / <bdi>حفظ</bdi>';
     return btn;
   }
 

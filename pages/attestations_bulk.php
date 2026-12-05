@@ -381,7 +381,7 @@ include __DIR__ . '/../includes/header.php';
                 <?php endforeach; ?>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-                <button class="btn btn-primary"><i class="fas fa-rotate"></i> عرض الأساتذة / Afficher</button>
+                <button class="btn btn-primary"><i class="fas fa-rotate"></i> Afficher / <bdi>عرض الأساتذة</bdi></button>
                 <button type="button" class="btn btn-light" onclick="this.form.querySelectorAll('input[name=\'schools[]\']').forEach(function(c){c.checked=true});this.form.submit()"><i class="fas fa-check-double"></i> كل المدارس</button>
             </div>
         </form>

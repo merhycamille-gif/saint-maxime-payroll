@@ -379,7 +379,7 @@ $cyN = (int)date('Y'); $cmN = (int)date('n'); $startN = ($cmN >= 10) ? $cyN : $c
                     <option value="<?= $sy ?>" <?= $pyForced === $sy ? 'selected' : '' ?>><?= $sy ?></option>
                 <?php endfor; ?>
             </select>
-            <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> اعتمد / Appliquer</button>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> Appliquer / <bdi>اعتمد</bdi></button>
         </form>
     </div>
 </div>
@@ -467,7 +467,7 @@ $cyN = (int)date('Y'); $cmN = (int)date('n'); $startN = ($cmN >= 10) ? $cyN : $c
             </details>
 
             <div style="margin-top:16px">
-                <button type="submit" class="btn btn-primary" style="font-size:17px;font-weight:800;padding:10px 26px"><i class="fas fa-folder-plus"></i> افتح السنة / Ouvrir</button>
+                <button type="submit" class="btn btn-primary" style="font-size:17px;font-weight:800;padding:10px 26px"><i class="fas fa-folder-plus"></i> Ouvrir / <bdi>افتح السنة</bdi></button>
             </div>
         </form>
     </div>

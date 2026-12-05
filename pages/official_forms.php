@@ -707,8 +707,8 @@ if ($form === 'tax_r6'):
                 </div>
             </form>
             <div style="display:flex;gap:12px;flex-wrap:wrap">
-                <a class="btn btn-danger btn-lg" href="<?= e($exp6) ?>" target="_blank"><i class="fas fa-print"></i> النموذج الرسمي ر6 (طباعة / PDF) / Formulaire officiel R6</a>
-                <a class="btn btn-success btn-lg" href="<?= e($exp6) ?>&format=xlsx"><i class="fas fa-file-excel"></i> Excel رسمي (معبّى) / Excel officiel rempli</a>
+                <a class="btn btn-danger btn-lg" href="<?= e($exp6) ?>" target="_blank"><i class="fas fa-print"></i> Formulaire officiel R6 (PDF) / <bdi>النموذج الرسمي ر6</bdi></a>
+                <a class="btn btn-success btn-lg" href="<?= e($exp6) ?>&format=xlsx"><i class="fas fa-file-excel"></i> Excel officiel rempli / <bdi>Excel رسمي (معبّى)</bdi></a>
             </div>
             <p class="text-muted mt-3"><i class="fas fa-info-circle"></i> النموذج يطلع <strong>طبق الأصل عن نموذج ر6 الرسمي</strong> (قالب ملفك نفسه) معبّأً تلقائياً: المؤسسة ورقمها المالي، هوية الموظف ورقمه المالي ووضعه العائلي وعنوانه، مدة العمل بالسنة، وكل سطور الإيرادات ١٠٠–٣١٠ والتنزيل العائلي ٣٣٠ والتنزيلات الأخرى ٣٤٠ وصافي الإيرادات ٣٥٠ والضريبة السنوية ٣٦٠ — من رواتب السنة الميلادية المختارة (مصدر واحد: monthly_salaries).</p>
         </div>
@@ -836,8 +836,8 @@ elseif ($form === 'tax_r6t'):
             </form>
             <?= mofProfileBox($school) ?>
             <div style="display:flex;gap:12px;flex-wrap:wrap">
-                <a class="btn btn-danger btn-lg" href="<?= e($exp10) ?>" target="_blank"><i class="fas fa-print"></i> النموذج الرسمي ر10 (طباعة / PDF) / Formulaire officiel R10</a>
-                <a class="btn btn-success btn-lg" href="<?= e($exp10) ?>&format=xlsx"><i class="fas fa-file-excel"></i> Excel رسمي (معبّى) / Excel officiel rempli</a>
+                <a class="btn btn-danger btn-lg" href="<?= e($exp10) ?>" target="_blank"><i class="fas fa-print"></i> Formulaire officiel R10 (PDF) / <bdi>النموذج الرسمي ر10</bdi></a>
+                <a class="btn btn-success btn-lg" href="<?= e($exp10) ?>&format=xlsx"><i class="fas fa-file-excel"></i> Excel officiel rempli / <bdi>Excel رسمي (معبّى)</bdi></a>
             </div>
             <p class="text-muted mt-3"><i class="fas fa-info-circle"></i> النموذج يطلع <strong>طبق الأصل عن نموذج ر10 الرسمي</strong> (قالب ملفك نفسه) معبّأً تلقائياً: المؤسسة ورقمها المالي وعنوانها وممثلها والمكلف بتبليغ البريد، وأرقام الفصل المختار ١٠٠–١٩٠ و٢٦٠–٣٠٠ من رواتب أشهر الفصل حصراً (مصدر واحد: monthly_salaries)<?= $ofFilterTitle !== '' ? ' — الفلتر: ' . e($ofFilterTitle) : '' ?>.</p>
         </div>
@@ -868,8 +868,8 @@ elseif ($form === 'tax_r13'):
             </form>
             <?= mofProfileBox($school) ?>
             <div style="display:flex;gap:12px;flex-wrap:wrap">
-                <a class="btn btn-danger btn-lg" href="<?= e($exp13) ?>" target="_blank"><i class="fas fa-print"></i> النموذج الرسمي ر3-1 (طباعة / PDF) / Formulaire officiel R1-3</a>
-                <a class="btn btn-light btn-lg" href="<?= BASE_URL ?>pages/attestations_bulk.php?type=mof_r3"><i class="fas fa-layer-group"></i> طلبات ر3 دفعة واحدة (الكتاب يُضاف تلقائياً) / R3 en groupe</a>
+                <a class="btn btn-danger btn-lg" href="<?= e($exp13) ?>" target="_blank"><i class="fas fa-print"></i> Formulaire officiel R1-3 (PDF) / <bdi>النموذج الرسمي ر3-1</bdi></a>
+                <a class="btn btn-light btn-lg" href="<?= BASE_URL ?>pages/attestations_bulk.php?type=mof_r3"><i class="fas fa-layer-group"></i> R3 en groupe / <bdi>طلبات ر3 دفعة واحدة (الكتاب يُضاف تلقائياً)</bdi></a>
             </div>
             <p class="text-muted mt-3"><i class="fas fa-info-circle"></i> الكتاب يطلع <strong>طبق الأصل عن نموذج ر1-3 الرسمي</strong> معبّأً تلقائياً: اسم المؤسسة والشهرة، رقمها المالي بالمربّعات ورقم الضمان، البلدة والشارع والهاتف والبريد، المسؤول (الاسم الكامل والصفة) ومقدّم الكتاب، عدد الطلبات المرفقة، والتاريخ المختار. التوقيع وقسم «خاص بالإدارة» يبقيان فارغين.</p>
         </div>
@@ -900,11 +900,11 @@ elseif ($form === 'tax_r5'):
             </form>
             <?= mofProfileBox($school) ?>
             <div class="btn-grid"><?php /* 📐 (2026-10-01 «رتّب الكبسات بكل البرنامج»): شبكة أزرار متساوية بدل رصّ على 3 أسطر */ ?>
-                <a class="btn btn-danger btn-lg" href="<?= e($exp5) ?>" target="_blank"><i class="fas fa-print"></i> النموذج الرسمي ر5 (طباعة / PDF) / Formulaire officiel R5</a>
-                <a class="btn btn-success btn-lg" href="<?= e($exp5) ?>&format=xlsx"><i class="fas fa-file-excel"></i> Excel رسمي (معبّى) / Excel officiel rempli</a>
-                <a class="btn btn-lg" style="background:#7c3aed;color:#fff" href="<?= e(BASE_URL . 'pages/official_export.php?form=mof_r567&fy=' . $fy . $fltQ) ?>"><i class="fas fa-file-export"></i> 📤 ملف الوزارة R567 (ر5+ر6+ر7) / Fichier ministère R567</a>
-                <a class="btn btn-lg" style="background:#0e7490;color:#fff" href="<?= e(BASE_URL . 'pages/official_export.php?form=mof_r567&fy=' . $fy . $fltQ) ?>&check=1" target="_blank"><i class="fas fa-magnifying-glass"></i> تدقيق أسماء المناطق (أكواد الوزارة)</a>
-                <a class="btn btn-lg" style="background:#166534;color:#fff" href="<?= e(BASE_URL . 'pages/r567_check.php') ?>"><i class="fas fa-file-shield"></i> 🔍 فحص ملف XML قبل الإرسال / Vérifier le XML</a>
+                <a class="btn btn-danger btn-lg" href="<?= e($exp5) ?>" target="_blank"><i class="fas fa-print"></i> Formulaire officiel R5 (PDF) / <bdi>النموذج الرسمي ر5</bdi></a>
+                <a class="btn btn-success btn-lg" href="<?= e($exp5) ?>&format=xlsx"><i class="fas fa-file-excel"></i> Excel officiel rempli / <bdi>Excel رسمي (معبّى)</bdi></a>
+                <a class="btn btn-lg" style="background:#7c3aed;color:#fff" href="<?= e(BASE_URL . 'pages/official_export.php?form=mof_r567&fy=' . $fy . $fltQ) ?>"><i class="fas fa-file-export"></i> Fichier ministère R567 / <bdi>ملف الوزارة (ر5+ر6+ر7)</bdi></a>
+                <a class="btn btn-lg" style="background:#0e7490;color:#fff" href="<?= e(BASE_URL . 'pages/official_export.php?form=mof_r567&fy=' . $fy . $fltQ) ?>&check=1" target="_blank"><i class="fas fa-magnifying-glass"></i> Vérifier les régions / <bdi>تدقيق أسماء المناطق (أكواد الوزارة)</bdi></a>
+                <a class="btn btn-lg" style="background:#166534;color:#fff" href="<?= e(BASE_URL . 'pages/r567_check.php') ?>"><i class="fas fa-file-shield"></i> Vérifier le XML / <bdi>فحص ملف XML قبل الإرسال</bdi></a>
             </div>
             <p class="text-muted mt-3"><i class="fas fa-info-circle"></i> زرّ <strong>«ملف الوزارة R567»</strong> ينزّل ملف الوزارة الرسمي بالماكرو (R5 + R6 صف لكل موظف + R7 التاركون) معبّأً بأرقام السنة — افتحه بإكسل واكبس زرّ التوليد فيه فيطلع ملف R567.xml للرفع على بوابة المالية. النموذج يطلع <strong>طبق الأصل عن نموذج ر5 الرسمي</strong> (قالب ملفك نفسه) معبّأً تلقائياً: المؤسسة ورقمها المالي وعنوانها والمكلف بتبليغ البريد ومحضّر التصريح والموقّع، وسطور السنة الميلادية ١٠٠–١٩٠ (مجموع الفصول الأربعة — يطابق نماذج ر10 بالمليم) و٢٥١–٢٩٠ من monthly_salaries حصراً<?= $ofFilterTitle !== '' ? ' — الفلتر: ' . e($ofFilterTitle) : '' ?>.</p>
         </div>

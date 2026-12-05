@@ -181,7 +181,7 @@ include __DIR__ . '/../includes/header.php';
                     <small class="text-muted">(décocher = manuel (ex: loi 344) / شيل الصح = يدوي فقط)</small>
                 </label>
             </div>
-            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> حفظ / Enregistrer</button>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Enregistrer / <bdi>حفظ</bdi></button>
             <?php if ($editRow): ?>
                 <a href="<?= BASE_URL ?>pages/exceptional_laws.php" class="btn btn-light"><i class="fas fa-times"></i> إلغاء / Annuler</a>
             <?php endif; ?>

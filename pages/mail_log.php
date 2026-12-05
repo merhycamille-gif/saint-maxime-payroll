@@ -66,8 +66,8 @@ include __DIR__ . '/../includes/header.php';
             <div class="form-group" style="margin:0;flex:1;min-width:220px"><label class="form-label">بحث / Recherche (إيميل، موضوع، ملف)</label><input type="text" name="q" class="form-control" value="<?= e($q) ?>"></div>
             <div class="form-group" style="margin:0"><label class="form-label">آخر / Derniers</label>
                 <select name="days" class="form-select"><?php foreach ([7, 30, 90, 365] as $d): ?><option value="<?= $d ?>" <?= $days === $d ? 'selected' : '' ?>><?= $d ?> يوم</option><?php endforeach; ?></select></div>
-            <button class="btn btn-primary"><i class="fas fa-search"></i> عرض / Afficher</button>
-            <a class="btn btn-success" href="<?= BASE_URL ?>pages/mail_log.php?refresh=1&days=<?= $days ?>&q=<?= rawurlencode($q) ?>"><i class="fas fa-sync"></i> تحديث الحالات من الخدمة / Actualiser</a>
+            <button class="btn btn-primary"><i class="fas fa-search"></i> Afficher / <bdi>عرض</bdi></button>
+            <a class="btn btn-success" href="<?= BASE_URL ?>pages/mail_log.php?refresh=1&days=<?= $days ?>&q=<?= rawurlencode($q) ?>"><i class="fas fa-sync"></i> Actualiser / <bdi>تحديث الحالات من الخدمة</bdi></a>
             <?php if (isSuperAdmin()): ?><a class="btn btn-info" href="<?= BASE_URL ?>pages/email_settings.php"><i class="fas fa-cog"></i> إعدادات البريد</a><?php endif; ?>
         </form>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;font-weight:700">
