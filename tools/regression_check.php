@@ -11182,7 +11182,7 @@ try {
     foreach (['smp_rt_prev', 'smp_rt_new'] as $d) $pdoR->exec("DROP DATABASE IF EXISTS `$d`");
     $okResc285 = $resc285 === 2 && $after285 === '1=a,2=b1,3=c,4=d2';   // 2 رجع المحلي · 3 رجع الجديد · 4 بقي الأونلاين · 5 لم يرجع (حُذف أونلاين)
     $ls285 = str_replace("\r", '', (string)file_get_contents($PROJ . '/includes/local_sync.php'));
-    $okSyncSrc285 = strpos($ls285, 'if ($target === $prevdb) { try { $resc = localSyncRescueLocalChanges($pdo, $prevdb, $dbname);') !== false
+    $okSyncSrc285 = strpos($ls285, 'if ($target === $prevdb && !(defined(\'ONLINE_SYNC_NO_PUSH\') && ONLINE_SYNC_NO_PUSH)) {') !== false && strpos($ls285, 'try { $resc = localSyncRescueLocalChanges($pdo, $prevdb, $dbname);') !== false /* (2026-12-05) السطر تغيّر 04/12 مع نسخة الحفظ ONLINE_SYNC_NO_PUSH: الإنقاذ باقٍ للنسخة العادية */
       && strpos($ls285, '$plan = localSyncPlan(syncRowHashes($pdo, $s, $t, $m), (array)($hr[\'hashes\'] ?? []), $t, $base);') !== false;
     $hT285 = renderPage('pages/official_forms.php', ['form' => 'eoc_staff', 'cat' => 'titulaire'], [], [2], 'lbp', '2026-2027');
     $hC285 = renderPage('pages/official_forms.php', ['form' => 'eoc_staff', 'cat' => 'contractuel'], [], [2], 'lbp', '2026-2027');
