@@ -1562,7 +1562,7 @@ if ($id > 0):
         </div>
     </div>
     <div class="eh-acts">
-        <a href="<?= BASE_URL ?>pages/employees.php" class="btn btn-light btn-sm eh-back"><i class="fas fa-arrow-right"></i> اللائحة / Liste</a>
+        <a href="<?= BASE_URL ?>pages/employees.php" class="btn btn-light btn-sm eh-back"><i class="fas fa-arrow-right"></i> Liste / <bdi>اللائحة</bdi></a>
         <button type="button" data-lockedit-for="empForm" class="btn btn-primary eh-edit"><i class="fas fa-pen"></i> Modifier / تعديل</button>
         <div class="eh-menu" id="ehMenu">
             <button type="button" class="btn btn-light eh-more" onclick="document.getElementById('ehMenu').classList.toggle('open')"><i class="fas fa-ellipsis-v"></i> Actions / إجراءات</button>

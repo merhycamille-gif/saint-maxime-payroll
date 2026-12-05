@@ -3555,3 +3555,6 @@ html[dir=rtl] #schoolPicker .school-menu { left: auto !important; right: 0 !impo
   .fa-filters .form-group { min-width: 0 !important; }
   .fa-filters select.form-select { width: 170px !important; min-width: 0; }
 }
+
+/* ═══ msa-lockbar-in-card-2026-12-05 ═══ 🧹 شريط «Modifier / تعديل» اللاصق كان ينزل فوق الخانات داخل أي بطاقة (.card = overflow:hidden ⇒ اللصق يُحسب من البطاقة لا من الصفحة)؛ clip يقصّ الزوايا بلا ما يصير حاوية تمرير */
+.card:has(.lockedit-bar) { overflow: clip; }

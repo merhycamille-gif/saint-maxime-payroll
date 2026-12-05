@@ -237,7 +237,7 @@ include __DIR__ . '/../includes/header.php';
                 <input type="file" name="xml" accept=".xml,text/xml" required class="form-control">
             </div>
             <div class="form-group mb-0">
-                <button class="btn btn-primary btn-lg w-100"><i class="fas fa-magnifying-glass-chart"></i> افحص الملف / Vérifier</button>
+                <button class="btn btn-primary btn-lg w-100"><i class="fas fa-magnifying-glass-chart"></i> Vérifier / <bdi>افحص الملف</bdi></button>
             </div>
         </form>
     </div>
