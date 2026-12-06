@@ -2624,7 +2624,8 @@ function healCnssBranches_20261116(): void {
 /** ⚖️ المصدر الواحد: موظف قانون العمل (employe) بلغ 64 بنهاية الشهر ⇒ معفى من فرع نهاية الخدمة ٨.٥٪ تلقائياً (بلا مفتاح) */
 function employeExemptEos64(array $emp, int $month, int $year): bool {
     if (($emp['employee_type'] ?? '') !== 'employe') return false;
-    $age = ageOnDate($emp['birth_date'] ?? '', date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $year, $month))));
+    // ⚖️ (2026-12-06، قراره «صح»): كالصندوق — شهر بلوغ الـ64 نفسه يبقى خاضعاً لـ٨,٥٪، والإعفاء من الشهر التالي
+    $age = ageOnDate($emp['birth_date'] ?? '', date('Y-m-d', strtotime(sprintf('%04d-%02d-01', $year, $month) . ' -1 day')));
     return $age !== null && $age >= 64;
 }
 /**
@@ -2638,10 +2639,60 @@ function emp64Date(array $emp): string { $b = (string)($emp['birth_date'] ?? '')
 function empPast64(array $emp, ?string $date = null): bool { $d = emp64Date($emp); return $d !== '' && $d <= ($date ?: date('Y-m-d')); }
 /** 🔒 المصدر الواحد لعرض «خاضع لصندوق التعويضات؟» اليوم: مفتاح الملفّ + سنّ الـ64 (ملاك بلغ 64 = لا). كل شاشة/إفادة/بطاقة تسأل هنا لا العمود eoc_subject مباشرة. */
 function empEocSubjectNow(array $emp): bool { return (int)($emp['eoc_subject'] ?? 0) === 1 && !titulaireExemptEoc64($emp, (int)date('n'), (int)date('Y')); }
+// ⚖️ (2026-12-06، قراره: «الصندوق بيوقفو بنهاية الشهر») شهر بلوغ الـ64 نفسه يبقى خاضعاً للصندوق كاملاً؛ التوقّف من الشهر التالي ⇒ العمر يُقاس بآخر يوم من الشهر **السابق**.
 function titulaireExemptEoc64(array $emp, int $month, int $year): bool {
     if (($emp['employee_type'] ?? '') !== 'enseignant_titulaire') return false;
-    $age = ageOnDate($emp['birth_date'] ?? '', date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $year, $month))));
+    $age = ageOnDate($emp['birth_date'] ?? '', date('Y-m-d', strtotime(sprintf('%04d-%02d-01', $year, $month) . ' -1 day')));
     return $age !== null && $age >= 64;
+}
+/** 🩹 (2026-12-06) مرّة واحدة: أشهر بلوغ الـ64 المخزّنة بلا صندوق ترجع خاضعة (القاعدة أعلاه).
+ *  سنة مدفوعة سابقة (لا يعيدها المحرّك): أعمدة الصندوق/الضريبة/الصافي تُنسخ من الشهر السابق بشرط أنّ الراتب والضمان مطابقان له؛ السنة الحالية وما بعدها: إعادة حساب السنة بالمحرّك.
+ *  نسخة قبل الكتابة بـ_bk_ms_64month_1206. */
+function heal64BirthMonthFund20261206(): void {
+    if (function_exists('isViewer') && isViewer()) return;
+    $key = 'heal_64_birth_month_fund_20261206';
+    try {
+        if (getSetting($key, '') !== '') return;
+        $db = getDB(); $cur = currentSchoolYear(); $done = []; $skip = [];
+        $rows = $db->query("SELECT ms.*, e.employee_type et FROM employees e JOIN monthly_salaries ms ON ms.employee_id = e.id
+            WHERE e.is_deleted = 0 AND e.birth_date > '1900-01-01' AND COALESCE(ms.is_indemnity_month,0) = 0 AND COALESCE(e.eoc_subject,0) = 1
+              AND ms.year = YEAR(e.birth_date) + 64 AND ms.month = MONTH(e.birth_date) AND ms.caisse_amount_lbp = 0 AND ms.base_plus_echelon_lbp > 0")->fetchAll(PDO::FETCH_ASSOC);
+        $db->exec("CREATE TABLE IF NOT EXISTS _bk_ms_64month_1206 LIKE monthly_salaries");
+        foreach ($rows as $r) {
+            $id = (int)$r['id']; $eid = (int)$r['employee_id'];
+            $p = $db->query("SELECT * FROM monthly_salaries WHERE employee_id = $eid AND (year * 12 + month) = " . ((int)$r['year'] * 12 + (int)$r['month'] - 1) . " AND COALESCE(is_indemnity_month,0) = 0")->fetch(PDO::FETCH_ASSOC);
+            if (!$p || (float)$p['caisse_amount_lbp'] <= 0) { $skip[] = "#$eid: السابق بلا صندوق"; continue; }
+            $db->exec("REPLACE INTO _bk_ms_64month_1206 SELECT * FROM monthly_salaries WHERE id = $id");
+            if ((string)$r['school_year'] >= $cur) {   // سنة حيّة: المحرّك (القاعدة الجديدة) يعيدها
+                if ((int)$r['is_paid']) { $skip[] = "#$eid: مدفوع بالسنة الحالية"; continue; }
+                recalcEmployeeYear($eid, (string)$r['school_year']); $done[] = "#$eid " . $r['month'] . '/' . $r['year'] . ' recalc'; continue;
+            }
+            $same = true; foreach (['base_plus_echelon_lbp', 'extra_lbp', 'prime_fixe_lbp', 'aide_complementaire_lbp', 'cnss_amount_lbp', 'family_allowance_lbp', 'eoc_grade_lbp'] as $c) if (abs((float)$r[$c] - (float)$p[$c]) > 0.5) $same = false;
+            if (!$same) { $skip[] = "#$eid: الراتب يختلف عن الشهر السابق"; continue; }
+            $due = (float)$p['net_salary_lbp'] + (float)$r['family_allowance_lbp'] + (float)$r['transport_lbp']; $rate = (float)$r['exchange_rate'];
+            $db->prepare("UPDATE monthly_salaries SET caisse_amount_lbp = ?, school_eoc_6_lbp = ?, taxable_base_lbp = ?, income_tax_lbp = ?, total_retenues_lbp = ?, net_salary_lbp = ?, net_salary_usd = ?, total_due_lbp = ?, total_due_usd = ? WHERE id = ?")
+               ->execute([$p['caisse_amount_lbp'], $p['school_eoc_6_lbp'], $p['taxable_base_lbp'], $p['income_tax_lbp'], $p['total_retenues_lbp'], $p['net_salary_lbp'], $p['net_salary_usd'], $due, $rate > 0 ? round($due / $rate, 2) : $r['total_due_usd'], $id]);
+            $done[] = "#$eid " . $r['month'] . '/' . $r['year'];
+        }
+        // 👷 الموظف (قانون العمل): حصّة المدرسة لنهاية الخدمة ٨,٥٪ بشهر البلوغ ترجع (عمود على المدرسة فقط — لا يمسّ صافي الموظف ولا مستحقّه)
+        $er = $db->query("SELECT ms.id, ms.employee_id, ms.year, ms.month, ms.school_year, ms.is_paid, ms.base_plus_echelon_lbp b, ms.extra_lbp x, ms.prime_fixe_lbp pf, ms.aide_complementaire_lbp ai, ms.cnss_amount_lbp cn
+            FROM employees e JOIN monthly_salaries ms ON ms.employee_id = e.id
+            WHERE e.is_deleted = 0 AND e.employee_type = 'employe' AND e.birth_date > '1900-01-01' AND COALESCE(ms.is_indemnity_month,0) = 0
+              AND ms.year = YEAR(e.birth_date) + 64 AND ms.month = MONTH(e.birth_date) AND ms.school_end_of_service_8_5_lbp = 0 AND ms.base_plus_echelon_lbp > 0")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($er as $r) {
+            $id = (int)$r['id']; $eid = (int)$r['employee_id'];
+            $p = $db->query("SELECT * FROM monthly_salaries WHERE employee_id = $eid AND (year * 12 + month) = " . ((int)$r['year'] * 12 + (int)$r['month'] - 1) . " AND COALESCE(is_indemnity_month,0) = 0")->fetch(PDO::FETCH_ASSOC);
+            if (!$p || (float)$p['school_end_of_service_8_5_lbp'] <= 0) continue;   // السابق بلا ٨,٥٪ ⇒ ليس من هذه الحالة (غير خاضع أصلاً)
+            $db->exec("REPLACE INTO _bk_ms_64month_1206 SELECT * FROM monthly_salaries WHERE id = $id");
+            if ((string)$r['school_year'] >= $cur && !(int)$r['is_paid']) { recalcEmployeeYear($eid, (string)$r['school_year']); $done[] = "#$eid " . $r['month'] . '/' . $r['year'] . ' eos recalc'; continue; }
+            if (abs((float)$r['b'] - (float)$p['base_plus_echelon_lbp']) > 0.5 || abs((float)$r['x'] - (float)$p['extra_lbp']) > 0.5 || abs((float)$r['pf'] - (float)$p['prime_fixe_lbp']) > 0.5 || abs((float)$r['ai'] - (float)$p['aide_complementaire_lbp']) > 0.5 || abs((float)$r['cn'] - (float)$p['cnss_amount_lbp']) > 0.5) { $skip[] = "#$eid eos: الراتب يختلف عن الشهر السابق"; continue; }
+            $db->prepare("UPDATE monthly_salaries SET school_end_of_service_8_5_lbp = ? WHERE id = ?")->execute([$p['school_end_of_service_8_5_lbp'], $id]);
+            $done[] = "#$eid " . $r['month'] . '/' . $r['year'] . ' eos';
+        }
+        if (function_exists('logAudit')) logAudit('heal_64_birth_month_fund', 'monthly_salaries', 0, null, ['done' => $done, 'skip' => $skip]);
+        if ($skip) setSetting($key . '_skip', mb_substr(implode(' | ', $skip), 0, 240));
+        setSetting($key, 'done: ' . implode(', ', $done) . ' @' . date('Y-m-d H:i'));
+    } catch (Throwable $e) { try { setSetting($key . '_err', mb_substr($e->getMessage(), 0, 200)); } catch (Throwable $e2) {} }
 }
 /** 🩹 يعيد حساب سنوات أساتذة الملاك الذين لهم شهر مخزّن بعد الـ64 وما زال يحمل صندوق التعويضات. 🔒 المدفوع بسنة سابقة محميّ (صُرِّح عنه للصندوق) ويبقى. كل 3 ساعات. */
 function healTitulaire64Eoc(bool $force = false): int {
@@ -2652,7 +2703,7 @@ function healTitulaire64Eoc(bool $force = false): int {
         $rows = $db->query("SELECT DISTINCT ms.employee_id, ms.school_year FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id
             WHERE e.is_deleted = 0 AND e.employee_type = 'enseignant_titulaire' AND e.birth_date IS NOT NULL AND e.birth_date > '1900-01-01'
               AND (ms.caisse_amount_lbp > 0 OR ms.school_eoc_6_lbp > 0 OR ms.eoc_grade_lbp > 0)
-              AND TIMESTAMPDIFF(YEAR, e.birth_date, LAST_DAY(CONCAT(ms.year, '-', LPAD(ms.month, 2, '0'), '-01'))) >= 64
+              AND TIMESTAMPDIFF(YEAR, e.birth_date, DATE_SUB(CONCAT(ms.year, '-', LPAD(ms.month, 2, '0'), '-01'), INTERVAL 1 DAY)) >= 64
               AND ms.school_year >= " . $db->quote(currentSchoolYear()) . "")->fetchAll(PDO::FETCH_ASSOC);   // 🔒 السنة الحالية وما بعدها فقط: السنوات السابقة (مدفوعة أو لا) صُرِّح عنها ولا تُمسّ
         foreach ($rows as $r) { if (recalcEmployeeYear((int)$r['employee_id'], (string)$r['school_year']) > 0) $n++; }
         if ($n) logAudit('heal_titulaire64_eoc', 'monthly_salaries', 0, null, ['employee_years' => $n]);
@@ -2667,14 +2718,14 @@ function healEmploye64EndOfService(bool $force = false): int {
         $rows = $db->query("SELECT DISTINCT ms.employee_id, ms.school_year FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id
             WHERE e.is_deleted = 0 AND e.employee_type = 'employe' AND e.birth_date IS NOT NULL AND e.birth_date > '1900-01-01'
               AND ms.school_end_of_service_8_5_lbp > 0
-              AND TIMESTAMPDIFF(YEAR, e.birth_date, LAST_DAY(CONCAT(ms.year, '-', LPAD(ms.month, 2, '0'), '-01'))) >= 64
+              AND TIMESTAMPDIFF(YEAR, e.birth_date, DATE_SUB(CONCAT(ms.year, '-', LPAD(ms.month, 2, '0'), '-01'), INTERVAL 1 DAY)) >= 64
               AND NOT (ms.is_paid = 1 AND ms.school_year < " . $db->quote(currentSchoolYear()) . ")")->fetchAll(PDO::FETCH_ASSOC); // 🔒 المدفوع بسنة سابقة محميّ (يبقى للفحص الشامل)
         foreach ($rows as $r) { if (recalcEmployeeYear((int)$r['employee_id'], (string)$r['school_year']) > 0) $n++; }
         // المنقول بلا محرّك (أساسه صفر بالملف): recalc لا يمسّ حصصه ⇒ تصفير مباشر لعمود ٨.٥٪ وحده (لا يدخل بصافي الموظف ولا مستحقّه)
         $up = $db->prepare("UPDATE monthly_salaries ms JOIN employees e ON e.id = ms.employee_id SET ms.school_end_of_service_8_5_lbp = 0
             WHERE e.is_deleted = 0 AND e.employee_type = 'employe' AND e.birth_date IS NOT NULL AND e.birth_date > '1900-01-01'
               AND ms.school_end_of_service_8_5_lbp > 0
-              AND TIMESTAMPDIFF(YEAR, e.birth_date, LAST_DAY(CONCAT(ms.year, '-', LPAD(ms.month, 2, '0'), '-01'))) >= 64
+              AND TIMESTAMPDIFF(YEAR, e.birth_date, DATE_SUB(CONCAT(ms.year, '-', LPAD(ms.month, 2, '0'), '-01'), INTERVAL 1 DAY)) >= 64
               AND NOT (ms.is_paid = 1 AND ms.school_year < ?)");
         $up->execute([currentSchoolYear()]); $z = $up->rowCount();
         if ($n || $z) logAudit('heal_employe64_eos', 'monthly_salaries', 0, null, ['employee_years' => $n, 'rows_zeroed' => $z]);

@@ -8255,11 +8255,11 @@ $c173 = function (string $n, bool $ok) use (&$ok173, &$why173) { if (!$ok) { $ok
 $pc173 = (string)file_get_contents($PROJ . '/includes/payroll_calculator.php');
 $c173('engine-code', function_exists('employeExemptEos64') && strpos($pc173, "\$past64Employe = employeExemptEos64(\$emp, (int)\$this->month, (int)\$this->year);") !== false
     && strpos($pc173, "\$past64Titulaire = titulaireExemptEoc64(\$emp, (int)\$this->month, (int)\$this->year);") !== false   // 26/11/2026: الملاك تلقائي أيضاً
-    && function_exists('titulaireExemptEoc64') && titulaireExemptEoc64(['employee_type' => 'enseignant_titulaire', 'birth_date' => '1962-07-20'], 7, 2026) && !titulaireExemptEoc64(['employee_type' => 'enseignant_titulaire', 'birth_date' => '1962-07-20'], 6, 2026)
+    && function_exists('titulaireExemptEoc64') && titulaireExemptEoc64(['employee_type' => 'enseignant_titulaire', 'birth_date' => '1962-07-20'], 8, 2026) && !titulaireExemptEoc64(['employee_type' => 'enseignant_titulaire', 'birth_date' => '1962-07-20'], 7, 2026)   /* 12-06: شهر البلوغ نفسه يبقى خاضعاً، التوقّف من التالي */
     && !titulaireExemptEoc64(['employee_type' => 'employe', 'birth_date' => '1950-01-01'], 6, 2026)
     && strpos((string)file_get_contents($PROJ . '/includes/header.php'), 'healTitulaire64Eoc();') !== false
     && strpos($pc173, "(\$isEmploye && !employeExemptEos64(\$r, \$m, \$y))") !== false
-    && employeExemptEos64(['employee_type' => 'employe', 'birth_date' => '1962-06-15'], 6, 2026) && !employeExemptEos64(['employee_type' => 'employe', 'birth_date' => '1962-06-15'], 5, 2026)
+    && employeExemptEos64(['employee_type' => 'employe', 'birth_date' => '1962-06-15'], 7, 2026) && !employeExemptEos64(['employee_type' => 'employe', 'birth_date' => '1962-06-15'], 6, 2026)
     && !employeExemptEos64(['employee_type' => 'enseignant_titulaire', 'birth_date' => '1950-01-01'], 6, 2026));
 $c173('heal+count-code', function_exists('healEmploye64EndOfService') && strpos((string)file_get_contents($PROJ . '/includes/header.php'), 'healEmploye64EndOfService();') !== false
     && strpos((string)file_get_contents($PROJ . '/pages/official_export.php'), "\$ag['D'] += ((\$p['worker'] && \$p['O'] > 0) ? 1 : 0);") !== false
@@ -8278,9 +8278,9 @@ if ($cand173) {
     $id173 = (int)$cand173['id']; $m173 = (int)$cand173['month']; $y173 = (int)$cand173['year']; $orig173 = $cand173['birth_date'];
     $setBd = $db->prepare("UPDATE employees SET birth_date = ? WHERE id = ?");
     try {
-        $setBd->execute([sprintf('%04d-%02d-01', $y173 - 64, $m173), $id173]);
+        $setBd->execute([date('Y-m-d', strtotime(sprintf('%04d-%02d-15', $y173 - 64, $m173) . ' -1 month')), $id173]);   /* 12-06: بلغ 64 بالشهر السابق ⇒ معفى */
         $after = (new PayrollCalculator($id173, $m173, $y173))->calculate();   // بلغ 64 هذا الشهر
-        $setBd->execute([sprintf('%04d-%02d-01', $y173 - 63, $m173), $id173]);
+        $setBd->execute([sprintf('%04d-%02d-15', $y173 - 64, $m173), $id173]);   /* 12-06: بلغ 64 بهذا الشهر نفسه ⇒ ما زال خاضعاً */
         $before = (new PayrollCalculator($id173, $m173, $y173))->calculate();  // 63 فقط
     } finally { $setBd->execute([$orig173, $id173]); }
     $e173 = $cand173;
@@ -8291,7 +8291,7 @@ if ($cand173) {
     healEmploye64EndOfService(true);
     $left173 = (int)$db->query("SELECT COUNT(*) FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id
         WHERE e.is_deleted = 0 AND e.employee_type = 'employe' AND e.birth_date > '1900-01-01' AND ms.school_end_of_service_8_5_lbp > 0
-          AND TIMESTAMPDIFF(YEAR, e.birth_date, LAST_DAY(CONCAT(ms.year, '-', LPAD(ms.month, 2, '0'), '-01'))) >= 64
+          AND TIMESTAMPDIFF(YEAR, e.birth_date, DATE_SUB(CONCAT(ms.year, '-', LPAD(ms.month, 2, '0'), '-01'), INTERVAL 1 DAY)) >= 64
           AND NOT (ms.is_paid = 1 AND ms.school_year < " . $db->quote(currentSchoolYear()) . ")")->fetchColumn();
     $c173('heal-cleared', $left173 === 0);
 } else $c173('no-employe-64-data', false);
@@ -8302,15 +8302,15 @@ $t173 = $db->query("SELECT e.id, e.birth_date, ms.month, ms.year FROM employees 
       AND TIMESTAMPDIFF(YEAR, e.birth_date, LAST_DAY(CONCAT(ms.year, '-', LPAD(ms.month, 2, '0'), '-01'))) < 60
     ORDER BY ms.year DESC, ms.month DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 if ($t173) { $tid173 = (int)$t173['id']; $tm173 = (int)$t173['month']; $ty173 = (int)$t173['year']; $tOrig = $t173['birth_date']; $setBdT = $db->prepare("UPDATE employees SET birth_date = ? WHERE id = ?"); $tA = $tB = null;
-    try { $setBdT->execute([sprintf('%04d-%02d-01', $ty173 - 64, $tm173), $tid173]); $tA = (new PayrollCalculator($tid173, $tm173, $ty173))->calculate();
-          $setBdT->execute([sprintf('%04d-%02d-01', $ty173 - 63, $tm173), $tid173]); $tB = (new PayrollCalculator($tid173, $tm173, $ty173))->calculate(); }
+    try { $setBdT->execute([date('Y-m-d', strtotime(sprintf('%04d-%02d-15', $ty173 - 64, $tm173) . ' -1 month')), $tid173]); $tA = (new PayrollCalculator($tid173, $tm173, $ty173))->calculate();
+          $setBdT->execute([sprintf('%04d-%02d-15', $ty173 - 64, $tm173), $tid173]); $tB =   /* 12-06: بلغ 64 بهذا الشهر نفسه ⇒ ما زال خاضعاً */ (new PayrollCalculator($tid173, $tm173, $ty173))->calculate(); }
     finally { $setBdT->execute([$tOrig, $tid173]); }
     $c173('titulaire-64=0', $tA && (int)$tA['caisse_amount_lbp'] === 0 && (int)$tA['school_eoc_6_lbp'] === 0 && (int)$tA['cnss_amount_lbp'] > 0);
     $c173('titulaire-63>0', $tB && (int)$tB['caisse_amount_lbp'] > 0 && (int)$tB['school_eoc_6_lbp'] > 0);
     $c173('titulaire-birth-restored', $db->query("SELECT birth_date FROM employees WHERE id = $tid173")->fetchColumn() === $tOrig);
 } else $c173('no-titulaire-data', false);
 // 🔗 (2026-11-26 «بس تصلّح شغلة بالأساس لحالها تتصلّح بكل البرنامج وبكل التقارير»): سنّ الـ64 داخل المصدر الواحد monthSubjectTo('eoc') — والبوّابة والشاشات تمرّ منه لا من المفتاح القديم
-$c173('single-source', !monthSubjectTo(['employee_type' => 'enseignant_titulaire', 'birth_date' => '1962-07-20'], 'eoc', 2026, 7) && monthSubjectTo(['employee_type' => 'enseignant_titulaire', 'birth_date' => '1962-07-20'], 'eoc', 2026, 6)
+$c173('single-source', !monthSubjectTo(['employee_type' => 'enseignant_titulaire', 'birth_date' => '1962-07-20'], 'eoc', 2026, 8) && monthSubjectTo(['employee_type' => 'enseignant_titulaire', 'birth_date' => '1962-07-20'], 'eoc', 2026, 7)
     && monthSubjectTo(['employee_type' => 'enseignant_titulaire', 'birth_date' => '1962-07-20'], 'cnss', 2026, 7) && monthSubjectTo(['employee_type' => 'enseignant_titulaire', 'birth_date' => '1962-07-20'], 'finance', 2026, 7)
     && strpos((string)file_get_contents($PROJ . '/includes/eoc_portal.php'), "if (!monthSubjectTo(\$e, 'eoc', (int)\$y, (int)\$m)) continue;") !== false
     && strpos((string)file_get_contents($PROJ . '/pages/employees.php'), 'type="checkbox" name="keep_working_past_64"') === false
@@ -8321,15 +8321,15 @@ require_once $PROJ . '/tools/regles_uniques.php';
 $ru173 = reglesUniquesVerifier($PROJ);
 // ⚖️ 27/11/2026 (المدير: «إذا أستاذ طلع 64 ببطّل اسمو يبيّن بصفحة ملاك الصندوق، ببيّن بصفحة المتعاقدين»)
 $fk64 = ['employee_type' => 'enseignant_titulaire', 'birth_date' => '1962-07-20']; $fk63 = ['employee_type' => 'enseignant_titulaire', 'birth_date' => '1963-08-01']; $fkC = ['employee_type' => 'enseignant_contractuel', 'birth_date' => '1980-01-01'];
-check('⚖️ صندوق التعويضات — صفة الأستاذ (empFundKind): ملاك بلغ 64 ⇒ صفحة المتعاقدين من شهر بلوغه (ولو ببحر السنة)؛ قبل بلوغه ملاك؛ المتعاقد متعاقد',
-    function_exists('empFundKind') && empFundKind($fk64, '2026-2027', '2026-11-27') === 'contract' && empFundKind($fk64, '2025-2026', '2026-06-15') === 'staff' && empFundKind($fk64, '2025-2026', '2026-07-05') === 'contract' && empFundKind($fk64, '2025-2026', '2026-11-27') === 'contract'
-    && empFundKind($fk64, '2024-2025', '2026-11-27') === 'staff' && empFundKind($fk63, '2026-2027', '2026-11-27') === 'staff' && empFundKind($fk63, '2026-2027', '2027-08-10') === 'contract' && empFundKind($fk63, '2027-2028', '2026-11-27') === 'contract' && empFundKind($fkC, '2026-2027', '2026-11-27') === 'contract'
+check('⚖️ صندوق التعويضات — صفة الأستاذ (empFundKind): ملاك بلغ 64 ⇒ صفحة المتعاقدين من الشهر التالي لشهر بلوغه (12-06: شهر البلوغ يبقى خاضعاً؛ ولو ببحر السنة)؛ قبل بلوغه ملاك؛ المتعاقد متعاقد',
+    function_exists('empFundKind') && empFundKind($fk64, '2026-2027', '2026-11-27') === 'contract' && empFundKind($fk64, '2025-2026', '2026-06-15') === 'staff' && empFundKind($fk64, '2025-2026', '2026-07-05') === 'staff' && empFundKind($fk64, '2025-2026', '2026-08-05') === 'contract' && empFundKind($fk64, '2025-2026', '2026-11-27') === 'contract'
+    && empFundKind($fk64, '2024-2025', '2026-11-27') === 'staff' && empFundKind($fk63, '2026-2027', '2026-11-27') === 'staff' && empFundKind($fk63, '2026-2027', '2027-08-10') === 'staff' && empFundKind($fk63, '2026-2027', '2027-09-10') === 'contract' && empFundKind($fk63, '2027-2028', '2026-11-27') === 'contract' && empFundKind($fkC, '2026-2027', '2026-11-27') === 'contract'
     && strpos((string)file_get_contents(__DIR__ . '/../includes/eoc_portal.php'), "'employment_type' => empFundKind(") !== false);
 // ⚖️ 27/11/2026: البيان المالي للصندوق — مَن بلغ 64 ببحر الفصل يُحسَب عنه فقط أشهر ما قبل بلوغه (المصدر الواحد monthSubjectTo)
 $srcEocP = (string)file_get_contents(__DIR__ . '/../includes/eoc_portal.php'); $piT = eocPeriodInfo('202602'); $eT = ['employee_type' => 'enseignant_titulaire', 'birth_date' => '1962-03-07'];
-check('⚖️ صندوق التعويضات — البيان المالي: المحسوم الفصلي = الشهري × أشهر الخضوع فقط (ملاك بلغ 64 بآذار ⇒ شهران من فصل ك2–آذار، وصفر بالفصل التالي)',
+check('⚖️ صندوق التعويضات — البيان المالي: المحسوم الفصلي = الشهري × أشهر الخضوع فقط (ملاك بلغ 64 بآذار ⇒ آذار نفسه خاضع: 3 أشهر من فصل ك2–آذار، وصفر بالفصل التالي — 12-06)',
     strpos($srcEocP, "'teacher_q_disc' => \$monthly * \$nMois") !== false && strpos($srcEocP, 'eocFinRecalc($row, $nMois)') !== false
-    && count(array_filter($piT['months'], fn($ym) => monthSubjectTo($eT, 'eoc', (int)$ym[0], (int)$ym[1]))) === 2 && count(array_filter(eocPeriodInfo('202603')['months'], fn($ym) => monthSubjectTo($eT, 'eoc', (int)$ym[0], (int)$ym[1]))) === 0);
+    && count(array_filter($piT['months'], fn($ym) => monthSubjectTo($eT, 'eoc', (int)$ym[0], (int)$ym[1]))) === 3 && count(array_filter(eocPeriodInfo('202603')['months'], fn($ym) => monthSubjectTo($eT, 'eoc', (int)$ym[0], (int)$ym[1]))) === 0);
 // 🛡️ 27/11/2026 (المدير: «ما بدّي بقى أخطاء») حارس آلي لقاعدة الـ64 عند صندوق التعويضات: لكل أستاذ ملاك بلغ 64 وله راتب بالسنة الجارية
 //    تُفتَح فعلياً كل أوراق الصندوق (البوّابة + النماذج الرسمية) ويُتأكَّد: غير موجود بأيّ ورقة ملاك ولا بالبيان الفصلي، وموجود بأوراق المتعاقدين.
 //    أيّ ورقة جديدة تعرض «ملاك/متعاقد» ولا تأخذ من empFundKind() ⇒ تُضاف هنا وإلّا فالقفل يلقطها.
@@ -8614,7 +8614,7 @@ if ($e182) {
         && strpos($iYoung['eos'], 'Assujetti') === 0 && $iYoung['left'] === 'En service / بالخدمة' && $iYoung['regime'] === 'قانون العمل' && is_array($i64));
     // بلوغ 64 داخل السنة ⇒ «معفى من MM/YYYY»
     $iMid = employeSlipInfo(array_merge($base, ['birth_date' => '1962-03-15']), '2025-2026');
-    $c182('logic-mid-year', $iMid['eos'] === 'Exempté dès 03/2026 / معفى من 03/2026');
+    $c182('logic-mid-year', $iMid['eos'] === 'Exempté dès 04/2026 / معفى من 04/2026');   /* 12-06: شهر البلوغ يبقى خاضعاً، الإعفاء من التالي */
 } else $c182('no-emp-sample', false);
 // بطاقة الأستاذ كما هي (خاناته الخمس باقية)
 $t182 = $db->query("SELECT e.id FROM employees e JOIN monthly_salaries m ON m.employee_id = e.id WHERE e.is_deleted = 0 AND e.employee_type = 'enseignant_titulaire' AND m.school_year = '2025-2026' AND m.net_salary_lbp > 0 ORDER BY e.id LIMIT 1")->fetchColumn();
