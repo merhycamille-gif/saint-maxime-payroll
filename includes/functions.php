@@ -4295,6 +4295,43 @@ function salaryAsOldPlan20261206(): array {
     ];
 }
 /** 📒 مرّة واحدة لكل مدرسة، **بعد** شفاء النقل لنفس المدرسة (الأرقام الثمانية تتضمّن النقل). فشل ⇒ لا يتغيّر شيء ويُكتب السبب بـ<المفتاح>_err. */
+// 🚌 (2026-12-06، قراره: «لا، بالجديد منحطّ 9000000») ماريا الحسيني #1000051 (الحدث): نقل تشرين الأول 2026 شهر كامل 9,000,000 بدل يوم واحد 450,000.
+//    من المصدر: بند النقل اليومي 450,000 يبدأ من تشرين الأول، وبند «22,500 لتشرين الأول» يتوقّف ⇒ المحرّك نفسه يعطي 9,000,000. نسخة قبل الكتابة، مرّة واحدة.
+function healTransportOct1000051_20261206(): void {
+    if (function_exists('isViewer') && isViewer()) return;
+    $key = 'heal_transport_oct_1000051_20261206';
+    try {
+        if (getSetting($key, '') !== '') return;
+        $db = getDB(); $eid = 1000051;
+        $r = $db->query("SELECT * FROM monthly_salaries WHERE employee_id = $eid AND month = 10 AND year = 2026 AND COALESCE(is_indemnity_month,0) = 0")->fetch(PDO::FETCH_ASSOC);
+        if (!$r) { setSetting($key, 'skip: no row @' . date('Y-m-d H:i')); return; }
+        if ((float)$r['transport_lbp'] == 9000000.0) { setSetting($key, 'done: already @' . date('Y-m-d H:i')); return; }
+        if ((int)$r['is_paid'] || (float)$r['transport_lbp'] != 450000.0) { setSetting($key . '_err', 'guard: paid=' . (int)$r['is_paid'] . ' tr=' . $r['transport_lbp']); return; }
+        require_once __DIR__ . '/payroll_calculator.php';
+        new PayrollCalculator($eid, 10, 2026);   // أيّ DDL للمحرّك قبل الـtransaction
+        $db->exec("CREATE TABLE IF NOT EXISTS _bk_ms_troct_1206 LIKE monthly_salaries"); $db->exec("CREATE TABLE IF NOT EXISTS _bk_bonuses_troct_1206 LIKE employee_bonuses");
+        $db->exec("DELETE FROM _bk_ms_troct_1206 WHERE employee_id = $eid"); $db->exec("DELETE FROM _bk_bonuses_troct_1206 WHERE employee_id = $eid");
+        $db->exec("INSERT INTO _bk_ms_troct_1206 SELECT * FROM monthly_salaries WHERE id = " . (int)$r['id']);
+        $db->exec("INSERT INTO _bk_bonuses_troct_1206 SELECT * FROM employee_bonuses WHERE employee_id = $eid");
+        if ((int)$db->query("SELECT COUNT(*) FROM _bk_ms_troct_1206 WHERE employee_id = $eid")->fetchColumn() !== 1) { setSetting($key . '_err', 'backup failed'); return; }
+        // بلا transaction: المحرّك قد يعمل DDL (commit ضمني) ⇒ الأمان = النسخة أعلاه + إرجاع كامل عند أيّ خلل
+        try {
+            $db->exec("UPDATE employee_bonuses SET is_active = 0 WHERE employee_id = $eid AND school_year = '2026-2027' AND bonus_type = 'transport_daily' AND is_active = 1 AND start_month = 10 AND end_month = 10 AND amount < 450000");
+            $db->exec("UPDATE employee_bonuses SET start_month = 10 WHERE employee_id = $eid AND school_year = '2026-2027' AND bonus_type = 'transport_daily' AND is_active = 1 AND start_month = 11 AND end_month = 9 AND amount = 450000");
+            $c = (new PayrollCalculator($eid, 10, 2026))->calculate();
+            if (!is_array($c) || (float)($c['transport_lbp'] ?? 0) != 9000000.0 || (float)($c['net_salary_lbp'] ?? 0) != (float)$r['net_salary_lbp']) throw new RuntimeException('engine tr=' . ($c['transport_lbp'] ?? '?') . ' net=' . ($c['net_salary_lbp'] ?? '?'));
+            $due = (float)$r['net_salary_lbp'] + 9000000; $rate = (float)$r['exchange_rate'];
+            $db->prepare("UPDATE monthly_salaries SET transport_lbp = 9000000, transport_complement_lbp = 9000000, total_due_lbp = ?, total_due_usd = ? WHERE id = ?")
+               ->execute([$due, $rate > 0 ? round($due / $rate, 2) : $r['total_due_usd'], (int)$r['id']]);
+        } catch (Throwable $e) {
+            $db->exec("REPLACE INTO monthly_salaries SELECT * FROM _bk_ms_troct_1206 WHERE employee_id = $eid"); $db->exec("REPLACE INTO employee_bonuses SELECT * FROM _bk_bonuses_troct_1206 WHERE employee_id = $eid");
+            setSetting($key . '_err', mb_substr($e->getMessage(), 0, 200)); return;
+        }
+        if (function_exists('logAudit')) logAudit('heal_transport_oct_1000051', 'monthly_salaries', (int)$r['id'], '450000', '9000000');
+        setSetting($key, 'done: 450000→9000000 @' . date('Y-m-d H:i'));
+    } catch (Throwable $e) { try { setSetting($key . '_err', mb_substr($e->getMessage(), 0, 200)); } catch (Throwable $e2) {} }
+}
+
 function healSalaryAsOld20261206(): void {
     if (function_exists('isViewer') && isViewer()) return;
     foreach (salaryAsOldPlan20261206() as $sid => $P) {
