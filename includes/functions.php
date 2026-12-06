@@ -2694,6 +2694,51 @@ function heal64BirthMonthFund20261206(): void {
         setSetting($key, 'done: ' . implode(', ', $done) . ' @' . date('Y-m-d H:i'));
     } catch (Throwable $e) { try { setSetting($key . '_err', mb_substr($e->getMessage(), 0, 200)); } catch (Throwable $e2) {} }
 }
+/** 🧾 (2026-12-06، مقارنة ر5 مع برنامجه القديم + «برنامجك لازم يكون مشيَّك وما في ولا نقطة غلط»):
+ *  شهر مخزَّن لخاضعٍ لضريبة الدخل، راتبه > 0، ضريبته 0 و«الخاضع» مخزَّن 0 (صفوف منقولة/محسوبة قبل ضبط الملفّ) ⇒ ر5/ر10 كانا يضعان راتبه بخانة
+ *  «مبالغ معفاة أخرى» بدل «الخاضع» ثمّ «التنزيل العائلي». الكاشف يكتب الخاضع بقاعدة المحرّك نفسها (الأساس [+الدرجة] [+الإضافي] [+المساعدة] − الصندوق − حسم الدرجة).
+ *  لا يمسّ راتباً ولا ضريبة ولا صافياً. سنة 2026 وما بعدها (التصاريح غير المقفلة). نسخة القيمة القديمة بـ_bk_ms_taxbase_1206. كل 3 ساعات + عند الطلب. */
+function taxableBaseStoredMissingSql(): string {
+    return "FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id
+        WHERE e.is_deleted = 0 AND e.tax_subject = 1 AND ms.year >= 2026 AND COALESCE(ms.is_indemnity_month,0) = 0 AND ms.taxable_base_lbp = 0 AND ms.income_tax_lbp = 0
+          AND (ms.base_plus_echelon_lbp + ms.extra_lbp + ms.prime_fixe_lbp + ms.aide_complementaire_lbp) > 0";
+}
+function healTaxableBaseStored(bool $force = false): int {
+    if (!$force && !healGateOpen('heal_taxable_base_stored')) return 0;
+    $n = 0;
+    try {
+        $db = getDB();
+        $rows = $db->query("SELECT ms.id, ms.employee_id, ms.year, ms.month, ms.base_salary_lbp b, ms.echelon_value_lbp ech, ms.extra_lbp x, ms.prime_fixe_lbp pf, ms.aide_complementaire_lbp ai, ms.caisse_amount_lbp c, ms.eoc_grade_lbp g " . taxableBaseStoredMissingSql())->fetchAll(PDO::FETCH_ASSOC);
+        if (!$rows) return 0;
+        $db->exec("CREATE TABLE IF NOT EXISTS _bk_ms_taxbase_1206 (id BIGINT PRIMARY KEY, employee_id INT, year INT, month INT, old_taxable DECIMAL(18,2), new_taxable DECIMAL(18,2), at DATETIME)");
+        $emps = []; $up = $db->prepare("UPDATE monthly_salaries SET taxable_base_lbp = ? WHERE id = ? AND taxable_base_lbp = 0 AND income_tax_lbp = 0");
+        $bk = $db->prepare("REPLACE INTO _bk_ms_taxbase_1206 (id, employee_id, year, month, old_taxable, new_taxable, at) VALUES (?, ?, ?, ?, 0, ?, NOW())");
+        foreach ($rows as $r) {
+            $eid = (int)$r['employee_id'];
+            if (!isset($emps[$eid])) $emps[$eid] = $db->query("SELECT * FROM employees WHERE id = $eid")->fetch(PDO::FETCH_ASSOC);
+            $e = $emps[$eid];
+            if (!$e || !monthSubjectTo($e, 'finance', (int)$r['year'], (int)$r['month'])) continue;   // ترك المالية ⇒ الخاضع 0 صحيح
+            $tb = (float)$r['b'] + ((int)($e['tax_includes_echelon'] ?? 1) ? (float)$r['ech'] : 0) + ((int)($e['tax_includes_extra'] ?? 1) ? (float)$r['x'] + (float)$r['pf'] : 0) + ((int)($e['tax_includes_prime_aide'] ?? 1) ? (float)$r['ai'] : 0);
+            $tb = floor(max(0, $tb - (float)$r['c'] - (float)$r['g']));
+            if ($tb <= 0) continue;
+            if (function_exists('expectedMonthlyTax') && (float)expectedMonthlyTax($e, $tb, (int)$r['month'], (int)$r['year'], $db) > 0.5) continue;   // لو كان عليه ضريبة فالأمر ليس «خانة» — يبقى لفحص tax_stale ولا يُخفى
+            $bk->execute([(int)$r['id'], $eid, (int)$r['year'], (int)$r['month'], $tb]); $up->execute([$tb, (int)$r['id']]); $n += $up->rowCount();
+        }
+        if ($n) logAudit('heal_taxable_base_stored', 'monthly_salaries', 0, null, ['rows' => $n]);
+    } catch (Throwable $e) { /* لا نُعطّل الصفحة */ }
+    return $n;
+}
+/** مرّة واحدة بعد النشر: تشغيل الكاشف فوراً (بلا انتظار البوّابة) وتسجيل النتيجة لتُقرأ من الأونلاين. */
+function healTaxableBaseStored20261206(): void {
+    if (function_exists('isViewer') && isViewer()) return;
+    $key = 'heal_taxable_base_stored_20261206';
+    try {
+        if (getSetting($key, '') !== '') return;
+        $db = getDB(); $n = healTaxableBaseStored(true);
+        $left = (int)$db->query("SELECT COUNT(*) " . taxableBaseStoredMissingSql())->fetchColumn();
+        setSetting($key, "done: rows=$n left=$left @" . date('Y-m-d H:i'));
+    } catch (Throwable $e) { try { setSetting($key . '_err', mb_substr($e->getMessage(), 0, 200)); } catch (Throwable $e2) {} }
+}
 /** 🩹 يعيد حساب سنوات أساتذة الملاك الذين لهم شهر مخزّن بعد الـ64 وما زال يحمل صندوق التعويضات. 🔒 المدفوع بسنة سابقة محميّ (صُرِّح عنه للصندوق) ويبقى. كل 3 ساعات. */
 function healTitulaire64Eoc(bool $force = false): int {
     if (!$force && !healGateOpen('heal_titulaire64_eoc')) return 0;

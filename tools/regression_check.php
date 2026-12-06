@@ -12449,6 +12449,15 @@ try {
         $ok1206 && strpos($fn1206, 'return $del->rowCount() + pruneRowsAfterLeaveDate($db, $empId);') !== false && strpos($fn1206, 'pruneRowsAfterLeaveDate($db);   //') !== false, $why1206);
 } catch (Throwable $e) { check('🚪🔴 (2026-12-06) التارك: شهر غير مدفوع بعد تاريخ الترك يُشال لحاله', false, $e->getMessage() . ' @' . $e->getLine()); }
 
+// 🧾 (2026-12-06، مقارنة ر5 مع برنامجه القديم) لا شهر مخزّن لخاضعٍ لضريبة الدخل راتبه > 0 و«الخاضع» فيه صفر (كان يذهب بـر5/ر10 لخانة «معفاة أخرى» بدل الخاضع + التنزيل العائلي) —
+//    الكاشف healTaxableBaseStored يملأه بقاعدة المحرّك، بلا مسّ راتب/ضريبة/صافٍ. المستثنى الوحيد: من ترك المالية (left_date_finance) فخاضعه صفر صحيح.
+$tbS = $db->query("SELECT ROUND(SUM(income_tax_lbp)), ROUND(SUM(net_salary_lbp)), ROUND(SUM(total_due_lbp)) FROM monthly_salaries")->fetch(PDO::FETCH_NUM);
+healTaxableBaseStored(true);
+$tbE = $db->query("SELECT ROUND(SUM(income_tax_lbp)), ROUND(SUM(net_salary_lbp)), ROUND(SUM(total_due_lbp)) FROM monthly_salaries")->fetch(PDO::FETCH_NUM);
+$tbLeft = (int)$db->query("SELECT COUNT(*) " . taxableBaseStoredMissingSql() . " AND e.left_date_finance IS NULL")->fetchColumn();
+check('🧾 ر5/ر10 (2026-12-06): لا شهر مخزّن لخاضعٍ للضريبة «الخاضع» فيه صفر (الراتب بخانة الخاضع ثمّ التنزيل العائلي، لا «معفاة أخرى») — والكاشف لا يغيّر ضريبة ولا صافياً ولا مستحقّاً',
+    $tbLeft === 0 && $tbS === $tbE && strpos((string)file_get_contents($PROJ . '/includes/header.php'), 'healTaxableBaseStored();') !== false, "left=$tbLeft");
+
 /* ---------- الخلاصة ---------- */
 echo implode("\n", $results) . "\n\n";
 echo "═══ النتيجة: $pass ناجح · $fail فاشل ═══\n";
