@@ -12415,6 +12415,40 @@ if (getenv('REG_TIMING')) {
 $gTA = (string)shell_exec('"' . PHP_BINARY . '" ' . escapeshellarg(__DIR__ . '/garde_type_annee.php') . ' 2>&1');
 check('🛡️ حارس صفة السنة: كل مَن تحوّل من ملاك إلى متعاقد يظهر بصفته الصحيحة بكل سنة (استعلام + صفّ + فلتر الفئة + صندوق)', strpos($gTA, '✅') !== false, trim(mb_substr($gTA, 0, 300)));
 
+/* 🚪🔴 (2026-12-06 الماس فرح/الفرزل — «هيدا خطأ أساسي بالبرنامج»): شهر غير مدفوع بعد تاريخ الترك يُشال لحاله عند حفظ الترك ومن الكاشف الدائم؛
+ *    المدفوع وما قبل الترك لا يُمسّ؛ نسخة قبل الشيل. */
+try {
+    $fn1206 = (string)file_get_contents($PROJ . '/includes/functions.php');
+    $e1206 = (int)$db->query("SELECT e.id FROM employees e WHERE e.is_deleted = 0 AND e.left_date_all IS NULL
+        AND (SELECT COUNT(*) FROM monthly_salaries m WHERE m.employee_id = e.id AND m.school_year = '2026-2027' AND COALESCE(m.is_paid,0) = 0 AND COALESCE(m.is_indemnity_month,0) = 0 AND m.net_salary_lbp > 0) = 12
+        AND NOT EXISTS (SELECT 1 FROM school_year_locks l WHERE l.school_id = e.school_id AND l.school_year = '2026-2027')
+        AND NOT EXISTS (SELECT 1 FROM monthly_salaries m2 WHERE m2.employee_id = e.id AND m2.school_year > '2026-2027') AND NOT EXISTS (SELECT 1 FROM employee_bonuses b WHERE b.employee_id = e.id AND b.school_year > '2026-2027') ORDER BY e.id LIMIT 1")->fetchColumn();
+    $ok1206 = false; $why1206 = 'no candidate';
+    if ($e1206 > 0) {
+        $bk1206 = $db->query("SELECT * FROM monthly_salaries WHERE employee_id = $e1206 AND school_year = '2026-2027'")->fetchAll(PDO::FETCH_ASSOC);
+        $db->exec("UPDATE monthly_salaries SET is_paid = 1 WHERE employee_id = $e1206 AND year = 2027 AND month = 8");   // شهر مدفوع بعد الترك: لا يُشال
+        $db->exec("UPDATE employees SET left_date_all = '2027-05-31' WHERE id = $e1206");
+        $n1206 = pruneSalariesAfterDeparture($db, $e1206);
+        $left1206 = $db->query("SELECT GROUP_CONCAT(month ORDER BY year, month) FROM monthly_salaries WHERE employee_id = $e1206 AND school_year = '2026-2027'")->fetchColumn();
+        $bkN1206 = (int)$db->query("SELECT COUNT(*) FROM _ms_bk_afterleft_auto WHERE employee_id = $e1206 AND year = 2027 AND month IN (6,7,9)")->fetchColumn();
+        $again1206 = pruneRowsAfterLeaveDate($db, $e1206);
+        // إرجاع
+        $db->exec("UPDATE employees SET left_date_all = NULL WHERE id = $e1206");
+        $db->exec("DELETE FROM monthly_salaries WHERE employee_id = $e1206 AND school_year = '2026-2027'");
+        foreach ($bk1206 as $r) { $db->prepare("INSERT INTO monthly_salaries (`" . implode('`,`', array_keys($r)) . "`) VALUES (" . implode(',', array_fill(0, count($r), '?')) . ")")->execute(array_values($r)); }
+        $db->exec("DELETE FROM _ms_bk_afterleft_auto WHERE employee_id = $e1206");
+        $all1206 = (int)$db->query("SELECT COUNT(*) FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id WHERE e.is_deleted = 0 AND e.left_date_all IS NOT NULL AND COALESCE(ms.is_paid,0) = 0 AND COALESCE(ms.is_indemnity_month,0) = 0
+            AND STR_TO_DATE(CONCAT(ms.year,'-',ms.month,'-01'),'%Y-%m-%d') > e.left_date_all AND NOT EXISTS (SELECT 1 FROM school_year_locks l WHERE l.school_id = ms.school_id AND l.school_year COLLATE utf8mb4_unicode_ci = ms.school_year COLLATE utf8mb4_unicode_ci)")->fetchColumn();
+        $ok1206 = $n1206 === 3 && $left1206 === '10,11,12,1,2,3,4,5,8' && $bkN1206 === 3 && $again1206 === 0;
+        $why1206 = "emp=$e1206 deleted=$n1206 left=$left1206 bk=$bkN1206 again=$again1206 remaining_all=$all1206";
+        pruneRowsAfterLeaveDate($db); 
+        $ok1206 = $ok1206 && (int)$db->query("SELECT COUNT(*) FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id WHERE e.is_deleted = 0 AND e.left_date_all IS NOT NULL AND COALESCE(ms.is_paid,0) = 0 AND COALESCE(ms.is_indemnity_month,0) = 0
+            AND STR_TO_DATE(CONCAT(ms.year,'-',ms.month,'-01'),'%Y-%m-%d') > e.left_date_all AND NOT EXISTS (SELECT 1 FROM school_year_locks l WHERE l.school_id = ms.school_id AND l.school_year COLLATE utf8mb4_unicode_ci = ms.school_year COLLATE utf8mb4_unicode_ci)")->fetchColumn() === 0;
+    }
+    check('🚪🔴 (2026-12-06) التارك: شهر غير مدفوع بعد تاريخ الترك يُشال لحاله (عند حفظ الترك + الكاشف الدائم لكل المدارس)، المدفوع وما قبل الترك لا يُمسّ، نسخة قبل الشيل، ولا يبقى أحد',
+        $ok1206 && strpos($fn1206, 'return $del->rowCount() + pruneRowsAfterLeaveDate($db, $empId);') !== false && strpos($fn1206, 'pruneRowsAfterLeaveDate($db);   //') !== false, $why1206);
+} catch (Throwable $e) { check('🚪🔴 (2026-12-06) التارك: شهر غير مدفوع بعد تاريخ الترك يُشال لحاله', false, $e->getMessage() . ' @' . $e->getLine()); }
+
 /* ---------- الخلاصة ---------- */
 echo implode("\n", $results) . "\n\n";
 echo "═══ النتيجة: $pass ناجح · $fail فاشل ═══\n";
