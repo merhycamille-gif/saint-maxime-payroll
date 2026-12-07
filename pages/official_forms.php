@@ -54,6 +54,7 @@ if (in_array($form, $institutionForms, true) && !$school) {
 }
 $lang = $_SESSION['lang'] ?? 'fr';
 
+require_once __DIR__ . '/../includes/filings.php'; filingsHandle($db);   // 🧾📎 filings-20261207: حفظ/رفع/عرض «التصريح والوصل» (قبل أي إخراج)
 eosHandlePost($db); // 🏦 حفظ/حذف خانات نماذج نهاية الخدمة المعدَّلة يدوياً (قبل أي إخراج)
 // 🏛️ حفظ «معلومات المؤسسة للنماذج الرسمية» (mof_profile — ر5/ر6/ر10 طبق الأصل 2026-08-23)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_mof_profile']) && $school) {
@@ -842,6 +843,7 @@ elseif ($form === 'tax_r6t'):
             <p class="text-muted mt-3"><i class="fas fa-info-circle"></i> النموذج يطلع <strong>طبق الأصل عن نموذج ر10 الرسمي</strong> (قالب ملفك نفسه) معبّأً تلقائياً: المؤسسة ورقمها المالي وعنوانها وممثلها والمكلف بتبليغ البريد، وأرقام الفصل المختار ١٠٠–١٩٠ و٢٦٠–٣٠٠ من رواتب أشهر الفصل حصراً (مصدر واحد: monthly_salaries)<?= $ofFilterTitle !== '' ? ' — الفلتر: ' . e($ofFilterTitle) : '' ?>.</p>
         </div>
     </div>
+    <?= filingsTaxSection($db, $school, $rq, $rqy, $ofSchoolPicked ? '&school_id=' . (int)$school['id'] : '') /* 🧾📎 filings-20261207 */ ?>
 <?php
     include __DIR__ . '/../includes/footer.php';
     exit;
@@ -2389,6 +2391,7 @@ elseif ($form === 'tax_r4'): // بيان معلومات من الأجير إلى
         <?= renderFormTemplate('cnss_190a', $vars) ?>
     </div>
     <?php endif; ?>
+    <?= filingsCnssSection($db, $school, $isQuarter, (int)$year, (int)$month, (int)$quarter, ($ofSchoolPicked ? '&school_id=' . (int)$school['id'] : '') . (!empty($school['_cnss_key']) ? '&cnss_emp=' . rawurlencode($school['_cnss_key']) : '')) /* 🧾📎 filings-20261207: تحت النموذج (ما فوق المستند يطويه شريط «الخيارات») */ ?>
 
 <?php elseif ($form === 'cnss_eos_settle'): // طلب تصفية تعويض نهاية الخدمة (موظف)
     // 🖨️ 2026-08-19: كانت «نفس فورمة Excel» (eos_settle.html) تُطبع مخربطة بالكامل

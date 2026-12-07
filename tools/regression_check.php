@@ -12458,6 +12458,46 @@ $tbLeft = (int)$db->query("SELECT COUNT(*) " . taxableBaseStoredMissingSql() . "
 check('🧾 ر5/ر10 (2026-12-06): لا شهر مخزّن لخاضعٍ للضريبة «الخاضع» فيه صفر (الراتب بخانة الخاضع ثمّ التنزيل العائلي، لا «معفاة أخرى») — والكاشف لا يغيّر ضريبة ولا صافياً ولا مستحقّاً',
     $tbLeft === 0 && $tbS === $tbE && strpos((string)file_get_contents($PROJ . '/includes/header.php'), 'healTaxableBaseStored();') !== false, "left=$tbLeft");
 
+// 🧾📎 filings-20261207 «لازم يكون في محل نرفع الوصل والتصريح بالبرنامج حتى وقت بدنا نعمل التسويات السنوية يكونو معنا» + «الضمان بصفحة الضمان والضريبة بصفحة الضريبة»
+//    + «المدارس اللي عندها نفس الرقم هودي بيكونو نفس الوصل والتصريح» + «اللي ضمانها فصلي هي اللي عندها موظفين أقل من 10» + «خلي يطلع التنبيه وانا وقتها بقرر» + «ما يخرب البرنامج»
+try {
+    require_once $PROJ . '/includes/filings.php';
+    $fNums = fn(string $h) => array_map(fn($x) => (int)str_replace(',', '', $x), preg_match_all('/\d{1,3}(?:,\d{3})+/', strip_tags($h), $mm) ? $mm[0] : []);
+    $fRow = function (string $h, string $key) use ($fNums) { $i = strpos($h, 'id="filings"'); if ($i === false) return null; return preg_match('~<tr data-filing="' . $key . '".*?</tr>~s', substr($h, $i), $m) ? ($fNums($m[0])[0] ?? null) : null; };
+    $fEmpIds = []; foreach ($db->query("SELECT id, nssf_employer_number FROM schools WHERE is_deleted = 0 AND is_active = 1")->fetchAll(PDO::FETCH_ASSOC) as $s) if (cnssEmployerNumberKey($s['nssf_employer_number']) === '25-82-43') $fEmpIds[] = (int)$s['id'];
+    // 1) صاحب عمل بعدّة مدارس: المتوجّب بالقسم (ولو اختيرت مدرسة واحدة منه) = صافي نموذج 190A حين تُختار مدارسه كلّها
+    $fAll = renderPage('pages/official_forms.php', ['form' => 'cnss_contrib_monthly', 'month' => 10, 'year' => 2026], [], $fEmpIds);
+    $fOne = renderPage('pages/official_forms.php', ['form' => 'cnss_contrib_monthly', 'month' => 10, 'year' => 2026], [], [3]);
+    $fDoc = function (string $h) { $i = strpos($h, 'id="ppExportArea"'); if ($i === false) return ''; $j = strpos($h, 'id="filings"', $i); return $j === false ? '' : substr($h, $i, $j - $i); };   // النموذج الرسمي وحده (القسم تحته)
+    $fPageNums = $fNums($fDoc($fAll)); $fPageNet = $fPageNums ? end($fPageNums) : -1;
+    $fDueAll = $fRow($fAll, 'M10'); $fDueOne = $fRow($fOne, 'M10');
+    // 2) مؤسّسة فصلية (أقلّ من 10): صفحة الفصلي تعرض الفصول الأربعة ومتوجّب الفصل = صافي النموذج؛ وصفحة الشهري تحيل للفصلي بلا خانات
+    $fQ = renderPage('pages/official_forms.php', ['form' => 'cnss_contrib_annual', 'quarter' => 3, 'year' => 2026], [], [11]);
+    $fQNums = $fNums($fDoc($fQ)); $fQNet = $fQNums ? end($fQNums) : -1;
+    $fQm = renderPage('pages/official_forms.php', ['form' => 'cnss_contrib_monthly', 'month' => 8, 'year' => 2026], [], [11]);
+    $fHc11 = filingsCnssHeadcount($db, [11])['n'];
+    // 3) ر10: أربعة فصول
+    $fT = renderPage('pages/official_forms.php', ['form' => 'tax_r10', 'rq' => 3, 'rqy' => 2026], [], [2]);
+    // 4) القاعدة والدورية والتخزين (بلا جدول جديد) والحالة
+    $fF = ['init' => 'Q', 'changes' => [['from' => '2026-07', 'type' => 'M']], 'ack' => ''];
+    $fPk = array_column(filingsCnssPeriods($fF, 2026), 'key');
+    $fK = filingsKey('tax', 'S999999', 2026, 'Q1'); filingsWrite($db, $fK, ['declared' => 5, 'paid' => 5]); $fBack = filingsRead($db, $fK); $fYr = filingsYear($db, 'tax', 'S999999', 2026);
+    $db->prepare("DELETE FROM settings WHERE `key` = ?")->execute([$fK]);
+    $fNewTab = (int)$db->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE '%filing%' AND table_name <> 'legal_filings'")->fetchColumn();
+    $fSrc = (string)file_get_contents($PROJ . '/includes/filings.php'); $fOf = (string)file_get_contents($PROJ . '/pages/official_forms.php');
+    $fOk = $fDueAll !== null && $fDueAll === $fPageNet && $fDueOne === $fDueAll && count($fEmpIds) > 1
+        && ($fHc11 >= 10 || ($fRow($fQ, 'Q3') === $fQNet && $fRow($fQ, 'Q1') !== null && $fRow($fQ, 'M08') === null && strpos($fQ, 'name="f_b1"') !== false && strpos($fQm, 'id="filings"') !== false && strpos($fQm, 'name="f_b1"') === false && strpos($fQm, 'cnss_contrib_annual&amp;quarter=3') !== false))
+        && $fRow($fT, 'Q1') !== null && $fRow($fT, 'Q4') !== null && strpos($fT, 'name="f_declared"') !== false && strpos($fT, 'name="f_rcpt"') !== false && strpos($fT, 'FATAL') === false
+        && filingsFreqRule(9) === 'Q' && filingsFreqRule(10) === 'M' && $fPk === ['Q1', 'Q2', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12']
+        && ($fBack['declared'] ?? 0) === 5 && isset($fYr['Q1']) && $fNewTab === 0
+        && filingsStatus([], 2026, [1, 2, 3]) === 'due' && filingsStatus(['declared' => 5, 'paid' => 5, 'decl_file' => ['file' => 'a'], 'rcpt_file' => ['file' => 'b']], 2026, [1]) === 'ok' && filingsStatus(['declared' => 5, 'paid' => 4, 'decl_file' => ['file' => 'a'], 'rcpt_file' => ['file' => 'b']], 2026, [1]) === 'part'
+        && filingsNum('1,250,000') === 1250000 && filingsNum('') === null && filingsNum('١٢٣') === 123
+        && strpos($fSrc, 'Require all denied') !== false && strpos($fSrc, "if (!canEdit()) \$fail(") !== false && strpos($fSrc, 'verifyCsrf(') !== false && strpos($fSrc, 'filingsAllowed(') !== false
+        && substr_count($fOf, 'filings-20261207') === 3 && strpos($fSrc, 'class="card no-print" id="filings"') !== false;
+    check('🧾📎 (2026-12-07) «التصريح والوصل» داخل صفحة ر10 وصفحتَي تصريح الضمان: المتوجّب = صافي النموذج الرسمي، الضمان على رقم صاحب العمل (كل مدارسه)، أقلّ من 10 = فصلي (التغيّر تنبيه فقط)، بلا جدول جديد، محميّ بالصلاحية ورمز الأمان، ولا يُطبع',
+        $fOk, "all=$fDueAll page=$fPageNet one=$fDueOne q=" . json_encode($fRow($fQ, 'Q3')) . "/$fQNet hc11=$fHc11 newtab=$fNewTab");
+} catch (Throwable $e) { check('🧾📎 (2026-12-07) «التصريح والوصل» داخل صفحة ر10 وصفحتَي تصريح الضمان', false, $e->getMessage() . ' @' . $e->getLine()); }
+
 /* ---------- الخلاصة ---------- */
 echo implode("\n", $results) . "\n\n";
 echo "═══ النتيجة: $pass ناجح · $fail فاشل ═══\n";

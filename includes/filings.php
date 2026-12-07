@@ -1,0 +1,462 @@
+<?php
+/**
+ * 🧾📎 filings-20261207 «لازم يكون في محل نرفع الوصل والتصريح بالبرنامج حتى وقت بدنا نعمل التسويات السنوية يكونو معنا»
+ *   قسم «التصريح والوصل» داخل صفحة ر10 (ضريبة الدخل، فصلي) وصفحتَي تصريح الضمان (شهري/فصلي):
+ *   لكل فترة: المتوجّب (يحسبه البرنامج — قراءة فقط) × المصرَّح × المدفوع + تاريخ ورقم الوصل + ملفّا التصريح والوصل.
+ *   • الضمان على رقم صاحب العمل لا على المدرسة («المدارس اللي عندها نفس الرقم هودي بيكونو نفس الوصل والتصريح»).
+ *   • الدورية: أقلّ من 10 أجراء = فصلي، 10 وما فوق = شهري؛ تغيّر العدد = تنبيه فقط («خلي يطلع التنبيه وانا وقتها بقرر»).
+ *   • «ما يخرب البرنامج»: لا جدول جديد ولا تعديل على أي حساب — التخزين صفوف بجدول settings (مفتاح filing|…)، والملفّات بـuploads/filings
+ *     (محجوبة عن الرابط المباشر، تُعرض عبر البرنامج بعد الدخول فقط).
+ */
+
+/* ───────────── تخزين ───────────── */
+function filingsKey(string $kind, string $owner, int $year, string $period): string { return 'filing|' . $kind . '|' . $owner . '|' . $year . '|' . $period; }
+function filingsRead(PDO $db, string $key): array {
+    try { $st = $db->prepare("SELECT `value` FROM settings WHERE `key` = ?"); $st->execute([$key]); $v = $st->fetchColumn(); $a = ($v === false || $v === null) ? [] : json_decode((string)$v, true); return is_array($a) ? $a : []; }
+    catch (Throwable $e) { return []; }
+}
+function filingsWrite(PDO $db, string $key, array $data): void {
+    $db->prepare("INSERT INTO settings (`key`, `value`, `description`) VALUES (?,?,?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)")
+       ->execute([$key, json_encode($data, JSON_UNESCAPED_UNICODE), 'تصريح ووصل (filings)']);
+}
+/** كل فترات سنة لصاحب (مفتاح الفترة => بيانات) */
+function filingsYear(PDO $db, string $kind, string $owner, int $year): array {
+    $out = [];
+    try {
+        $pre = 'filing|' . $kind . '|' . $owner . '|' . $year . '|';
+        $st = $db->prepare("SELECT `key`, `value` FROM settings WHERE `key` LIKE ?"); $st->execute([str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $pre) . '%']);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $a = json_decode((string)$r['value'], true); if (is_array($a)) $out[substr((string)$r['key'], strlen($pre))] = $a; }
+    } catch (Throwable $e) {}
+    return $out;
+}
+function filingsDir(): string {
+    $dir = dirname(__DIR__) . '/uploads/filings';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    if (is_dir($dir) && !is_file($dir . '/.htaccess')) @file_put_contents($dir . '/.htaccess', "Require all denied\n");
+    return $dir;
+}
+/** رقم مكتوب (فواصل/أرقام عربية) ⇒ عدد صحيح أو null للفارغ */
+function filingsNum($v): ?int {
+    $v = strtr(trim((string)$v), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
+    if ($v === '') return null;
+    $neg = strpos($v, '-') === 0;
+    $d = preg_replace('/[^0-9]/', '', $v);
+    if ($d === '') return null;
+    return ($neg ? -1 : 1) * (int)$d;
+}
+function filingsFmt($v): string { return ($v === null || $v === '') ? '' : number_format((float)$v, 0, '.', ','); }
+
+/* ───────────── الصلاحية: مدارس صاحب التصريح كلّها ضمن ما يحقّ للمستخدم ───────────── */
+function filingsAllowed(array $schoolIds): bool {
+    if (!$schoolIds) return false;
+    if (isSuperAdmin()) return true;
+    $mine = isViewer() ? array_map('intval', (array)viewerAllowedSchoolIds()) : [(int)($_SESSION['school_id'] ?? 0)];
+    foreach ($schoolIds as $id) if (!in_array((int)$id, $mine, true)) return false;
+    return true;
+}
+
+/* ───────────── أصحاب التصريح ───────────── */
+/** ضريبة الدخل: التصريح على المدرسة (رقمها المالي) — أو المجموعة المختارة معاً كما تعرضها الصفحة */
+function filingsTaxOwner(array $school): array {
+    $ids = !empty($school['_group_ids']) ? array_map('intval', (array)$school['_group_ids']) : [(int)$school['id']];
+    sort($ids);
+    return ['kind' => 'tax', 'key' => 'S' . implode('-', $ids), 'ids' => $ids,
+            'label' => (string)($school['name_ar'] ?: ($school['name_fr'] ?? '')), 'number' => (string)($school['finance_number'] ?? ''), 'names' => (array)($school['_group_names'] ?? [])];
+}
+/** الضمان: التصريح على رقم صاحب العمل — كل المدارس غير المحذوفة بنفس الرقم (ولو لم تكن مختارة من فوق) */
+function filingsCnssOwner(PDO $db, array $school): array {
+    $key = cnssEmployerNumberKey($school['nssf_employer_number'] ?? '');
+    $ids = []; $names = [];
+    if ($key !== '') {
+        foreach ($db->query("SELECT id, name_ar, name_fr, nssf_employer_number FROM schools WHERE is_deleted = 0 ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $s) {
+            if (cnssEmployerNumberKey($s['nssf_employer_number'] ?? '') === $key) { $ids[] = (int)$s['id']; $names[(int)$s['id']] = (string)($s['name_ar'] ?: $s['name_fr']); }
+        }
+    }
+    if (!$ids) { $ids = [(int)$school['id']]; $names = [(int)$school['id'] => (string)($school['name_ar'] ?: ($school['name_fr'] ?? ''))]; $key = ''; }
+    $emp = cnssEmployerSchool(['name_ar' => reset($names), 'name_fr' => '', 'nssf_employer_number' => $school['nssf_employer_number'] ?? '']);
+    return ['kind' => 'cnss', 'key' => $key !== '' ? $key : ('S' . (int)$school['id']), 'ids' => $ids,
+            'label' => count($ids) > 1 ? (string)$emp['name_ar'] : (string)reset($names), 'number' => (string)($school['nssf_employer_number'] ?? ''), 'names' => array_values($names)];
+}
+
+/* ───────────── المتوجّب (قراءة فقط من الرواتب المحسوبة) ───────────── */
+/** الضمان لكل شهر من سنة ميلادية — نفس استعلامات نموذج 190A (official_forms: cnss_contrib_*) مجمّعةً بالشهر ولمدارس صاحب العمل كلّها.
+ *  يعيد [شهر => ['c1' مرض وأمومة, 'c2' نهاية خدمة, 'c3' تعويضات عائلية, 'fp' عائلي مدفوع, 'n' عدد الأجراء]] */
+function filingsCnssDue(PDO $db, array $ids, int $year): array {
+    $out = []; for ($m = 1; $m <= 12; $m++) $out[$m] = ['c1' => 0, 'c2' => 0, 'c3' => 0, 'fp' => 0, 'n' => 0];
+    $in = implode(',', array_map('intval', $ids)); if ($in === '') return $out;
+    foreach ([[($year - 1) . '-' . $year, '1,2,3,4,5,6,7,8,9'], [$year . '-' . ($year + 1), '10,11,12']] as [$sy, $months]) {
+        [$yf, $yp] = yearEmploymentFilter($sy, 'e.');
+        $run = function (string $select, string $where) use ($db, $yf, $yp, $year, $months, $in) {
+            $st = $db->prepare("SELECT ms.month m, $select FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id
+                WHERE $where AND e.is_deleted = 0" . $yf . " AND ms.year = ? AND ms.month IN ($months) AND ms.school_id IN ($in) GROUP BY ms.month");
+            $st->execute(array_merge($yp, [$year])); return $st->fetchAll(PDO::FETCH_ASSOC);
+        };
+        foreach ($run("COUNT(DISTINCT CASE WHEN (ms.cnss_amount_lbp+ms.school_cnss_8_lbp)>0 THEN ms.employee_id END) n, COALESCE(SUM(ms.cnss_amount_lbp + ms.school_cnss_8_lbp),0) c", "e.cnss_subject = 1") as $r) { $out[(int)$r['m']]['c1'] = (int)$r['c']; $out[(int)$r['m']]['n'] = (int)$r['n']; }
+        foreach ($run("COALESCE(SUM(ms.school_end_of_service_8_5_lbp),0) c", empTypeAtSql('e.') . " = 'employe'") as $r) $out[(int)$r['m']]['c2'] = (int)$r['c'];
+        foreach ($run("COALESCE(SUM(ms.school_family_comp_6_lbp),0) c", empTypeAtSql('e.') . " = 'employe'") as $r) $out[(int)$r['m']]['c3'] = (int)$r['c'];
+        foreach ($run("COALESCE(SUM(ms.family_allowance_lbp),0) c", "1 = 1" . cnssFamilyPaidTypeSql('e.')) as $r) $out[(int)$r['m']]['fp'] = (int)$r['c'];
+    }
+    return $out;
+}
+/** عدد الأجراء الخاضعين للضمان بآخر شهر محسوب (حتى الشهر الحالي) لصاحب العمل — أساس «أقلّ من 10 = فصلي» */
+function filingsCnssHeadcount(PDO $db, array $ids): array {
+    $in = implode(',', array_map('intval', $ids)); if ($in === '') return ['n' => 0, 'ym' => ''];
+    try {
+        $r = $db->query("SELECT ms.year y, ms.month m, COUNT(DISTINCT ms.employee_id) n FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id
+            WHERE e.is_deleted = 0 AND e.cnss_subject = 1 AND (ms.cnss_amount_lbp + ms.school_cnss_8_lbp) > 0 AND ms.school_id IN ($in)
+              AND (ms.year * 100 + ms.month) <= " . (int)date('Ym') . " GROUP BY ms.year, ms.month ORDER BY ms.year DESC, ms.month DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        return $r ? ['n' => (int)$r['n'], 'ym' => sprintf('%04d-%02d', $r['y'], $r['m'])] : ['n' => 0, 'ym' => ''];
+    } catch (Throwable $e) { return ['n' => 0, 'ym' => '']; }
+}
+/** ضريبة الفصل كما بنموذج ر10 (المصدر نفسه mofQuarterEmpData، بلا فلاتر الفئة) لنطاق الصفحة */
+function filingsTaxDue(PDO $db, int $year): array {
+    $out = [];
+    for ($q = 1; $q <= 4; $q++) { try { $out[$q] = (int)(mofQuarterEmpData($db, $q, $year, '')['sum']['tax'] ?? 0); } catch (Throwable $e) { $out[$q] = 0; } }
+    return $out;
+}
+
+/* ───────────── دورية الضمان (شهري/فصلي) ───────────── */
+function filingsFreqKey(string $owner): string { return 'filing_freq|' . $owner; }
+/** القاعدة: أقلّ من 10 = فصلي (Q)، 10 وما فوق = شهري (M) */
+function filingsFreqRule(int $n): string { return $n < 10 ? 'Q' : 'M'; }
+/** يعيد ['init','changes'=>[['from'=>'YYYY-MM','type']],'ack','stored'(bool)] — غير محفوظ بعد ⇒ init من القاعدة */
+function filingsFreq(PDO $db, string $owner, int $headcount): array {
+    $f = filingsRead($db, filingsFreqKey($owner));
+    if (!in_array($f['init'] ?? '', ['M', 'Q'], true)) return ['init' => filingsFreqRule($headcount), 'changes' => [], 'ack' => '', 'stored' => false];
+    $f['changes'] = array_values(array_filter((array)($f['changes'] ?? []), fn($c) => is_array($c) && preg_match('/^\d{4}-\d{2}$/', (string)($c['from'] ?? '')) && in_array($c['type'] ?? '', ['M', 'Q'], true)));
+    usort($f['changes'], fn($a, $b) => strcmp($a['from'], $b['from']));
+    $f['ack'] = (string)($f['ack'] ?? ''); $f['stored'] = true;
+    return $f;
+}
+function filingsFreqAt(array $f, int $year, int $month): string {
+    $t = $f['init']; $ym = sprintf('%04d-%02d', $year, $month);
+    foreach ($f['changes'] as $c) if ($c['from'] <= $ym) $t = $c['type'];
+    return $t;
+}
+function filingsFreqNow(array $f): string { return filingsFreqAt($f, (int)date('Y'), (int)date('n')); }
+/** فترات سنة ميلادية حسب الدورية: [['key'=>'M03'|'Q1','months'=>[..],'label'=>..]] */
+function filingsCnssPeriods(array $f, int $year): array {
+    $out = []; $qAr = [1 => 'الفصل الأوّل', 2 => 'الفصل الثاني', 3 => 'الفصل الثالث', 4 => 'الفصل الرابع'];
+    for ($q = 1; $q <= 4; $q++) {
+        $m1 = ($q - 1) * 3 + 1;
+        if (filingsFreqAt($f, $year, $m1) === 'Q') $out[] = ['key' => 'Q' . $q, 'months' => [$m1, $m1 + 1, $m1 + 2], 'label' => $qAr[$q], 'q' => $q, 'm' => 0];
+        else for ($m = $m1; $m <= $m1 + 2; $m++) $out[] = ['key' => sprintf('M%02d', $m), 'months' => [$m], 'label' => monthName($m, 'ar'), 'q' => $q, 'm' => $m];
+    }
+    return $out;
+}
+
+/* ───────────── الحفظ والرفع وعرض الملفّ (قبل أي إخراج) ───────────── */
+function filingsOwnerIds(PDO $db, string $kind, string $owner): array {
+    if (preg_match('/^S(\d+(?:-\d+)*)$/', $owner, $m)) return array_map('intval', explode('-', $m[1]));
+    if ($kind !== 'cnss') return [];
+    $ids = [];
+    foreach ($db->query("SELECT id, nssf_employer_number FROM schools WHERE is_deleted = 0")->fetchAll(PDO::FETCH_ASSOC) as $s) if (cnssEmployerNumberKey($s['nssf_employer_number'] ?? '') === $owner) $ids[] = (int)$s['id'];
+    return $ids;
+}
+function filingsBackUrl(): string {
+    $u = (string)($_SERVER['REQUEST_URI'] ?? (BASE_URL . 'pages/official_forms.php'));
+    $u = preg_replace('~[?&]filing_file=[^&#]*~', '', $u);
+    return preg_replace('~#.*$~', '', $u) . '#filings';
+}
+function filingsHandle(PDO $db): void {
+    /* عرض ملفّ مرفوع — للداخلين فقط وضمن مدارسهم */
+    if (isset($_GET['filing_file'])) {
+        $p = explode('|', (string)$_GET['filing_file']);
+        $which = (($_GET['w'] ?? '') === 'rcpt') ? 'rcpt_file' : 'decl_file';
+        if (count($p) !== 4 || !in_array($p[0], ['tax', 'cnss'], true) || !filingsAllowed(filingsOwnerIds($db, $p[0], $p[1]))) { http_response_code(403); die('غير مسموح'); }
+        $d = filingsRead($db, filingsKey($p[0], $p[1], (int)$p[2], $p[3]));
+        $fn = basename((string)($d[$which]['file'] ?? '')); $path = filingsDir() . '/' . $fn;
+        if ($fn === '' || !is_file($path)) { http_response_code(404); die('<div style="font-family:sans-serif;padding:40px;text-align:center" dir="rtl">الملفّ غير موجود على هذه النسخة — الملفّات المرفوعة محفوظة حيث رُفعت (الأونلاين).</div>'); }
+        $ext = strtolower(pathinfo($fn, PATHINFO_EXTENSION));
+        $ct = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png'][$ext] ?? 'application/octet-stream';
+        while (ob_get_level()) @ob_end_clean();
+        header('Content-Type: ' . $ct); header('Content-Length: ' . filesize($path)); header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: inline; filename="' . preg_replace('/[^A-Za-z0-9_.-]/', '_', $fn) . '"');
+        readfile($path); exit;
+    }
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_POST['filing_do'])) return;
+    $back = filingsBackUrl();
+    $fail = function (string $msg) use ($back) { $_SESSION['flash_error'] = $msg; header('Location: ' . $back); exit; };
+    if (!canEdit()) $fail('قراءة فقط: التعديل غير مسموح / Lecture seule');
+    if (!verifyCsrf($_POST['csrf'] ?? '')) $fail('رمز الأمان غير صحيح — أعد تحميل الصفحة / Jeton invalide');
+    $kind = (string)($_POST['f_kind'] ?? ''); $owner = (string)($_POST['f_owner'] ?? ''); $year = (int)($_POST['f_year'] ?? 0); $period = (string)($_POST['f_period'] ?? '');
+    if (!in_array($kind, ['tax', 'cnss'], true) || !preg_match('/^[A-Za-z0-9-]{1,60}$/', $owner) || $year < 2000 || $year > 2100) $fail('طلب غير صالح');
+    if (!filingsAllowed(filingsOwnerIds($db, $kind, $owner))) $fail('خارج صلاحيتك');
+    $do = (string)$_POST['filing_do'];
+
+    /* دورية الضمان: تغيير بقراره / إبقاء (إسكات التنبيه) */
+    if ($do === 'freq' && $kind === 'cnss') {
+        $hc = filingsCnssHeadcount($db, filingsOwnerIds($db, 'cnss', $owner));
+        $f = filingsFreq($db, $owner, $hc['n']); $old = $f; unset($f['stored']);
+        $act = (string)($_POST['f_act'] ?? '');
+        if ($act === 'keep') { $f['ack'] = filingsFreqRule($hc['n']); $msg = 'بقيت الدورية كما هي — التنبيه انطفأ'; }
+        else {
+            $type = (string)($_POST['f_type'] ?? ''); $fy = (int)($_POST['f_from_y'] ?? 0); $fq = (int)($_POST['f_from_q'] ?? 0);
+            if (!in_array($type, ['M', 'Q'], true) || $fy < 2000 || $fy > 2100 || $fq < 1 || $fq > 4) $fail('اختر الدورية والفصل الذي تبدأ منه');
+            $from = sprintf('%04d-%02d', $fy, ($fq - 1) * 3 + 1);
+            $f['changes'] = array_values(array_filter($f['changes'], fn($c) => $c['from'] < $from));   // ما بعد تاريخ البدء يُستبدل
+            $f['changes'][] = ['from' => $from, 'type' => $type]; $f['ack'] = '';
+            $msg = 'الدورية صارت «' . ($type === 'M' ? 'شهري' : 'فصلي') . '» ابتداءً من الفصل ' . $fq . ' / ' . $fy;
+        }
+        filingsWrite($db, filingsFreqKey($owner), $f);
+        try { logAudit('update', 'settings', 0, json_encode($old, JSON_UNESCAPED_UNICODE), filingsFreqKey($owner) . ' ' . json_encode($f, JSON_UNESCAPED_UNICODE)); } catch (Throwable $e) {}
+        $_SESSION['flash_success'] = $msg; header('Location: ' . $back); exit;
+    }
+
+    if (!preg_match('/^(Q[1-4]|M(0[1-9]|1[0-2]))$/', $period) || ($kind === 'tax' && $period[0] !== 'Q')) $fail('فترة غير صالحة');
+    $key = filingsKey($kind, $owner, $year, $period);
+    $d = filingsRead($db, $key); $old = $d; $dir = filingsDir();
+
+    if ($do === 'delfile') {
+        $which = (($_POST['f_which'] ?? '') === 'rcpt') ? 'rcpt_file' : 'decl_file';
+        $fn = basename((string)($d[$which]['file'] ?? ''));
+        if ($fn !== '' && is_file($dir . '/' . $fn)) @unlink($dir . '/' . $fn);
+        unset($d[$which]); filingsWrite($db, $key, $d);
+        try { logAudit('delete', 'settings', 0, $key . ' ' . $which . '=' . $fn, ''); } catch (Throwable $e) {}
+        $_SESSION['flash_success'] = 'انحذف الملفّ: ' . ($which === 'rcpt_file' ? 'الوصل' : 'التصريح'); header('Location: ' . $back); exit;
+    }
+    if ($do !== 'save') $fail('طلب غير صالح');
+
+    $fields = $kind === 'cnss' ? ['b1', 'b2', 'b3', 'fp', 'paid'] : ['declared', 'paid'];
+    foreach ($fields as $k) { $v = filingsNum($_POST['f_' . $k] ?? ''); if ($v === null) unset($d[$k]); else $d[$k] = $v; }
+    if ($kind === 'cnss') { if (isset($d['b1']) || isset($d['b2']) || isset($d['b3']) || isset($d['fp'])) $d['declared'] = (int)($d['b1'] ?? 0) + (int)($d['b2'] ?? 0) + (int)($d['b3'] ?? 0) - (int)($d['fp'] ?? 0); else unset($d['declared']); }
+    $pd = trim((string)($_POST['f_paid_date'] ?? '')); if ($pd !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $pd)) $fail('تاريخ الدفع غير صالح');
+    $d['paid_date'] = $pd; $d['receipt_no'] = mb_substr(trim((string)($_POST['f_receipt_no'] ?? '')), 0, 60); $d['note'] = mb_substr(trim((string)($_POST['f_note'] ?? '')), 0, 300);
+    $errs = []; $ups = 0;
+    foreach (['decl' => 'decl_file', 'rcpt' => 'rcpt_file'] as $inp => $slot) {
+        $u = $_FILES['f_' . $inp] ?? null;
+        if (!$u || (int)($u['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
+        $nm = $slot === 'rcpt_file' ? 'الوصل' : 'التصريح';
+        if ((int)$u['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($u['tmp_name'])) { $errs[] = "تعذّر رفع $nm"; continue; }
+        $ext = strtolower(pathinfo((string)$u['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, ['pdf', 'jpg', 'jpeg', 'png'], true)) { $errs[] = "$nm: الملفّ يجب أن يكون PDF أو صورة (JPG/PNG)"; continue; }
+        if ((int)$u['size'] > 15 * 1024 * 1024) { $errs[] = "$nm: الحجم أكبر من 15MB"; continue; }
+        $head = (string)@file_get_contents($u['tmp_name'], false, null, 0, 8);   // المحتوى فعلاً PDF/صورة (لا يكفي الامتداد)
+        $okSig = $ext === 'pdf' ? (strpos($head, '%PDF') === 0) : ($ext === 'png' ? (strncmp($head, "\x89PNG", 4) === 0) : (strncmp($head, "\xFF\xD8", 2) === 0));
+        if (!$okSig) { $errs[] = "$nm: محتوى الملفّ لا يطابق نوعه"; continue; }
+        $fn = preg_replace('/[^A-Za-z0-9_-]/', '_', $kind . '_' . $owner . '_' . $year . '_' . $period . '_' . $inp) . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+        if (!@move_uploaded_file($u['tmp_name'], $dir . '/' . $fn)) { $errs[] = "تعذّر حفظ $nm"; continue; }
+        $oldFn = basename((string)($d[$slot]['file'] ?? '')); if ($oldFn !== '' && is_file($dir . '/' . $oldFn)) @unlink($dir . '/' . $oldFn);
+        $d[$slot] = ['file' => $fn, 'orig' => mb_substr((string)$u['name'], 0, 150), 'at' => date('Y-m-d H:i')]; $ups++;
+    }
+    $d['by'] = (string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? ''); $d['saved'] = date('Y-m-d H:i');
+    filingsWrite($db, $key, $d);
+    try { logAudit('update', 'settings', 0, json_encode($old, JSON_UNESCAPED_UNICODE), $key . ' ' . json_encode($d, JSON_UNESCAPED_UNICODE)); } catch (Throwable $e) {}
+    if ($errs) $_SESSION['flash_error'] = 'انحفظت الأرقام، لكن: ' . implode(' · ', $errs);
+    else $_SESSION['flash_success'] = 'انحفظ التصريح والوصل' . ($ups ? " ($ups ملفّ مرفوع)" : '') . ' / Enregistré';
+    header('Location: ' . $back); exit;
+}
+
+/* ───────────── العرض ───────────── */
+function filingsFileUrl(string $kind, string $owner, int $year, string $period, string $w): string {
+    return BASE_URL . 'pages/official_forms.php?filing_file=' . rawurlencode($kind . '|' . $owner . '|' . $year . '|' . $period) . '&w=' . $w;
+}
+/** حالة فترة: ok (كامل ومطابق) · part (ناقص أو فيه فرق) · due (انتهت ولا شيء مسجّل) · none (لم تنتهِ بعد) */
+function filingsStatus(array $d, int $year, array $months): string {
+    $ended = sprintf('%04d-%02d', $year, max($months)) < date('Y-m');
+    $has = isset($d['declared']) || isset($d['paid']) || !empty($d['decl_file']) || !empty($d['rcpt_file']);
+    if (!$has) return $ended ? 'due' : 'none';
+    $full = isset($d['declared'], $d['paid']) && !empty($d['decl_file']) && !empty($d['rcpt_file']) && (int)$d['declared'] === (int)$d['paid'];
+    return $full ? 'ok' : 'part';
+}
+/**
+ * القسم كاملاً (no-print). $o: kind, owner(array), year, cur(مفتاح الفترة المعروضة), periods[[key,months,label,href]], due[key=>int],
+ *   dueParts[key=>[b1,b2,b3,fp]] (الضمان), top(html تنبيه/دورية اختياري), wrong(html: الفترة ليست من دورية هذه الصفحة)
+ */
+function filingsBox(PDO $db, array $o): string {
+    $kind = $o['kind']; $ow = $o['owner']; $year = (int)$o['year']; $cur = (string)$o['cur']; $isC = $kind === 'cnss';
+    $all = filingsYear($db, $kind, $ow['key'], $year);
+    $E = canEdit();
+    $stTxt = ['ok' => 'كامل ومطابق', 'part' => 'ناقص أو فيه فرق', 'due' => 'لم يُسجَّل بعد', 'none' => '—'];
+    $num = fn($v) => ($v === null) ? '<span style="color:#94a3b8">—</span>' : '<span dir="ltr">' . filingsFmt($v) . '</span>';
+    $diff = function ($a, $b) { if ($a === null || $b === null) return '<span style="color:#94a3b8">—</span>'; $x = (int)$a - (int)$b; return $x === 0 ? '<span style="color:#15803d;font-weight:700">0</span>' : '<b dir="ltr" style="color:#92400e">' . ($x > 0 ? '+' : '−') . filingsFmt(abs($x)) . '</b>'; };
+    $fileA = function (array $d, string $slot, string $pk) use ($kind, $ow, $year) {
+        if (empty($d[$slot]['file'])) return '<span style="color:#94a3b8">—</span>';
+        return '<a class="btn btn-sm btn-primary" target="_blank" href="' . e(filingsFileUrl($kind, $ow['key'], $year, $pk, $slot === 'rcpt_file' ? 'rcpt' : 'decl')) . '" title="' . e((string)($d[$slot]['orig'] ?? '')) . '"><i class="fas fa-paperclip"></i> عرض</a>';
+    };
+    ob_start(); ?>
+<style>#filings tr[data-st="ok"] > td{background:#e7f7ec !important}#filings tr[data-st="part"] > td,#filings tr[data-st="due"] > td{background:#fff6d6 !important}#filings tr.filing-cur > td{border-top:2px solid #1e3a5f;border-bottom:2px solid #1e3a5f;font-weight:700}#filings .filings-wrap{overflow-x:auto;margin-bottom:14px;border:1px solid #dbe3ee;border-radius:10px}#filings table.filings-tbl{width:100%;border-collapse:collapse;font-size:14px}#filings table.filings-tbl th{background:#f1f5f9;color:#475569;font-weight:700;font-size:12.5px;padding:9px 10px;text-align:start;white-space:nowrap;border-bottom:1px solid #dbe3ee}#filings table.filings-tbl td{padding:8px 10px;white-space:nowrap;border-bottom:1px solid #eef2f7;background:#fff}#filings table.filings-tbl th,#filings table.filings-tbl td{padding-left:7px;padding-right:7px}#filings table.filings-tbl th{white-space:normal;line-height:1.25}#filings table.filings-tbl td:last-child,#filings table.filings-tbl td:nth-child(7){white-space:normal}#filings table.filings-tbl tr.filings-total > td{background:#dbe7f6;color:#173f6f;font-weight:800;border-bottom:0}</style>
+<div class="card no-print" id="filings" style="max-width:1180px;margin:18px auto 0">
+    <div class="card-header"><h3>
+        <span dir="ltr"><i class="fas fa-folder-open"></i> Déclaration &amp; reçu de paiement — <?= (int)$year ?></span>
+        <div style="font-size:0.85em;font-weight:600;opacity:0.9">التصريح والوصل — <?= e($ow['label']) ?><?= $ow['number'] !== '' ? ' · <bdi dir="ltr">' . e($ow['number']) . '</bdi>' : '' ?></div>
+    </h3></div>
+    <div class="card-body">
+        <?php if ($isC && count($ow['names']) > 1): ?>
+        <div class="alert alert-info" style="margin-bottom:12px"><i class="fas fa-circle-info"></i> تصريح واحد ووصل واحد لكل المؤسّسات المسجّلة على هذا الرقم (<?= count($ow['names']) ?>): <?= e(implode(' · ', $ow['names'])) ?> — «المتوجّب» هنا مجموعها كلّها.</div>
+        <?php endif; ?>
+        <?= $o['top'] ?? '' ?>
+        <div class="filings-wrap"><table class="filings-tbl">
+            <thead><tr>
+                <th>Période / الفترة</th><th>Dû (programme) / المتوجّب</th><th>Déclaré / المصرَّح</th><th>Écart / الفرق</th>
+                <th>Payé / المدفوع</th><th>Écart / الفرق</th><th>Reçu / الوصل (تاريخ · رقم)</th><th>Déclaration / التصريح</th><th>Reçu / الوصل</th><th>État / الحالة</th>
+            </tr></thead>
+            <tbody>
+            <?php $tD = 0; $tDec = 0; $tP = 0; $anyDec = false; $anyP = false; $tX1 = 0; $tX2 = 0; $anyX2 = false;
+            foreach ($o['periods'] as $p): $d = $all[$p['key']] ?? []; $due = (int)($o['due'][$p['key']] ?? 0); $st = filingsStatus($d, $year, $p['months']);
+                $dec = isset($d['declared']) ? (int)$d['declared'] : null; $pd = isset($d['paid']) ? (int)$d['paid'] : null;
+                $tD += $due; if ($dec !== null) { $tDec += $dec; $anyDec = true; } if ($pd !== null) { $tP += $pd; $anyP = true; } if ($dec !== null) $tX1 += $due - $dec; if ($dec !== null && $pd !== null) { $tX2 += $dec - $pd; $anyX2 = true; } $isCur = $p['key'] === $cur; ?>
+                <tr data-filing="<?= e($p['key']) ?>" data-st="<?= $st ?>"<?= $isCur ? ' class="filing-cur"' : '' ?>>
+                    <td style="white-space:nowrap;font-weight:700"><a href="<?= e($p['href']) ?>#filings"><?= e($p['label']) ?></a></td>
+                    <td><?= $num($due) ?></td><td><?= $num($dec) ?></td><td><?= $diff($dec === null ? null : $due, $dec) ?></td>
+                    <td><?= $num($pd) ?></td><td><?= $diff($dec, $pd) ?></td>
+                    <td style="white-space:nowrap"><?= e(!empty($d['paid_date']) ? formatDate($d['paid_date']) : '') ?><?= !empty($d['receipt_no']) ? ' · <bdi dir="ltr">' . e($d['receipt_no']) . '</bdi>' : '' ?></td>
+                    <td><?= $fileA($d, 'decl_file', $p['key']) ?></td><td><?= $fileA($d, 'rcpt_file', $p['key']) ?></td>
+                    <td style="white-space:nowrap"><?= $stTxt[$st] ?></td>
+                </tr>
+            <?php endforeach; ?>
+                <tr class="filings-total">
+                    <td>Total <?= (int)$year ?> / المجموع</td><td><?= $num($tD) ?></td><td><?= $num($anyDec ? $tDec : null) ?></td><td><?= $diff($anyDec ? $tX1 : null, $anyDec ? 0 : null) ?></td>
+                    <td><?= $num($anyP ? $tP : null) ?></td><td><?= $diff($anyX2 ? $tX2 : null, $anyX2 ? 0 : null) ?></td><td colspan="4"></td>
+                </tr>
+            </tbody>
+        </table></div>
+        <p class="text-muted" style="margin:-6px 0 14px;font-size:13px"><i class="fas fa-circle-info"></i> الفرق الأوّل = المتوجّب − المصرَّح (هو ما يُسوّى بآخر السنة) · الفرق الثاني = المصرَّح − المدفوع. فروق سطر المجموع = مجموع فروق الفترات المسجّلة فقط. «المتوجّب» يحسبه البرنامج من الرواتب ولا يُكتب.</p>
+
+        <?php if (!empty($o['wrong'])): echo $o['wrong'];
+        else: $d = $all[$cur] ?? []; $curP = null; foreach ($o['periods'] as $p) if ($p['key'] === $cur) $curP = $p;
+            $due = (int)($o['due'][$cur] ?? 0); $parts = $o['dueParts'][$cur] ?? null; $hasRec = (bool)$d;
+            $inp = function (string $name, string $lbl, $val, $dueVal = null, string $extra = '') { ob_start(); ?>
+                <div class="form-group"><label class="form-label"><?= $lbl ?></label>
+                    <input type="text" inputmode="numeric" dir="ltr" autocomplete="off" class="form-control filing-num" name="<?= e($name) ?>" value="<?= e(filingsFmt($val)) ?>"<?= $dueVal !== null ? ' data-due="' . (int)$dueVal . '"' : '' ?><?= $extra ?>>
+                    <?php if ($dueVal !== null): ?><small class="text-muted">المتوجّب: <bdi dir="ltr"><?= filingsFmt($dueVal) ?></bdi></small><?php endif; ?></div>
+            <?php return ob_get_clean(); }; ?>
+        <div style="border:1px solid #cbd5e1;border-radius:10px;padding:14px 16px;background:#f8fafc">
+            <div style="font-weight:800;color:#173f6f;margin-bottom:10px"><i class="fas fa-pen-to-square"></i> <?= e($curP['label'] ?? $cur) ?> <?= (int)$year ?> — <span dir="ltr">Dû</span> / المتوجّب: <bdi dir="ltr"><?= filingsFmt($due) ?></bdi> ل.ل</div>
+            <?php if (!$E && !$hasRec): ?><div class="text-muted">لم يُسجَّل شيء لهذه الفترة بعد.</div><?php endif; ?>
+            <?php if ($E): ?>
+            <form method="POST" enctype="multipart/form-data" action="" id="filingForm" class="no-quicksave<?= $hasRec ? ' lockedit' : '' ?>"><?php /* no-quicksave: كبسة «حفظ» الفورية بجانب الحقل كانت تتنقّل لحظة الكبس (blur ⇒ change) فتزيح الصفحة وتضيع الكبسة على «حفظ» — هنا كبسة حفظ واحدة ثابتة */ ?>
+                <?= csrfField() ?>
+                <input type="hidden" name="filing_do" value="save"><input type="hidden" name="f_kind" value="<?= e($kind) ?>"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>">
+                <input type="hidden" name="f_year" value="<?= (int)$year ?>"><input type="hidden" name="f_period" value="<?= e($cur) ?>">
+                <?php if ($isC): ?>
+                <div class="form-row cols-3">
+                    <?= $inp('f_b1', 'Maladie-maternité / المصرَّح — مرض وأمومة', $d['b1'] ?? null, $parts['b1'] ?? 0) ?>
+                    <?= $inp('f_b2', 'Fin de service / المصرَّح — نهاية الخدمة', $d['b2'] ?? null, $parts['b2'] ?? 0) ?>
+                    <?= $inp('f_b3', 'Allocations familiales / المصرَّح — التعويضات العائلية', $d['b3'] ?? null, $parts['b3'] ?? 0) ?>
+                </div>
+                <div class="form-row cols-3">
+                    <?= $inp('f_fp', 'Alloc. payées (à déduire) / تعويضات عائلية مدفوعة (تُحسم)', $d['fp'] ?? null, $parts['fp'] ?? 0) ?>
+                    <div class="form-group"><label class="form-label">Net déclaré / صافي المصرَّح</label>
+                        <input type="text" dir="ltr" class="form-control" id="filingNet" value="<?= e(filingsFmt($d['declared'] ?? null)) ?>" readonly tabindex="-1" style="background:#eef2f7;font-weight:800">
+                        <small class="text-muted">المتوجّب: <bdi dir="ltr"><?= filingsFmt($due) ?></bdi></small></div>
+                    <?= $inp('f_paid', 'Montant payé / المبلغ المدفوع', $d['paid'] ?? null) ?>
+                </div>
+                <?php else: ?>
+                <div class="form-row cols-3">
+                    <?= $inp('f_declared', 'Impôt déclaré (R10) / الضريبة المصرَّحة', $d['declared'] ?? null, $due) ?>
+                    <?= $inp('f_paid', 'Montant payé / المبلغ المدفوع', $d['paid'] ?? null) ?>
+                    <div class="form-group"><label class="form-label">Date de paiement / تاريخ الدفع</label><input type="date" class="form-control" name="f_paid_date" value="<?= e((string)($d['paid_date'] ?? '')) ?>"></div>
+                </div>
+                <?php endif; ?>
+                <div class="form-row cols-3">
+                    <?php if ($isC): ?><div class="form-group"><label class="form-label">Date de paiement / تاريخ الدفع</label><input type="date" class="form-control" name="f_paid_date" value="<?= e((string)($d['paid_date'] ?? '')) ?>"></div><?php endif; ?>
+                    <div class="form-group"><label class="form-label">N° du reçu / رقم الوصل</label><input type="text" dir="ltr" class="form-control" name="f_receipt_no" maxlength="60" value="<?= e((string)($d['receipt_no'] ?? '')) ?>"></div>
+                    <div class="form-group"><label class="form-label">Note / ملاحظة</label><input type="text" class="form-control" name="f_note" maxlength="300" value="<?= e((string)($d['note'] ?? '')) ?>"></div>
+                </div>
+                <div class="form-row cols-2">
+                    <div class="form-group"><label class="form-label"><i class="fas fa-file-lines"></i> Déclaration déposée (PDF/image) / التصريح المقدَّم</label>
+                        <input type="file" class="form-control" name="f_decl" accept=".pdf,.jpg,.jpeg,.png">
+                        <?php if (!empty($d['decl_file'])): ?><small>المحفوظ: <a target="_blank" href="<?= e(filingsFileUrl($kind, $ow['key'], $year, $cur, 'decl')) ?>"><?= e((string)$d['decl_file']['orig']) ?></a> · <?= e((string)$d['decl_file']['at']) ?> — رفع ملفّ جديد يستبدله</small><?php endif; ?></div>
+                    <div class="form-group"><label class="form-label"><i class="fas fa-receipt"></i> Reçu de paiement (PDF/image) / وصل الدفع</label>
+                        <input type="file" class="form-control" name="f_rcpt" accept=".pdf,.jpg,.jpeg,.png">
+                        <?php if (!empty($d['rcpt_file'])): ?><small>المحفوظ: <a target="_blank" href="<?= e(filingsFileUrl($kind, $ow['key'], $year, $cur, 'rcpt')) ?>"><?= e((string)$d['rcpt_file']['orig']) ?></a> · <?= e((string)$d['rcpt_file']['at']) ?> — رفع ملفّ جديد يستبدله</small><?php endif; ?></div>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+                    <button type="submit" class="btn btn-success"><i class="fas fa-floppy-disk"></i> Enregistrer / حفظ</button>
+                    <button type="button" class="btn btn-primary" id="filingCopyDue" title="يكتب المتوجّب بخانات المصرَّح — إذا التصريح تقدَّم بنفس أرقام البرنامج"><i class="fas fa-copy"></i> Déclaré = dû / المصرَّح مثل المتوجّب</button>
+                    <?php if (!empty($d['saved'])): ?><small class="text-muted">آخر حفظ: <?= e((string)$d['saved']) ?><?= !empty($d['by']) ? ' — ' . e((string)$d['by']) : '' ?></small><?php endif; ?>
+                </div>
+            </form>
+            <?php foreach (['decl' => ['decl_file', 'التصريح'], 'rcpt' => ['rcpt_file', 'الوصل']] as $w => [$slot, $nm]): if (empty($d[$slot])) continue; ?>
+            <form method="POST" action="" style="display:inline-block;margin:10px 0 0" onsubmit="return confirm('حذف ملفّ <?= $nm ?> المرفوع؟')"><?= csrfField() ?>
+                <input type="hidden" name="filing_do" value="delfile"><input type="hidden" name="f_which" value="<?= $w ?>"><input type="hidden" name="f_kind" value="<?= e($kind) ?>"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>"><input type="hidden" name="f_year" value="<?= (int)$year ?>"><input type="hidden" name="f_period" value="<?= e($cur) ?>">
+                <button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i> حذف ملفّ <?= $nm ?></button></form>
+            <?php endforeach; ?>
+            <?php elseif ($hasRec): ?>
+            <div>المصرَّح: <b dir="ltr"><?= filingsFmt($d['declared'] ?? null) ?: '—' ?></b> · المدفوع: <b dir="ltr"><?= filingsFmt($d['paid'] ?? null) ?: '—' ?></b><?= !empty($d['paid_date']) ? ' · ' . e(formatDate($d['paid_date'])) : '' ?><?= !empty($d['receipt_no']) ? ' · وصل <bdi dir="ltr">' . e($d['receipt_no']) . '</bdi>' : '' ?></div>
+            <?php endif; ?>
+        </div>
+        <script>
+        (function () {
+            var f = document.getElementById('filingForm'); if (!f) return;
+            var num = function (s) { s = String(s || '').replace(/[٠-٩]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(c); }); var neg = /^\s*-/.test(s); s = s.replace(/[^0-9]/g, ''); return s === '' ? null : (neg ? -1 : 1) * parseInt(s, 10); };
+            var fmt = function (n) { return n === null ? '' : n.toLocaleString('en-US'); };
+            var net = document.getElementById('filingNet');
+            var calc = function () { if (!net) return; var g = function (n) { var el = f.querySelector('[name="' + n + '"]'); return el ? num(el.value) : null; };
+                var a = g('f_b1'), b = g('f_b2'), c = g('f_b3'), p = g('f_fp'); net.value = (a === null && b === null && c === null && p === null) ? '' : fmt((a || 0) + (b || 0) + (c || 0) - (p || 0)); };
+            f.querySelectorAll('.filing-num').forEach(function (el) { el.addEventListener('input', function () { var n = num(el.value); el.value = fmt(n); calc(); }); });
+            var cp = document.getElementById('filingCopyDue');
+            if (cp) cp.addEventListener('click', function () { f.querySelectorAll('.filing-num[data-due]').forEach(function (el) { if (!el.disabled && !el.readOnly) el.value = fmt(parseInt(el.getAttribute('data-due'), 10) || 0); }); calc(); });
+        })();
+        </script>
+        <?php endif; ?>
+    </div>
+</div>
+    <?php return ob_get_clean();
+}
+
+/* ───────────── تجميع القسم لكل صفحة ───────────── */
+/** صفحة ر10: الفصل المعروض $rq من السنة $rqy */
+function filingsTaxSection(PDO $db, array $school, int $rq, int $rqy, string $baseQs): string {
+    try {
+        $ow = filingsTaxOwner($school);
+        if (!filingsAllowed($ow['ids'])) return '';
+        $qAr = [1 => 'الفصل الأوّل', 2 => 'الفصل الثاني', 3 => 'الفصل الثالث', 4 => 'الفصل الرابع'];
+        $dueQ = filingsTaxDue($db, $rqy); $periods = []; $due = [];
+        for ($q = 1; $q <= 4; $q++) { $m1 = ($q - 1) * 3 + 1; $periods[] = ['key' => 'Q' . $q, 'months' => [$m1, $m1 + 1, $m1 + 2], 'label' => $qAr[$q], 'href' => BASE_URL . 'pages/official_forms.php?form=tax_r10&rq=' . $q . '&rqy=' . $rqy . $baseQs]; $due['Q' . $q] = $dueQ[$q]; }
+        return filingsBox($db, ['kind' => 'tax', 'owner' => $ow, 'year' => $rqy, 'cur' => 'Q' . $rq, 'periods' => $periods, 'due' => $due]);
+    } catch (Throwable $e) { return ''; }   // القسم إضافي: أي خطأ فيه لا يكسر صفحة ر10
+}
+/** صفحتا تصريح الضمان: $isQuarter = صفحة الفصلي؛ الفترة المعروضة = $quarter أو $month من $year */
+function filingsCnssSection(PDO $db, array $school, bool $isQuarter, int $year, int $month, int $quarter, string $baseQs): string {
+    try {
+        $ow = filingsCnssOwner($db, $school);
+        if (!filingsAllowed($ow['ids'])) return '';
+        $hc = filingsCnssHeadcount($db, $ow['ids']);
+        $f = filingsFreq($db, $ow['key'], $hc['n']);
+        if (!$f['stored'] && canEdit() && $hc['ym'] !== '') { filingsWrite($db, filingsFreqKey($ow['key']), ['init' => $f['init'], 'changes' => [], 'ack' => '']); $f['stored'] = true; }   // أوّل مرّة: تُثبَّت الدورية من القاعدة ليُكشف أيّ تغيّر لاحق
+        $byM = filingsCnssDue($db, $ow['ids'], $year);
+        $periods = filingsCnssPeriods($f, $year); $due = []; $parts = [];
+        $U = BASE_URL . 'pages/official_forms.php?form=';
+        foreach ($periods as &$p) {
+            $b = ['b1' => 0, 'b2' => 0, 'b3' => 0, 'fp' => 0];
+            foreach ($p['months'] as $m) { $b['b1'] += $byM[$m]['c1']; $b['b2'] += $byM[$m]['c2']; $b['b3'] += $byM[$m]['c3']; $b['fp'] += $byM[$m]['fp']; }
+            $parts[$p['key']] = $b; $due[$p['key']] = $b['b1'] + $b['b2'] + $b['b3'] - $b['fp'];
+            $p['href'] = $p['m'] ? ($U . 'cnss_contrib_monthly&month=' . $p['m'] . '&year=' . $year . $baseQs) : ($U . 'cnss_contrib_annual&quarter=' . $p['q'] . '&year=' . $year . $baseQs);
+        }
+        unset($p);
+        $cur = $isQuarter ? 'Q' . $quarter : sprintf('M%02d', $month);
+        $curOk = false; foreach ($periods as $p) if ($p['key'] === $cur) $curOk = true;
+        $wrong = '';
+        if (!$curOk) {
+            $other = null; foreach ($periods as $p) if (in_array($isQuarter ? ($quarter - 1) * 3 + 1 : $month, $p['months'], true)) $other = $p;
+            $wrong = '<div class="alert alert-info"><i class="fas fa-circle-info"></i> ضمان هذه المؤسّسة بهذه الفترة <b>' . ($isQuarter ? 'شهري' : 'فصلي') . '</b> — التصريح والوصل يُسجَّلان بصفحة '
+                   . ($other ? '<a class="btn btn-sm btn-primary" href="' . e($other['href']) . '#filings">' . ($isQuarter ? 'التصريح الشهري' : 'التصريح الفصلي') . ' — ' . e($other['label']) . '</a>' : ($isQuarter ? 'التصريح الشهري' : 'التصريح الفصلي')) . '</div>';
+        }
+        /* سطر الدورية + تنبيه تغيّر العدد (لا يقلب شيئاً لحاله) */
+        $now = filingsFreqNow($f); $rule = filingsFreqRule($hc['n']); $tn = ['M' => 'شهري', 'Q' => 'فصلي'];
+        $hid = csrfField() . '<input type="hidden" name="filing_do" value="freq"><input type="hidden" name="f_kind" value="cnss"><input type="hidden" name="f_owner" value="' . e($ow['key']) . '"><input type="hidden" name="f_year" value="' . (int)$year . '">';
+        $qNow = intdiv((int)date('n') - 1, 3) + 1; $qNext = $qNow === 4 ? 1 : $qNow + 1; $yNext = $qNow === 4 ? (int)date('Y') + 1 : (int)date('Y');
+        $top = '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><span><i class="fas fa-calendar-days"></i> <span dir="ltr">Périodicité</span> / دورية التصريح: <b>' . $tn[$now] . '</b> — عدد الأجراء الخاضعين: <b>' . (int)$hc['n'] . '</b>' . ($hc['ym'] !== '' ? ' <small class="text-muted">(' . e($hc['ym']) . ')</small>' : '') . ' <small class="text-muted">· القاعدة: أقلّ من 10 = فصلي، 10 وما فوق = شهري</small></span></div>';
+        if (canEdit()) {   // تغيير الدورية بيده بأيّ وقت (مثلاً الضمان سجّلها بغير ما تقوله القاعدة)
+            $oth = $now === 'M' ? 'Q' : 'M';
+            $top = substr($top, 0, -6) . '<details style="margin:0"><summary class="btn btn-sm btn-primary" style="cursor:pointer"><i class="fas fa-right-left"></i> تغيير الدورية</summary>'
+                 . '<form method="POST" action="" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:8px 0 0">' . $hid . '<input type="hidden" name="f_type" value="' . $oth . '">'
+                 . '<label style="margin:0">ابتداءً من <select name="f_from_q" class="form-select" style="display:inline-block;width:auto">' . implode('', array_map(fn($q) => '<option value="' . $q . '"' . ($q === $qNext ? ' selected' : '') . '>الفصل ' . $q . '</option>', [1, 2, 3, 4])) . '</select></label>'
+                 . '<input type="number" name="f_from_y" class="form-control" style="width:100px" min="2000" max="2100" value="' . $yNext . '">'
+                 . '<button type="submit" class="btn btn-success"><i class="fas fa-check"></i> حوّلها إلى «' . $tn[$oth] . '»</button></form></details></div>';
+        }
+        if (canEdit() && $hc['ym'] !== '' && $rule !== $now && $f['ack'] !== $rule) {
+            $top .= '<div class="alert alert-warning" id="filingFreqAlert" style="margin-bottom:12px"><div style="font-weight:800;margin-bottom:8px"><i class="fas fa-bell"></i> تنبيه: عدد الأجراء صار ' . (int)$hc['n'] . ' (' . ($rule === 'M' ? '10 وما فوق' : 'أقلّ من 10') . ') والدورية المسجّلة «' . $tn[$now] . '». حسب القاعدة تصير «' . $tn[$rule] . '» — القرار لك، البرنامج لا يغيّر شيئاً لحاله.</div>'
+                  . '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">'
+                  . '<form method="POST" action="" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:0">' . $hid . '<input type="hidden" name="f_type" value="' . $rule . '">'
+                  . '<label style="margin:0">ابتداءً من <select name="f_from_q" class="form-select" style="display:inline-block;width:auto">' . implode('', array_map(fn($q) => '<option value="' . $q . '"' . ($q === $qNext ? ' selected' : '') . '>الفصل ' . $q . '</option>', [1, 2, 3, 4])) . '</select></label>'
+                  . '<input type="number" name="f_from_y" class="form-control" style="width:100px" min="2000" max="2100" value="' . $yNext . '">'
+                  . '<button type="submit" class="btn btn-primary"><i class="fas fa-right-left"></i> حوّلها إلى «' . $tn[$rule] . '»</button></form>'
+                  . '<form method="POST" action="" style="margin:0">' . $hid . '<input type="hidden" name="f_act" value="keep"><button type="submit" class="btn btn-success"><i class="fas fa-check"></i> أبقِها «' . $tn[$now] . '»</button></form>'
+                  . '</div></div>';
+        }
+        return filingsBox($db, ['kind' => 'cnss', 'owner' => $ow, 'year' => $year, 'cur' => $cur, 'periods' => $periods, 'due' => $due, 'dueParts' => $parts, 'top' => $top, 'wrong' => $wrong]);
+    } catch (Throwable $e) { return ''; }   // القسم إضافي: أي خطأ فيه لا يكسر صفحة التصريح
+}
