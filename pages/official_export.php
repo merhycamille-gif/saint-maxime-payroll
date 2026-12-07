@@ -1312,7 +1312,8 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
         // بالطريقة التراكمية — مجموع الفصول الأربعة = ر5 السنوي = مجموع صفوف ر6 بالمليم
         // 🔍 (2026-12-07 «بدك تطلع ر10 الفصل 4 متل ما هي بالرواتب وبعدين ر10 فصل 4 التسوية حتى نعرف الفرق»): raw=1 = متل ما هي بالرواتب (للمقارنة فقط)
         $r10Raw = (($_GET['raw'] ?? '') === '1');
-        $qd = $r10Raw ? mofQuarterEmpDataRaw($db, $rq, $rqy, $empFilter) : mofQuarterEmpData($db, $rq, $rqy, $empFilter);
+        $qd = mofQuarterEmpData($db, $rq, $rqy, $empFilter);
+        if ($r10Raw) $qd = mofQuarterEmpDataRaw($db, $rq, $rqy, $empFilter);
         $Sq = $qd['sum'];
         $cnt = (int)$Sq['cnt'];
         $common = [
