@@ -836,10 +836,30 @@ elseif ($form === 'tax_r6t'):
                     <input type="number" name="rqy" class="form-control" value="<?= $rqy ?>" min="2000" max="2100" onchange="this.form.submit()"></div>
             </form>
             <?= mofProfileBox($school) ?>
+<?php   // 🔍 (2026-12-07) الفصل الرابع ورقتان: «متل ما هي بالرواتب» (للمقارنة) و«المعدّلة» (اللي بتتقدّم = ر5 = ر6 = مجموع ر10) + الفرق خانة خانة
+            $r10Two = null;
+            if ($rq === 4 && $rqy >= 2026) { try { require_once __DIR__ . '/../includes/filings.php';
+                $r10A = filingsTaxLines(mofQuarterEmpDataRaw($db, 4, $rqy, mofEmpFilterSql($db))['sum']); $r10B = filingsTaxLines(mofQuarterEmpData($db, 4, $rqy, mofEmpFilterSql($db))['sum']);
+                $r10Two = []; foreach ($r10A as $i => $la) $r10Two[] = [$la['label'], (int)$la['val'], (int)$r10B[$i]['val']]; } catch (Throwable $e) { $r10Two = null; } }
+?>
+            <?php if ($r10Two): ?><div style="font-weight:800;margin-bottom:6px" id="r10AdjTitle"><i class="fas fa-paper-plane"></i> R10 T4 régularisé — à déposer / <bdi>ر10 الفصل الرابع المعدّلة — هي اللي بتتقدّم للدولة</bdi></div><?php endif; ?>
             <div style="display:flex;gap:12px;flex-wrap:wrap">
                 <a class="btn btn-danger btn-lg" href="<?= e($exp10) ?>" target="_blank"><i class="fas fa-print"></i> Formulaire officiel R10 (PDF) / <bdi>النموذج الرسمي ر10</bdi></a>
                 <a class="btn btn-success btn-lg" href="<?= e($exp10) ?>&format=xlsx"><i class="fas fa-file-excel"></i> Excel officiel rempli / <bdi>Excel رسمي (معبّى)</bdi></a>
             </div>
+            <?php if ($r10Two): ?>
+            <div style="font-weight:800;margin:16px 0 6px"><i class="fas fa-scale-balanced"></i> R10 T4 tel que la paie — pour comparer seulement / <bdi>ر10 الفصل الرابع متل ما هي بالرواتب — للمقارنة فقط، ما بتتقدّم</bdi></div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap">
+                <a class="btn btn-primary" id="r10RawPdf" href="<?= e($exp10) ?>&raw=1" target="_blank"><i class="fas fa-print"></i> PDF / <bdi>متل ما هي بالرواتب</bdi></a>
+                <a class="btn btn-primary" id="r10RawXls" href="<?= e($exp10) ?>&raw=1&format=xlsx"><i class="fas fa-file-excel"></i> Excel / <bdi>متل ما هي بالرواتب</bdi></a>
+            </div>
+            <div class="table-responsive" style="margin-top:12px"><table class="table" id="r10TwoTable">
+                <thead><tr><th>Rubrique / <bdi>البند</bdi></th><th class="num">Selon la paie / <bdi>متل ما هي بالرواتب</bdi></th><th class="num">Régularisé (à déposer) / <bdi>المعدّلة (بتتقدّم)</bdi></th><th class="num">Écart / <bdi>الفرق</bdi></th></tr></thead>
+                <tbody><?php foreach ($r10Two as $t2): $df2 = $t2[2] - $t2[1]; ?>
+                    <?php $hl2 = $df2 ? ' style="background:#fff8e1;font-weight:700"' : ''; ?><tr><td<?= $hl2 ?>><?= e($t2[0]) ?></td><td class="num" dir="ltr"<?= $hl2 ?>><?= number_format($t2[1]) ?></td><td class="num" dir="ltr"<?= $hl2 ?>><?= number_format($t2[2]) ?></td><td class="num" dir="ltr"<?= $hl2 ?>><?= $df2 ? ($df2 > 0 ? '+' : '−') . number_format(abs($df2)) : '=' ?></td></tr>
+                <?php endforeach; ?></tbody></table></div>
+            <p class="text-muted" style="margin-top:6px"><i class="fas fa-info-circle"></i> <bdi>المعدّلة = حساب السنة حسب القانون (ر5 = مجموع ر6) ناقص اللي تقدَّم بالفصول 1 و2 و3. الرواتب ما بتتغيّر.</bdi></p>
+            <?php endif; ?>
             <p class="text-muted mt-3"><i class="fas fa-info-circle"></i> النموذج يطلع <strong>طبق الأصل عن نموذج ر10 الرسمي</strong> (قالب ملفك نفسه) معبّأً تلقائياً: المؤسسة ورقمها المالي وعنوانها وممثلها والمكلف بتبليغ البريد، وأرقام الفصل المختار ١٠٠–١٩٠ و٢٦٠–٣٠٠ من رواتب أشهر الفصل حصراً (مصدر واحد: monthly_salaries)<?= $ofFilterTitle !== '' ? ' — الفلتر: ' . e($ofFilterTitle) : '' ?>.</p>
         </div>
     </div>
