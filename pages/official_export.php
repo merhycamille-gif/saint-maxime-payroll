@@ -1049,8 +1049,8 @@ JS
             'R' . $R => trim((string)($e2['gouvernorat'] ?? '')), 'T' . $R => trim((string)($e2['district'] ?? '')),
             'V' . $R => trim((string)($e2['ville'] ?? '')), 'X' . $R => trim((string)($e2['quartier'] ?? '')),
             'Y' . $R => trim((string)($e2['rue'] ?? '')), 'Z' . $R => trim((string)($e2['immeuble'] ?? '')),
-            'AA' . $R => trim((string)($e2['etage'] ?? '')), 'AB' . $R => trim((string)($e2['phone1'] ?? '')),
-            'AC' . $R => trim((string)($e2['phone2'] ?? '')), 'AG' . $R => trim((string)($e2['email'] ?? '')),
+            'AA' . $R => mofR6Floor($e2), 'AB' . $R => trim((string)($e2['phone1'] ?? '')),
+            'AC' . $R => trim((string)($e2['phone2'] ?? '')), 'AG' . $R => mofR6Email($e2),
             'AH' . $R => $base2, 'AI' . $R => 0, 'AJ' . $R => $base2,
             'AN' . $R => $exw2 ?: '', 'AO' . $R => $exw2 ?: '',
             'AP' . $R => $famSp, 'AQ' . $R => $famSp, 'AR' . $R => 0,
@@ -1207,8 +1207,8 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
             'H11' => (string)(int)($emp['number_of_children'] ?? 0), 'K12' => (string)$benef,
             'D17' => $emp['gouvernorat'] ?? '', 'G17' => $emp['district'] ?? '', 'J17' => $emp['ville'] ?? '',
             'D18' => $emp['quartier'] ?? '', 'G18' => $emp['rue'] ?? '',
-            'D19' => $emp['immeuble'] ?? '', 'G19' => $emp['etage'] ?? '',
-            'I19' => $emp['phone1'] ?? '', 'K19' => $emp['phone2'] ?? '', 'D21' => $emp['email'] ?? '',
+            'D19' => $emp['immeuble'] ?? '', 'G19' => mofR6Floor($emp),
+            'I19' => $emp['phone1'] ?? '', 'K19' => $emp['phone2'] ?? '', 'D21' => mofR6Email($emp),
         ];
         $money = [
             'F24' => $base, 'J24' => $base,

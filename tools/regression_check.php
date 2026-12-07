@@ -12644,6 +12644,13 @@ try {
         !$stBad && $stFiled >= 27 && (int)$stM[3][3][7] === 125760000 && (int)$stM[4][3][7] === 773860000, 'بنود=' . $stN . ' مقدَّم=' . $stFiled . ' ' . implode(' · ', array_slice($stBad, 0, 6)));
 } catch (Throwable $e) { check('🟰📥 (2026-12-07) ر10 الفصل الرابع = السنة − المقدَّم', false, $e->getMessage() . ' @' . $e->getLine()); }
 
+/* 📮 (2026-12-07 «الايميل حط… الطابق حط 1» — بالورقة فقط، ملفّ الموظف لا يُمسّ) */
+try { $r6dSrc = (string)file_get_contents($PROJ . '/pages/official_export.php');
+    check('📮 (2026-12-07) ر6 (الإفرادية وشيت الجميع): الطابق الفارغ = 1 والإيميل الفارغ = إيميل المحاسبة بالورقة فقط، والمعبّأ بملفّ الموظف يبقى كما هو',
+        mofR6Floor(['etage' => '']) === '1' && mofR6Floor(['etage' => ' 3 ']) === '3' && mofR6Email([]) === 'srscamille@hotmail.com' && mofR6Email(['email' => 'a@b.c']) === 'a@b.c'
+        && substr_count($r6dSrc, 'mofR6Floor(') === 2 && substr_count($r6dSrc, 'mofR6Email(') === 2);
+} catch (Throwable $e) { check('📮 (2026-12-07) ر6: الطابق/الإيميل الافتراضي', false, $e->getMessage()); }
+
 /* ---------- الخلاصة ---------- */
 echo implode("\n", $results) . "\n\n";
 echo "═══ النتيجة: $pass ناجح · $fail فاشل ═══\n";
