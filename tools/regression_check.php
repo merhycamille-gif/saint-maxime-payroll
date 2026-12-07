@@ -2804,7 +2804,9 @@ if (strpos($x40, 'PK') === 0) {
     }
     @unlink($PROJ . '/tmp/reg40b.xlsx');
 }
-check('ر10 فصلي (تجربة فعلية): الفصل ٢/2026 — من 1/4/2026 إلى 30/6/2026 وضريبته = مجموع القاعدة بالمليم',
+// 📥 (2026-12-07 «تركنا الموضوع متل ما هو والفرق بنحطو ر10 4»): الفصل المقدَّم يطلع برقمه المقدَّم — وإلا مجموع القاعدة
+$dbTax40Raw = $dbTax40; try { require_once $PROJ . '/includes/filings.php'; $f40 = filingsYear($db, 'tax', 'S2', 2026)['Q2']['lines']['declared'] ?? null; if ($f40 !== null) $dbTax40 = (int)$f40; } catch (Throwable $e) {}
+check('ر10 فصلي (تجربة فعلية): الفصل ٢/2026 — من 1/4/2026 إلى 30/6/2026 وضريبته = المقدَّم فعلاً (وإلا مجموع القاعدة) بالمليم',
       ($v40['H7'] ?? 0) === 1 && ($v40['I7'] ?? 0) === 4 && ($v40['J7'] ?? 0) === 2026
       && ($v40['L7'] ?? 0) === 30 && ($v40['M7'] ?? 0) === 6 && ($v40['N7'] ?? 0) === 2026
       && $dbTax40 > 0 && ($v40['J36'] ?? -1) === $dbTax40,
@@ -3568,8 +3570,8 @@ check('تقرير ضريبة الأستاذ-الموظف: ورقة موحّدة 
       && strpos($h60, 'FATAL') === false);
 // «الأرقام تركب»: مجموع ضريبة التقرير للفصل ٢/2026 = قاعدة ر10 نفسها بالمليم ($dbTax40 من فحص 40)
 check('تقرير ضريبة الأستاذ-الموظف (تجربة فعلية): مجموع الفصل ٢/2026 يطابق ر10 بالمليم',
-      $dbTax40 > 0 && strpos($h60, formatLBP($dbTax40, false)) !== false,
-      'ضريبة الفصل: ' . number_format($dbTax40));
+      $dbTax40Raw > 0 && strpos($h60, formatLBP($dbTax40Raw, false)) !== false,   /* التقرير الاسمي = من الرواتب (لا من المقدَّم) */
+      'ضريبة الفصل: ' . number_format($dbTax40Raw));
 $of60 = (string)file_get_contents($PROJ . '/pages/official_forms.php');
 check('تقرير ضريبة الأستاذ-الموظف: ضمن الفلاتر الموحّدة + النماذج المؤسّسية + قائمة التقارير',
       strpos($of60, "'tax_r5', 'tax_r10', 'tax_r7', 'tax_emp_report', 'staff_stats'") !== false
@@ -12632,6 +12634,11 @@ try {
         foreach ($stT as $k => $v) { $stN++; if ($v !== (int)$stY[$k]) $stBad[] = "S$stSid $k " . ($v - (int)$stY[$k]); }
     }
     if ($stOld === null) unset($GLOBALS['msa_school_override']); else $GLOBALS['msa_school_override'] = $stOld;
+    $stH = renderPage('pages/official_forms.php', ['form' => 'tax_r10', 'rq' => 4, 'rqy' => 2026], [], [3]);
+    $stTwo = strpos($stH, 'id="r10TwoTable"') !== false && strpos($stH, 'id="r10RawPdf"') !== false && strpos($stH, 'raw=1') !== false
+        && strpos((string)file_get_contents($PROJ . '/pages/official_export.php'), "mofQuarterEmpDataRaw(\$db, \$rq, \$rqy, \$empFilter)") !== false
+        && strpos(renderPage('pages/official_forms.php', ['form' => 'tax_r10', 'rq' => 3, 'rqy' => 2026], [], [3]), 'id="r10TwoTable"') === false;
+    if (!$stTwo) $stBad[] = 'ورقتا ف4';
     $stM = filingsMofFiled2026();
     check('🟰📥 (2026-12-07) ر10: الفصل المقدَّم يطلع بأرقامه المقدَّمة حرفياً، والفصل الرابع يحمل الفرق ⇒ مجموع الفصول الأربعة = ر5 = مجموع ر6 بالليرة لكل مؤسّسة (رواتب السنة لا تُمسّ)',
         !$stBad && $stFiled >= 27 && (int)$stM[3][3][7] === 125760000 && (int)$stM[4][3][7] === 773860000, 'بنود=' . $stN . ' مقدَّم=' . $stFiled . ' ' . implode(' · ', array_slice($stBad, 0, 6)));
