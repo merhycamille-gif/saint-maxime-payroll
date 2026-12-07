@@ -12650,7 +12650,7 @@ try { $r6dSrc = (string)file_get_contents($PROJ . '/pages/official_export.php');
         mofR6Floor(['etage' => '']) === '1' && mofR6Floor(['etage' => ' 3 ']) === '3' && mofR6Email([]) === 'srscamille@hotmail.com' && mofR6Email(['email' => 'a@b.c']) === 'a@b.c'
         && substr_count($r6dSrc, 'mofR6Floor(') === 2 && substr_count($r6dSrc, 'mofR6Email(') === 2
         && mofR6Floor(['etage' => 'GF']) === 'الأرضي' && mofR6Floor(['etage' => '2nd']) === '2' && mofR6Floor(['etage' => 'first']) === '1' && mofR6Floor(['etage' => 'الثالث']) === 'الثالث'
-        && mofArOnly('الرميلة/ Rmeileh') === 'الرميلة' && mofArOnly('الكاثوليك/ Catholique') === 'الكاثوليك' && mofArOnly('Rizk') === 'Rizk' && mofArOnly('عين الرمانة') === 'عين الرمانة' && substr_count($r6dSrc, 'mofArOnly(') === 12);
+        && mofArOnly('الرميلة/ Rmeileh') === 'الرميلة' && mofArOnly('الكاثوليك/ Catholique') === 'الكاثوليك' && mofArOnly('Rizk') === 'Rizk' && mofArOnly('عين الرمانة') === 'عين الرمانة' && substr_count($r6dSrc, 'mofArOnly(') === 10);
 } catch (Throwable $e) { check('📮 (2026-12-07) ر6: الطابق/الإيميل الافتراضي', false, $e->getMessage()); }
 
 /* 📥 (2026-12-07) أرقام المالية المقروءة من المنصّة مكتوبة بملفّات أصحابها (مرّة واحدة، لا تدوس رقماً موجوداً) */
@@ -12684,6 +12684,8 @@ try { $pdOld = $GLOBALS['msa_school_override'] ?? null; $GLOBALS['msa_school_ove
     check('☎️ (2026-12-07) ر6 (الإفرادية وشيت الجميع): لا خانة هاتف فارغة — الناقص يأخذ الآخر، والاثنان فارغان = هاتف المدرسة (بالورقة فقط)',
         mofR6Phones(['phone1' => '03-1', 'phone2' => '']) === ['03-1', '03-1'] && mofR6Phones(['phone1' => '', 'phone2' => '70-2']) === ['70-2', '70-2']
         && mofR6Phones(['phone1' => 'a', 'phone2' => 'b']) === ['a', 'b'] && mofR6Phones([], ['phone' => '05-9']) === ['05-9', '05-9'] && substr_count($pdSrc, 'mofR6Phones(') === 4);
+    check('🏘️ (2026-12-07 «بعد في احياء فاضية حط العام») ر6 (الإفرادية وشيت الجميع): الحيّ الفارغ = «العام» (بالورقة فقط)',
+        mofR6Quarter(['quartier' => '']) === 'العام' && mofR6Quarter([]) === 'العام' && mofR6Quarter(['quartier' => 'الوسط']) === 'الوسط' && substr_count($pdSrc, 'mofR6Quarter(') === 2);
 } catch (Throwable $e) { check('💳☎️ (2026-12-07) ر5 الدفعات الدورية + هاتف ر6', false, $e->getMessage() . ' @' . $e->getLine()); }
 
 /* ---------- الخلاصة ---------- */

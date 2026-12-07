@@ -6397,6 +6397,11 @@ function mofArOnly($v): string {
     $v = preg_replace('/^[\s\/|()\-–—,،]+|[\s\/|()\-–—,،]+$/u', '', $v);
     return trim($v);
 }
+/** 🏘️ (2026-12-07 «بعد في احياء فاضية حط العام»): الحيّ الفارغ بـر6 = «العام». بالورقة فقط. */
+function mofR6Quarter($emp): string {
+    $q = mofArOnly($emp['quartier'] ?? '');
+    return trim((string)$q) !== '' ? (string)$q : 'العام';
+}
 function mofR6Floor($emp): string {
     $v = trim((string)($emp['etage'] ?? '')); if ($v === '') return '1';
     if (!preg_match('/[A-Za-z]/', $v)) return $v;

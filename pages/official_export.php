@@ -1047,7 +1047,7 @@ JS
             'K' . $R => $r2['kids'], 'L' . $R => $r2['benef'],
             'M' . $R => $serial567($from2), 'O' . $R => $to2, 'Q' . $R => min(365, (int)$a2['mcnt'] * 30),
             'R' . $R => mofArOnly($e2['gouvernorat'] ?? ''), 'T' . $R => mofArOnly($e2['district'] ?? ''),
-            'V' . $R => mofArOnly($e2['ville'] ?? ''), 'X' . $R => mofArOnly($e2['quartier'] ?? ''),
+            'V' . $R => mofArOnly($e2['ville'] ?? ''), 'X' . $R => mofR6Quarter($e2),
             'Y' . $R => mofArOnly($e2['rue'] ?? ''), 'Z' . $R => mofArOnly($e2['immeuble'] ?? ''),
             'AA' . $R => mofR6Floor($e2), 'AB' . $R => mofR6Phones($e2, $sch)[0],
             'AC' . $R => mofR6Phones($e2, $sch)[1], 'AG' . $R => mofR6Email($e2),
@@ -1208,7 +1208,7 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
             'I10' => ' X شهري', 'J10' => 'يومي', 'K10' => 'بالساعة',
             'H11' => (string)(int)($emp['number_of_children'] ?? 0), 'K12' => (string)$benef,
             'D17' => mofArOnly($emp['gouvernorat'] ?? ''), 'G17' => mofArOnly($emp['district'] ?? ''), 'J17' => mofArOnly($emp['ville'] ?? ''),
-            'D18' => mofArOnly($emp['quartier'] ?? ''), 'G18' => mofArOnly($emp['rue'] ?? ''),
+            'D18' => mofR6Quarter($emp), 'G18' => mofArOnly($emp['rue'] ?? ''),
             'D19' => mofArOnly($emp['immeuble'] ?? ''), 'G19' => mofR6Floor($emp),
             'I19' => mofR6Phones($emp, $esch)[0], 'K19' => mofR6Phones($emp, $esch)[1], 'D21' => mofR6Email($emp),
         ];
