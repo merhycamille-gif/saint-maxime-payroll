@@ -689,7 +689,7 @@ if ($form === 'tax_r6'):
     // 🏛️ ر6 صار طبق الأصل («بعتلك اكسل بدي ياهون طبق الاصل» 2026-08-23): شاشة خيارات
     // (السنة الميلادية) ثم زرّا الطباعة/الإكسل على قالب المستخدم نفسه (mof_r6).
     $fy = (int)($_GET['fy'] ?? 0);
-    if ($fy < 2000 || $fy > 2100) $fy = (int)date('Y') - 1;
+    if ($fy < 2000 || $fy > 2100) $fy = mofDefaultFy();   // 📅 السنة المختارة من فوق
     $nm6 = empFullNameAr($emp);
     $exp6 = BASE_URL . 'pages/official_export.php?form=mof_r6&emp=' . (int)$emp['id'] . '&fy=' . $fy;
 ?>
@@ -903,7 +903,7 @@ elseif ($form === 'tax_r5'):
     // 🏛️ ر5 صار طبق الأصل (2026-08-23): سنة ميلادية = مجموع فصولها الأربعة (متل ر10 تماماً
     // فالسنوي «يركب» على الفصول بالمليم) — شاشة خيارات ثم الطباعة/الإكسل على قالبه نفسه.
     $fy = (int)($_GET['fy'] ?? 0);
-    if ($fy < 2000 || $fy > 2100) $fy = (int)date('Y') - 1;
+    if ($fy < 2000 || $fy > 2100) $fy = mofDefaultFy();   // 📅 السنة المختارة من فوق
     $fltQ = empTypeQueryFrom($empTypeState) . ($taxSubSel !== '' ? '&tax_sub=' . $taxSubSel : '') . ($ofSchoolPicked ? '&school_id=' . (int)$school['id'] : '');
     $exp5 = BASE_URL . 'pages/official_export.php?form=mof_r5&fy=' . $fy . $fltQ;
 ?>
@@ -2165,8 +2165,8 @@ elseif ($form === 'tax_r4'): // بيان معلومات من الأجير إلى
     // لسنة ميلادية ولمدارس تُختار بحرّية — كل مدرسة لحالها أو ذوات رقم الضمان المشترك مع
     // بعضها («خيار اي مدارس اختارها مع بعض وكل وحدة كمان لحالها»). الشاشة معاينة للتدقيق
     // وزر Excel يبثّ الملف الرسمي نفسه (official_export.php?form=cnss_taswiya).
-    $tsFy = (int)($_GET['fy'] ?? (date('Y') - 1));
-    if ($tsFy < 2000 || $tsFy > 2100) $tsFy = (int)date('Y') - 1;
+    $tsFy = (int)($_GET['fy'] ?? mofDefaultFy());
+    if ($tsFy < 2000 || $tsFy > 2100) $tsFy = mofDefaultFy();
     $tsSel = array_values(array_filter(array_map('intval', (array)($_GET['ts_schools'] ?? []))));
     if (!$tsSel && $school) $tsSel = [(int)$school['id']];
     $tsAll = $db->query("SELECT id, name_ar, nssf_employer_number FROM schools WHERE is_deleted=0 AND is_active=1 ORDER BY name_ar")->fetchAll(PDO::FETCH_ASSOC);

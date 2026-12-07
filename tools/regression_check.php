@@ -12661,6 +12661,16 @@ try { $fnSrc = (string)file_get_contents($PROJ . '/includes/functions.php');
         && getSetting('fin_numbers_20261207', '') !== '' && (string)$fnRow === '4021812', 'row=' . $fnRow);
 } catch (Throwable $e) { check('📥 (2026-12-07) أرقام المالية بملفّات الموظفين', false, $e->getMessage()); }
 
+/* 📅 (2026-12-07 «فاتح سنة 2026-2027 بين عندي ر5 ور6 سنة 2025») السنة المختارة تحكم التصاريح السنوية */
+try { $fyOld = $_SESSION['active_school_year'] ?? null;
+    $_SESSION['active_school_year'] = '2026-2027'; $fyA = mofDefaultFy(); $fyH = renderPage('pages/official_forms.php', ['form' => 'tax_r5'], [], [2]);
+    $_SESSION['active_school_year'] = '2025-2026'; $fyB = mofDefaultFy();
+    if ($fyOld === null) unset($_SESSION['active_school_year']); else $_SESSION['active_school_year'] = $fyOld;
+    $fySrc = (string)file_get_contents($PROJ . '/pages/official_forms.php') . (string)file_get_contents($PROJ . '/pages/official_export.php');
+    check('📅 (2026-12-07) ر5/ر6/ملفّ الوزارة/تسوية الضمان تفتح على سنة الرواتب المختارة من فوق (2026-2027 ⇒ 2026) لا على «السنة الماضية»',
+        $fyA === 2026 && $fyB === 2025 && strpos($fyH, 'fy=2026') !== false && strpos($fySrc, "date('Y') - 1") === false && substr_count($fySrc, 'mofDefaultFy()') >= 7, "a=$fyA b=$fyB");
+} catch (Throwable $e) { check('📅 (2026-12-07) السنة المختارة تحكم التصاريح السنوية', false, $e->getMessage()); }
+
 /* ---------- الخلاصة ---------- */
 echo implode("\n", $results) . "\n\n";
 echo "═══ النتيجة: $pass ناجح · $fail فاشل ═══\n";

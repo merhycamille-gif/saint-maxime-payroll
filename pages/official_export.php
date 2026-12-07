@@ -28,7 +28,7 @@ $year = (int)($_GET['year'] ?? date('Y'));
  * يقرأ من O68/Q68/R68) — لا نكتب فوق أي خلية صيغة إلا المجموع العام عند التوسّع.
  * =================================================================== */
 if ($form === 'cnss_taswiya') {
-    $fy = (int)($_GET['fy'] ?? (date('Y') - 1));
+    $fy = (int)($_GET['fy'] ?? mofDefaultFy());
     $selIds = array_values(array_filter(array_map('intval', explode(',', (string)($_GET['schools'] ?? '')))));
     if (!$selIds && currentSchool()) $selIds = [(int)currentSchool()['id']];
     if (!$selIds) { http_response_code(400); exit('اختر مدرسة واحدة على الأقل'); }
@@ -799,7 +799,7 @@ if ($form === 'mof_r567') {
     ensureMofProfile20260823();
     ensureEmployeeChildren20260823();
     $fy = (int)($_GET['fy'] ?? 0);
-    if ($fy < 2000 || $fy > 2100) $fy = (int)date('Y') - 1;
+    if ($fy < 2000 || $fy > 2100) $fy = mofDefaultFy();   // 📅 السنة المختارة من فوق
     $empFilter = mofEmpFilterSql($db);
     $serial567 = function ($dateStr) { return (int)round((strtotime($dateStr) - strtotime('1899-12-30')) / 86400); };
     $s0 = currentSchool() ?: institutionSchoolPick() ?: institutionGroupSchool(); // 🏫 مدرسة واحدة أو مجموعة (2026-09-25)
@@ -1137,7 +1137,7 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
     $serial = function ($dateStr) { return (int)round((strtotime($dateStr) - strtotime('1899-12-30')) / 86400); };
     $empFilter = mofEmpFilterSql($db);
     $fy = (int)($_GET['fy'] ?? 0);
-    if ($fy < 2000 || $fy > 2100) $fy = (int)date('Y') - 1;
+    if ($fy < 2000 || $fy > 2100) $fy = mofDefaultFy();   // 📅 السنة المختارة من فوق
     $isXlsx = (($_GET['format'] ?? '') === 'xlsx');
 
     if ($form === 'mof_r6') {
