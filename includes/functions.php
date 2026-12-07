@@ -6333,14 +6333,6 @@ function mofQuarterAgg($db, $rq, $rqy, $empFilter) {
     ];
 }
 
-/** ⚖️ (2026-12-07 «بيهمني شو بيقبض بالسنة وشو متوجب… حسب القانون ور6 ور5 ور10 يكون مطابقين بكل البنود»):
- *  ضريبة السنة على الورق (ر6/ر5 ومنها ر10 الفصل الرابع) = الضريبة السنوية القانونية على صافي السنة الخاضع (الشطور مجزّأة بأشهر العمل)،
- *  لا مجموع المقتطع شهراً بشهر. من سنة 2026 فقط (السنوات السابقة مقدَّمة كما هي). الرواتب المخزّنة لا تُمسّ. */
-function mofAnnualLegalTax($db, int $net350, int $mcnt, int $fy, int $withheld): int {
-    if ($fy < 2026) return $withheld;
-    $m = min(12, $mcnt); if ($m < 1 || $net350 <= 0) return 0;
-    return (int)round(lawIncomeTaxAnnual($db, $net350 * 12 / $m, $fy . '-12-01') * $m / 12);
-}
 /** 🟰 المصدر السنوي الموحّد («الأرقام بر5 لازم يكونو مطابقين لر6» + «في فرق بين ر5 لحالها
  *  وR567؟» 2026-08-24): صف لكل موظف بمجاميعه المخزّنة للسنة الميلادية + تنزيله العائلي
  *  السنوي + المشتقات الجاهزة، ومجاميعها sum. نموذج ر5 المستقل وورقتا R5/R6 بملف R567
@@ -6388,12 +6380,11 @@ function mofYearEmpData($db, $fy, $empFilter) {
             $benef2 = $nKids + (($isMar2 && !(int)($emp2['spouse_works'] ?? 0) && (int)($emp2['grant_spouse_addition'] ?? 0) === 1) ? 1 : 0);
             $base2 = (int)$a2['base']; $exw2 = (int)$a2['extraw']; $aide2 = (int)$a2['aide'];
             $fam2 = (int)$a2['family']; $tr2 = (int)$a2['trans'];
-            $tb2 = (int)$a2['tb']; $taxW2 = (int)$a2['tax'];
-            $tax2 = mofAnnualLegalTax($db, max(0, $tb2 - $fd2), (int)$a2['mcnt'], (int)$fy, $taxW2);   // ⚖️ السنوية القانونية (المقتطع الشهري = taxw)
+            $tb2 = (int)$a2['tb']; $tax2 = (int)$a2['tax'];
             $tot3 = $base2 + $exw2 + $aide2;
             $d2 = [
                 'base' => $base2, 'extraw' => $exw2, 'aide' => $aide2, 'fam' => $fam2, 'trans' => $tr2,
-                'tb' => $tb2, 'tax' => $tax2, 'taxw' => $taxW2,
+                'tb' => $tb2, 'tax' => $tax2,
                 'tot1' => $tot3 + $fam2 + $tr2, 'tot2' => $fam2 + $tr2, 'tot3' => $tot3,
                 // «تنزيلات أخرى» = الفرق الحقيقي عن الأساس الخاضع المخزَّن (الصندوق+الدرجة
                 // + أي جزء غير خاضع بخيارات الموظف) — هكذا كل صف «يركب»: tot3−other = tb
@@ -6433,8 +6424,7 @@ function mofQuarterEmpData($db, $rq, $rqy, $empFilter) {
             if (!isset($l['paid_tot'], $l['tb'], $l['net'], $l['declared'])) return null;
             $o = []; foreach ($map as $k => $c) $o[$k] = (int)($l[$c] ?? 0); return $o;
         };
-        $legal = ($rq === 4 && $rqy >= 2026 && $empFilter === '');   // ⚖️ ف4 يحمل فرق السنوية القانونية عن مجموع ضريبة الأشهر
-        $any = $legal; if (!$any) foreach ($ids as $sid) for ($q = 1; $q <= ($rq === 4 ? 3 : $rq); $q++) if (($rq === 4 || $q === $rq) && $filed($sid, $q)) { $any = true; break 2; }
+        $any = false; foreach ($ids as $sid) for ($q = 1; $q <= ($rq === 4 ? 3 : $rq); $q++) if (($rq === 4 || $q === $rq) && $filed($sid, $q)) { $any = true; break 2; }
         if (!$any) return $memo[$mk] = $raw;
         $one = function (int $sid, int $q) use ($db, $rqy, $empFilter) {
             $old = $GLOBALS['msa_school_override'] ?? null; $GLOBALS['msa_school_override'] = [$sid];
@@ -6444,11 +6434,7 @@ function mofQuarterEmpData($db, $rq, $rqy, $empFilter) {
         foreach ($ids as $sid) {
             if ($rq < 4) { $f = $filed($sid, $rq); $x = $f ?: $one($sid, $rq); }
             else { $x = $one($sid, 4);
-                for ($q = 1; $q <= 3; $q++) { $f = $filed($sid, $q); if (!$f) continue; $c = $one($sid, $q); foreach ($map as $k => $_) if ($k !== 'cnt') $x[$k] += $c[$k] - $f[$k]; }
-                if ($legal) { $mw = (int)$x['tax'] - 0; $sumQ = 0; for ($q = 1; $q <= 4; $q++) $sumQ += (int)$one($sid, $q)['tax'];
-                    $old = $GLOBALS['msa_school_override'] ?? null; $GLOBALS['msa_school_override'] = [$sid];
-                    try { $yt = (int)mofYearEmpData($db, $rqy, '')['sum']['tax']; } finally { if ($old === null) unset($GLOBALS['msa_school_override']); else $GLOBALS['msa_school_override'] = $old; }
-                    $x['tax'] += $yt - $sumQ; } }
+                for ($q = 1; $q <= 3; $q++) { $f = $filed($sid, $q); if (!$f) continue; $c = $one($sid, $q); foreach ($map as $k => $_) if ($k !== 'cnt') $x[$k] += $c[$k] - $f[$k]; } }
             foreach ($S as $k => $_) $S[$k] += (int)($x[$k] ?? 0);
         }
         return $memo[$mk] = ['sum' => $S, 'raw' => $raw['sum'], 'settled' => true];

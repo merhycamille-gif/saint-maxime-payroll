@@ -1174,7 +1174,6 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
         $tot2 = $family + $trans;                            // غير خاضع (٢)
         $tot3 = $base + $extraW + $aide;                     // خاضع (٣)
         $net350 = max(0, $tbSum - $fd);
-        $tax = mofAnnualLegalTax($db, (int)$net350, $mcnt, (int)$fy, $tax);   // ⚖️ (2026-12-07) السنوية القانونية = نفس صفّ ر6 الجماعي ور5
         // عدّاد «المدخل x من y»: موظفو المؤسسة بنفس السنة (اتحاد الفصول الأربعة)
         $allIds = [];
         for ($q = 1; $q <= 4; $q++) { $qa = mofQuarterAgg($db, $q, $fy, ''); $allIds = array_merge($allIds, $qa['ids']); }
@@ -1310,9 +1309,7 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
         $rqM = $rqMonthsMap[$rq];
         // 🟰 «انتبه ر5 كمان بدها تكون مجموع ر10 على أربع فصول» (2026-08-24): الفصل إفرادياً
         // بالطريقة التراكمية — مجموع الفصول الأربعة = ر5 السنوي = مجموع صفوف ر6 بالمليم
-        // 🔍 (2026-12-07 «بدك تطلع ر10 الفصل 4 متل ما هي بالرواتب وبعدين ر10 فصل 4 التسوية حتى نعرف الفرق»): raw=1 = متل ما هي بالرواتب (للمقارنة فقط)
-        $r10Raw = (($_GET['raw'] ?? '') === '1');
-        $qd = $r10Raw ? mofQuarterEmpDataRaw($db, $rq, $rqy, $empFilter) : mofQuarterEmpData($db, $rq, $rqy, $empFilter);
+        $qd = mofQuarterEmpData($db, $rq, $rqy, $empFilter);
         $Sq = $qd['sum'];
         $cnt = (int)$Sq['cnt'];
         $common = [
@@ -1343,11 +1340,11 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
         if ($isXlsx) {
             $cells = array_filter($common, function ($v) { return $v !== '' && $v !== null; });
             foreach ($money as $k => $v) { if ($v !== '') $cells[$k] = (int)$v; }
-            mofXlsxServe('mof_r10', $cells, 'R10_' . preg_replace('/[^\p{L}\p{N}_-]+/u', '_', (string)($sch['name_ar'] ?? 'school')) . '_T' . $rq . '_' . $rqy . ($r10Raw ? '_AVANT_REGULARISATION' : ''));
+            mofXlsxServe('mof_r10', $cells, 'R10_' . preg_replace('/[^\p{L}\p{N}_-]+/u', '_', (string)($sch['name_ar'] ?? 'school')) . '_T' . $rq . '_' . $rqy);
         }
         $vals = $common;
         foreach ($money as $k => $v) $vals[$k] = ($v === '' ? '' : $fmt0($v));
-        mofOverlayServe('mof_r10', 'نموذج ر10 — بيان دوري بتأدية الضريبة — الفصل ' . $rq . ' / ' . $rqy . ($r10Raw ? ' — متل ما هي بالرواتب (للمقارنة فقط، ليست للتقديم)' : ''), $vals,
+        mofOverlayServe('mof_r10', 'نموذج ر10 — بيان دوري بتأدية الضريبة — الفصل ' . $rq . ' / ' . $rqy, $vals,
             ['D5' => 14, 'E10' => 12, 'E18' => 10, 'J18' => 10, 'C52' => 10, 'K16' => 13, 'N15' => 8]);
     }
 }
