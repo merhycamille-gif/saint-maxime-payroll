@@ -12684,6 +12684,10 @@ try { $pdOld = $GLOBALS['msa_school_override'] ?? null; $GLOBALS['msa_school_ove
     check('☎️ (2026-12-07) ر6 (الإفرادية وشيت الجميع): لا خانة هاتف فارغة — الناقص يأخذ الآخر، والاثنان فارغان = هاتف المدرسة (بالورقة فقط)',
         mofR6Phones(['phone1' => '03-1', 'phone2' => '']) === ['03-1', '03-1'] && mofR6Phones(['phone1' => '', 'phone2' => '70-2']) === ['70-2', '70-2']
         && mofR6Phones(['phone1' => 'a', 'phone2' => 'b']) === ['a', 'b'] && mofR6Phones([], ['phone' => '05-9']) === ['05-9', '05-9'] && substr_count($pdSrc, 'mofR6Phones(') === 4);
+    $cmpF = (string)file_get_contents($PROJ . '/pages/official_forms.php');
+    check('🧮 (2026-12-07 «ر6 للجميع… مجموع كل عامود حتى نقارن») نسخة المقارنة (&compare=1) كبسة مستقلّة باسم «لا تُرسل»، وملف الوزارة نفسه بلا سطر مجموع',
+        strpos($pdSrc, "\$cmp567 = ((\$_GET['compare'] ?? '') === '1');") !== false && strpos($pdSrc, '_POUR_COMPARAISON_NE_PAS_ENVOYER') !== false
+        && strpos($pdSrc, 'if ($cmp567 && !empty($empRows))') !== false && strpos($cmpF, 'id="r567CompareBtn"') !== false && strpos($cmpF, '&compare=1') !== false);
     check('🏘️ (2026-12-07 «بعد في احياء فاضية حط العام») ر6 (الإفرادية وشيت الجميع): الحيّ الفارغ = «العام» (بالورقة فقط)',
         mofR6Quarter(['quartier' => '']) === 'العام' && mofR6Quarter([]) === 'العام' && mofR6Quarter(['quartier' => 'الوسط']) === 'الوسط' && substr_count($pdSrc, 'mofR6Quarter(') === 2);
 } catch (Throwable $e) { check('💳☎️ (2026-12-07) ر5 الدفعات الدورية + هاتف ر6', false, $e->getMessage() . ' @' . $e->getLine()); }

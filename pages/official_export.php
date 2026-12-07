@@ -1061,6 +1061,20 @@ JS
             'CH' . $R => $r2['fd'] ?: '', 'CI' . $R => $oth2 ?: '', 'CJ' . $R => $net350, 'CK' . $R => $tax2,
         ];
     }
+    // 🧮 (2026-12-07 «مش لازم ر6 للجميع يكون في مجموع كل عامود حتى نقارن… منشيل المجموع قبل الارسال»):
+    // &compare=1 = نسخة للمقارنة فقط — نفس الملف بالحرف + سطر «المجموع» تحت آخر موظف لكل عمود مبالغ (AH..CK).
+    // ملف الوزارة نفسه (بلا compare) يبقى نظيفاً بلا مجموع ⇒ لا خطر نسيان شيل السطر قبل الإرسال.
+    $cmp567 = (($_GET['compare'] ?? '') === '1');
+    if ($cmp567 && !empty($empRows)) {
+        $Rt = $rowN + count($empRows) + 1; $tot567 = [];
+        foreach ($r6c as $ref567 => $v567) {
+            if (!preg_match('/^([A-Z]{2})(\d+)$/', (string)$ref567, $m567) || (int)$m567[2] < $rowN) continue;
+            if (strcmp($m567[1], 'AH') < 0 || strcmp($m567[1], 'CK') > 0 || !is_numeric($v567)) continue;
+            $tot567[$m567[1]] = ($tot567[$m567[1]] ?? 0) + (float)$v567;
+        }
+        $r6c['B' . $Rt] = 'المجموع (للمقارنة فقط — لا يُرسل)';
+        foreach ($tot567 as $c567 => $v567) $r6c[$c567 . $Rt] = (int)round($v567);
+    }
     // ورقة ر5: كل سطر = مجموع عموده بورقة ر6 (120=ΣCE، 130=ΣAV، 150=ΣCI+العائلي،
     // 160=Σالأساس الخاضع، 170=ΣCH، 180=ΣCJ، 190=ΣCK) — السلسلة الحسابية تامة بالمليم
     // 🎯 المراسي = صناديق الإدخال الحقيقية بالقالب (p1 ‏2026-08-24: «####» بالتسجيل ورقم
@@ -1121,7 +1135,7 @@ JS
         http_response_code(500);
         die('تعذّر توليد ملف الوزارة — القالب mof_r567.xlsm غير متوفر');
     }
-    $fn567 = 'R567_' . $fy . '.xlsm';
+    $fn567 = 'R567_' . $fy . ($cmp567 ? '_POUR_COMPARAISON_NE_PAS_ENVOYER' : '') . '.xlsm';
     while (ob_get_level()) ob_end_clean();
     header('Content-Type: application/vnd.ms-excel.sheet.macroEnabled.12');
     header('Content-Disposition: attachment; filename="' . rawurlencode($fn567) . '"; filename*=UTF-8\'\'' . rawurlencode($fn567));
