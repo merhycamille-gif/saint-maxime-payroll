@@ -12648,8 +12648,18 @@ try {
 try { $r6dSrc = (string)file_get_contents($PROJ . '/pages/official_export.php');
     check('📮 (2026-12-07) ر6 (الإفرادية وشيت الجميع): الطابق الفارغ = 1 والإيميل الفارغ = إيميل المحاسبة بالورقة فقط، والمعبّأ بملفّ الموظف يبقى كما هو',
         mofR6Floor(['etage' => '']) === '1' && mofR6Floor(['etage' => ' 3 ']) === '3' && mofR6Email([]) === 'srscamille@hotmail.com' && mofR6Email(['email' => 'a@b.c']) === 'a@b.c'
-        && substr_count($r6dSrc, 'mofR6Floor(') === 2 && substr_count($r6dSrc, 'mofR6Email(') === 2);
+        && substr_count($r6dSrc, 'mofR6Floor(') === 2 && substr_count($r6dSrc, 'mofR6Email(') === 2
+        && mofR6Floor(['etage' => 'GF']) === 'الأرضي' && mofR6Floor(['etage' => '2nd']) === '2' && mofR6Floor(['etage' => 'first']) === '1' && mofR6Floor(['etage' => 'الثالث']) === 'الثالث'
+        && mofArOnly('الرميلة/ Rmeileh') === 'الرميلة' && mofArOnly('الكاثوليك/ Catholique') === 'الكاثوليك' && mofArOnly('Rizk') === 'Rizk' && mofArOnly('عين الرمانة') === 'عين الرمانة' && substr_count($r6dSrc, 'mofArOnly(') === 12);
 } catch (Throwable $e) { check('📮 (2026-12-07) ر6: الطابق/الإيميل الافتراضي', false, $e->getMessage()); }
+
+/* 📥 (2026-12-07) أرقام المالية المقروءة من المنصّة مكتوبة بملفّات أصحابها (مرّة واحدة، لا تدوس رقماً موجوداً) */
+try { $fnSrc = (string)file_get_contents($PROJ . '/includes/functions.php');
+    $fnRow = $db->query("SELECT finance_ministry_number FROM employees WHERE id = 1000050")->fetchColumn();
+    check('📥 (2026-12-07) أرقام المالية (32 موظّفاً) من «الموظفين المسجلين» بالمنصّة مكتوبة بملفّاتهم تلقائياً مرّة واحدة — فقط إن كان الرقم فارغاً',
+        function_exists('msaFinNumbers20261207') && strpos($fnSrc, "msaFinNumbers20261207(\$db);   //") !== false && strpos($fnSrc, "NOT REGEXP '[0-9]')\");") !== false
+        && getSetting('fin_numbers_20261207', '') !== '' && (string)$fnRow === '4021812', 'row=' . $fnRow);
+} catch (Throwable $e) { check('📥 (2026-12-07) أرقام المالية بملفّات الموظفين', false, $e->getMessage()); }
 
 /* ---------- الخلاصة ---------- */
 echo implode("\n", $results) . "\n\n";

@@ -1141,6 +1141,7 @@ function ensureLeftDateAllColumn(): void {
     $done = true;
     try {
         $db = getDB();
+        msaFinNumbers20261207($db);   // 📥 أرقام المالية المقروءة من المنصّة (مرّة واحدة)
         $fresh = false;
         if (!msaHasCol($db, 'employees', 'left_date_all')) {
             $db->exec("ALTER TABLE employees ADD COLUMN left_date_all DATE NULL COMMENT 'ترك من الكل (نهائي) — وحده يُخرج الاسم والرواتب' AFTER left_date_eoc");
@@ -6338,7 +6339,47 @@ function mofQuarterAgg($db, $rq, $rqy, $empFilter) {
  *  لا مجموع المقتطع شهراً بشهر. من سنة 2026 فقط (السنوات السابقة مقدَّمة كما هي). الرواتب المخزّنة لا تُمسّ. */
 /** 📮 (2026-12-07 «المعلومات بدك تجيبهن من ملف الموظف والايميل حط… الطابق حط 1» — اختار الطريقة 1): ر6 (الإفرادية وشيت الجميع) —
  *  الطابق/الإيميل من ملفّ الموظف، والفارغ منهما يُكتب بالورقة فقط (1 / إيميل المحاسبة). ملفّ الموظف لا يُمسّ. */
-function mofR6Floor($emp): string { $v = trim((string)($emp['etage'] ?? '')); return $v !== '' ? $v : '1'; }
+/** 📥 (2026-12-07 «هودي بدي افتحلك ملف كل مدرسة بالمالية موجودين… ما تنسى تحطهن بملفهن كمان»): أرقام مالية 32 موظّفاً مقروءة حرفياً من
+ *  «الموظفين المسجلين» بمنصّة وزارة المالية بحضوره (مؤسّسة مؤسّسة، مطابقة بالاسم الثلاثي) — تُكتب بملفّ الموظف مرّة واحدة وفقط إن كان رقمه فارغاً.
+ *  + 5 خانات أجنبية صارت عربية بموافقته («الدولة ما بتقبل الا بالعربي») + نانسي عبرا «متل المالية» (الأب سعيد، الشهرة الياس). */
+function msaFinNumbers20261207($db): void {
+    try {
+        if (getSetting('fin_numbers_20261207', '') !== '') return;
+        $nums = [1000050 => '4021812', 1000019 => '4099008', 1000024 => '4100324',
+            1000049 => '3900219', 424 => '3946377', 1000020 => '3640876', 1617 => '1693631', 1857 => '2314244', 1827 => '3748785', 1825 => '1319813', 1000051 => '2971776',
+            1000032 => '330443', 1824 => '1749333', 1853 => '4105309', 1000016 => '4178231', 1847 => '2928586', 1000041 => '4178235', 1000034 => '4178248', 1000018 => '4178263', 1000017 => '4178243', 1845 => '4078505', 1000026 => '4178257',
+            1000015 => '3941232', 1000022 => '3300083', 1000023 => '4178311',
+            1740 => '210962', 1799 => '4105307',
+            1698 => '3924593', 1808 => '4048386', 1850 => '4105304', 1806 => '4093155', 1696 => '3924594'];
+        $n = 0;
+        $st = $db->prepare("UPDATE employees SET finance_ministry_number = ? WHERE id = ? AND (finance_ministry_number IS NULL OR finance_ministry_number NOT REGEXP '[0-9]')");
+        foreach ($nums as $id => $num) { $st->execute([$num, $id]); $n += $st->rowCount(); }
+        $txt = [[191, 'immeuble', 'B1', 'ب 1'], [1754, 'ville', 'New rawda', 'الروضة الجديدة'], [1717, 'quartier', 'Central', 'الوسط'], [852, 'immeuble', 'Rizk', 'رزق'],
+                [1299, 'first_name_ar', 'Mado', 'مادو'], [1299, 'father_name_ar', 'Tesema', 'تيسيما'], [1299, 'last_name_ar', 'Siyum', 'سيوم'],
+                [1000026, 'father_name_ar', 'الياس', 'سعيد'], [1000026, 'last_name_ar', 'سعيد', 'الياس'], [1000026, 'last_name_fr', 'said', 'Elias']];
+        foreach ($txt as [$id, $col, $old, $new]) { $u = $db->prepare("UPDATE employees SET `$col` = ? WHERE id = ? AND `$col` = ?"); $u->execute([$new, $id, $old]); $n += $u->rowCount(); }
+        setSetting('fin_numbers_20261207', 'done ' . date('Y-m-d H:i') . ' rows=' . $n);
+    } catch (Throwable $e) {}
+}
+/** 🇱🇧 (2026-12-07 «الدولة ما بتقبل الا بالعربي» + «ارقام او كلمات مافي مشكل»): نصّ فيه عربي وأجنبي معاً ⇒ العربي فقط؛ الأجنبي الصرف يبقى (يُصحَّح بملفّ الموظف). بالورقة فقط. */
+function mofArOnly($v): string {
+    $v = trim((string)$v);
+    if ($v === '' || !preg_match('/[A-Za-z]/', $v) || !preg_match('/\p{Arabic}/u', $v)) return $v;
+    $v = preg_replace('/[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ.\-]*/u', ' ', $v);
+    $v = trim(preg_replace('/\s+/u', ' ', $v));
+    $v = preg_replace('/^[\s\/|()\-–—,،]+|[\s\/|()\-–—,،]+$/u', '', $v);
+    return trim($v);
+}
+function mofR6Floor($emp): string {
+    $v = trim((string)($emp['etage'] ?? '')); if ($v === '') return '1';
+    if (!preg_match('/[A-Za-z]/', $v)) return $v;
+    $k = strtolower(preg_replace('/[^A-Za-z0-9\-]/', '', $v));
+    $map = ['gf' => 'الأرضي', 'rdc' => 'الأرضي', 'ground' => 'الأرضي', 'groundfloor' => 'الأرضي', 'floor' => '1', 'first' => '1', '1st' => '1', '1e' => '1', '1er' => '1',
+            'second' => '2', '2nd' => '2', '2e' => '2', 'third' => '3', '3rd' => '3', '3e' => '3', 'fourth' => '4', '4th' => '4', '4e' => '4', 'fifth' => '5', '5th' => '5', '5e' => '5'];
+    if (isset($map[$k])) return $map[$k];
+    if (preg_match('/^(-?\d+)(st|nd|rd|th|e|er|eme)?$/', $k, $m)) return $m[1];
+    return mofArOnly($v);
+}
 function mofR6Email($emp): string { $v = trim((string)($emp['email'] ?? '')); return $v !== '' ? $v : 'srscamille@hotmail.com'; }
 function mofAnnualLegalTax($db, int $net350, int $mcnt, int $fy, int $withheld): int {
     if ($fy < 2026) return $withheld;
