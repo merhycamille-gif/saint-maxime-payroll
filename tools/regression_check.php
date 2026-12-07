@@ -114,6 +114,15 @@ PHP);
          . ' ' . base64_encode(json_encode($schoolIds)) . ' ' . escapeshellarg($currency) . ' ' . escapeshellarg($schoolYear)
          . ' ' . base64_encode(json_encode($files)) . ($dueMode !== '' ? ' ' . escapeshellarg($dueMode) : '') . ($netFamMode !== '' ? ' ' . escapeshellarg($netFamMode) : '') . ($contractGrade !== '' ? ' ' . escapeshellarg($contractGrade) : '');
     $rT0 = microtime(true);
+    // ⚡ (2026-12-07 «النشر والسرعة») الصفحات المتتالية التي لا تكتب بالداتا تُفتح عدّة سوا (انظر regPar) — النتيجة نفسها بالحرف
+    if ($outFile === '' && !$files) {
+        $pr = regPar($cmd);
+        if ($pr !== null) { $GLOBALS['REG_T_RENDER'] = ($GLOBALS['REG_T_RENDER'] ?? 0.0) + (microtime(true) - $rT0); $GLOBALS['REG_T_RN'] = ($GLOBALS['REG_T_RN'] ?? 0) + 1; return $pr; }
+        $sg0 = regDbSig(); $res = (string)shell_exec($cmd . ' 2>NUL'); regParNote($cmd, $sg0);
+        $GLOBALS['REG_T_RENDER'] = ($GLOBALS['REG_T_RENDER'] ?? 0.0) + (microtime(true) - $rT0); $GLOBALS['REG_T_RN'] = ($GLOBALS['REG_T_RN'] ?? 0) + 1;
+        return $res;
+    }
+    regParNote('', '');   // فتحة ثنائية/رفع ملف: تقطع السلسلة
     if ($outFile !== '') {
         @unlink($outFile);
         shell_exec($cmd . ' 2>NUL > ' . escapeshellarg($outFile));
@@ -125,6 +134,52 @@ PHP);
     $res = (string)shell_exec($cmd . ' 2>NUL');
     $GLOBALS['REG_T_RENDER'] = ($GLOBALS['REG_T_RENDER'] ?? 0.0) + (microtime(true) - $rT0); $GLOBALS['REG_T_RN'] = ($GLOBALS['REG_T_RN'] ?? 0) + 1;
     return $res;
+}
+/* ⚡ (2026-12-07 «النشر والسرعة»: الفحص كان 14 دقيقة، 10 منها فتح 700 صفحة وحدة ورا التانية)
+ *  كل تشغيل يسجّل «خطّة»: ترتيب فتحات الصفحات، وأيّها لم يكتب شيئاً بالداتا، وهل تغيّرت الداتا بين فتحة وأخرى (tmp/_reg_plan.json).
+ *  التشغيل التالي: حين يصل لفتحة مسجّلة «نظيفة» يفتح معها الفتحات النظيفة التي تليها مباشرةً (حتى 8) بعمليات متوازية ويحفظ نتائجها.
+ *  الضمانة: النتيجة المحفوظة تُستعمل فقط إذا عدّاد كتابات الداتا لم يتحرّك منذ فتحها — أيّ كتابة (من الفحص أو من صفحة) = تُرمى وتُفتح الصفحة عادياً.
+ *  فالخطّة لا تؤثّر على الصحّة أبداً، على السرعة فقط. إطفاء: REG_SEQ=1 */
+function regDbSig(): string {
+    try { $s = []; foreach (getDB()->query("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_rows_inserted','Innodb_rows_updated','Innodb_rows_deleted','Com_drop_table','Com_truncate','Com_rename_table')")->fetchAll(PDO::FETCH_NUM) as $r) $s[] = $r[1];
+          // تغيير البنية: عدد الأعمدة وترتيبها (CREATE IF NOT EXISTS / ALTER المكرّر عند كل فتحة لا يغيّر شيئاً فلا يُحسب)
+          $s[] = getDB()->query("SELECT CONCAT(COUNT(*), '-', COALESCE(SUM(ORDINAL_POSITION), 0)) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()")->fetchColumn(); return implode('.', $s); }
+    catch (Throwable $e) { return 'x' . microtime(true); }
+}
+$GLOBALS['REG_PAR'] = ['plan' => [], 'pos' => 0, 'new' => [], 'have' => [], 'sig' => '', 'last' => '', 'hits' => 0, 'batches' => 0, 'waste' => 0, 'on' => !getenv('REG_SEQ')];
+if ($GLOBALS['REG_PAR']['on']) { $rpj = @json_decode((string)@file_get_contents($PROJ . '/tmp/_reg_plan.json'), true); if (is_array($rpj)) $GLOBALS['REG_PAR']['plan'] = $rpj; }
+function regParNote(string $cmd, string $sigBefore): void {   // تسجيل فتحة بالخطّة الجديدة: [مفتاح، نظيفة؟، الداتا لم تتغيّر قبلها؟]
+    $P = &$GLOBALS['REG_PAR'];
+    if ($cmd === '') { $P['new'][] = ['', 0, 0]; $P['last'] = ''; return; }
+    $after = regDbSig();
+    $P['new'][] = [sha1($cmd), (int)($after === $sigBefore), (int)($P['last'] !== '' && $P['last'] === $sigBefore), $cmd];
+    $P['last'] = $after;
+}
+function regPar(string $cmd): ?string {
+    $P = &$GLOBALS['REG_PAR']; if (!$P['on']) return null;
+    $k = sha1($cmd); $sig = regDbSig();
+    if ($P['have']) {
+        if ($P['sig'] === $sig && isset($P['have'][$k])) { $r = $P['have'][$k]; unset($P['have'][$k]); $P['hits']++; $P['new'][] = [$k, 1, (int)($P['last'] === $sig), $cmd]; $P['last'] = $sig; return $r; }
+        if ($P['sig'] !== $sig || !isset($P['have'][$k])) { $P['waste'] += count($P['have']); $P['have'] = []; }
+    }
+    // موضع هذه الفتحة بالخطّة (من آخر موضع، بحث قصير للأمام)
+    $plan = $P['plan']; $n = count($plan); $j = -1;
+    for ($i = $P['pos']; $i < $n && $i < $P['pos'] + 60; $i++) if ($plan[$i][0] === $k) { $j = $i; break; }
+    if ($j < 0) return null;
+    $P['pos'] = $j + 1;
+    if (empty($plan[$j][1])) return null;
+    $win = [$k => $cmd];
+    for ($i = $j + 1; $i < $n && count($win) < 8; $i++) { $e = $plan[$i]; if ($e[0] === '' || empty($e[1]) || empty($e[2]) || empty($e[3]) || isset($win[$e[0]])) break; $win[$e[0]] = $e[3]; }
+    if (count($win) < 2) return null;
+    $procs = []; $tmpd = sys_get_temp_dir();
+    foreach ($win as $wk => $wc) { $f = $tmpd . '/_regpar_' . getmypid() . '_' . $wk . '.out'; $h = @proc_open($wc . ' 2>NUL', [0 => ['file', 'NUL', 'r'], 1 => ['file', $f, 'w']], $pp); if (is_resource($h)) $procs[$wk] = [$h, $f]; }
+    $out = [];
+    foreach ($procs as $wk => [$h, $f]) { proc_close($h); $fh = @fopen($f, 'rt'); $out[$wk] = $fh ? (string)stream_get_contents($fh) : ''; if ($fh) fclose($fh); @unlink($f); }   // 'rt' = نفس قراءة shell_exec (وضع نصّي)
+    $P['batches']++;
+    if (regDbSig() !== $sig || !isset($out[$k])) { $P['waste'] += count($out); return null; }   // صفحة كتبت بالداتا ⇒ لا نثق بشيء، الفتح العادي
+    $r = $out[$k]; unset($out[$k]); $P['have'] = $out; $P['sig'] = $sig; $P['hits']++;
+    $P['new'][] = [$k, 1, (int)($P['last'] === $sig), $cmd]; $P['last'] = $sig;
+    return $r;
 }
 $GLOBALS['REG_T_LAST'] = microtime(true); $GLOBALS['REG_T0'] = microtime(true);
 $noFatal = fn(string $h) => strpos($h, 'FATAL') !== 0 && stripos($h, 'Fatal error') === false && strlen($h) > 5000;
@@ -12192,15 +12247,16 @@ try {
 
 /* 🧢 (2026-11-18 «وقت منحطّ سقف منحطّ ابتداءً من تاريخ وبيضلّ يطبَّق حتى نرجع نغيّر» — «على كل الفروع») راتب مخزَّن غير مدفوع بالسنة الجارية لا يتخطّى سقف فرعه الساري بتاريخ شهره */
 try {
-    $cy = currentSchoolYear(); $bad = []; $nRows = 0;
+    $cy = currentSchoolYear(); $bad = []; $nRows = 0; $capMemo = [];
     $rs = $db->query("SELECT ms.id, ms.month, ms.year, ms.school_cnss_8_lbp c8, ms.school_family_comp_6_lbp f6, ms.school_end_of_service_8_5_lbp e85, e.employee_code
         FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id
         WHERE e.is_deleted = 0 AND (ms.school_cnss_8_lbp > 0 OR ms.school_family_comp_6_lbp > 0 OR ms.school_end_of_service_8_5_lbp > 0)");
     while ($r = $rs->fetch(PDO::FETCH_ASSOC)) {
         $nRows++; $m = (int)$r['month']; $y = (int)$r['year'];
         foreach ([['c8', 'maladie_maternite', 'cnss_employer_rate', 8], ['f6', 'allocations_familiales', 'family_compensation_rate', 6], ['e85', 'fin_de_service', 'end_of_service_rate', 8.5]] as [$col, $br, $rk, $rd]) {
-            $b = getCnssBracket($br, $m, $y); if (!$b || $b['max_salary_lbp'] === null) continue;
-            $max = floor((float)$b['max_salary_lbp'] * (getRateAsOf($rk, $m, $y, $rd) / 100));
+            $mk = $br . '|' . $m . '|' . $y;
+            if (!array_key_exists($mk, $capMemo)) { $b = getCnssBracket($br, $m, $y); $capMemo[$mk] = (!$b || $b['max_salary_lbp'] === null) ? null : floor((float)$b['max_salary_lbp'] * (getRateAsOf($rk, $m, $y, $rd) / 100)); }
+            $max = $capMemo[$mk]; if ($max === null) continue;
             if ((int)$r[$col] > $max + 1) $bad[] = $r['employee_code'] . ' ' . $y . '-' . $m . ' ' . $col . '=' . $r[$col] . '>' . $max;
         }
     }
@@ -12501,4 +12557,7 @@ try {
 /* ---------- الخلاصة ---------- */
 echo implode("\n", $results) . "\n\n";
 echo "═══ النتيجة: $pass ناجح · $fail فاشل ═══\n";
+// ⚡ الخطّة للتشغيل التالي (فقط إذا وصل الفحص لآخره) + سطر قياس
+if (!empty($GLOBALS['REG_PAR']['on'])) { $rp = $GLOBALS['REG_PAR']; @file_put_contents($PROJ . '/tmp/_reg_plan.json', json_encode($rp['new']));
+    fwrite(STDERR, sprintf("⚡ %d ث · فتحات الصفحات %d: %d منها من الفتح المتوازي (%d دفعة، %d مرميّة)\n", microtime(true) - ($GLOBALS['REG_T0'] ?? microtime(true)), count($rp['new']), $rp['hits'], $rp['batches'], $rp['waste'])); }
 exit($fail ? 1 : 0);

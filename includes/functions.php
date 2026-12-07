@@ -2065,7 +2065,8 @@ function healLeaverPhantomRows() {
     $lastRun = (string)getSetting('heal_leaver_phantoms_at', '');
     if (!empty($_SESSION['heal_leaver_phantoms_done']) && $lastRun !== '' && (time() - (int)$lastRun) < 3 * 3600) return;
     $_SESSION['heal_leaver_phantoms_done'] = 1;
-    try { setSetting('heal_leaver_phantoms_at', (string)time()); } catch (Exception $e) {}
+    // ⚡ (2026-12-07) الختم لا يُعاد كتابته إن كان عمره أقلّ من دقيقة (الكاشف نفسه يشتغل كما هو) — كل فتحة بجلسة جديدة كانت تكتب سطراً بالإعدادات
+    if ($lastRun === '' || (time() - (int)$lastRun) >= 60) { try { setSetting('heal_leaver_phantoms_at', (string)time()); } catch (Exception $e) {} }
     try {
         $db = getDB();
         $ldExpr = leftDateSql('e.'); // 🚪 الترك من الكل فقط (2026-09-18)
