@@ -6369,6 +6369,25 @@ function mofDefaultFy(): int {
     $y = (int)substr($sy, 0, 4);
     return ($y >= 2000 && $y <= 2100) ? $y : (int)date('Y') - 1;
 }
+/** 💳 (2026-12-07 «ب ر5 في محل اسمو الدفعات الدورية خلال السنة هودي لازم تحطون ولازم يكون مجموعهن نفس الضريبة السنوية واخر شي بيطلع 0»):
+ *  الدفعات الدورية الأربع بـر5 = ضريبة ر10 لكل فصل (1-3 كما قُدِّمت إن سُجّلت، 4 = الباقي من الضريبة السنوية) + تاريخ تقديم كل فصل من «التصريح والوصل».
+ *  مجموعها = الضريبة السنوية حتماً ⇒ الرصيد صفر. نطاق المدارس = نطاق الصفحة. */
+function mofR5Periodic($db, int $fy, $empFilter, int $annualTax): array {
+    $out = []; $sum = 0;
+    try { require_once __DIR__ . '/filings.php';
+        $ids = activeSchoolIds(); if (empty($ids)) $ids = allActiveSchoolIdsCached();
+        $ids = array_values(array_unique(array_map('intval', (array)$ids))); sort($ids);
+        $own = filingsYear($db, 'tax', 'S' . implode('-', $ids), $fy);
+        for ($q = 1; $q <= 4; $q++) {
+            $v = ($q < 4) ? (int)(mofQuarterEmpData($db, $q, $fy, $empFilter)['sum']['tax'] ?? 0) : $annualTax - $sum;
+            $sum += $v;
+            $d = (string)($own['Q' . $q]['submitted'] ?? '');
+            if ($d === '' && count($ids) > 1) foreach ($ids as $sid) { $d = (string)(filingsYear($db, 'tax', 'S' . $sid, $fy)['Q' . $q]['submitted'] ?? ''); if ($d !== '') break; }
+            $out[$q] = ['v' => $v, 'd' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : ''];
+        }
+    } catch (Throwable $e) { $out = [1 => ['v' => $annualTax, 'd' => ''], 2 => ['v' => 0, 'd' => ''], 3 => ['v' => 0, 'd' => ''], 4 => ['v' => 0, 'd' => '']]; }
+    return $out;
+}
 /** 🇱🇧 (2026-12-07 «الدولة ما بتقبل الا بالعربي» + «ارقام او كلمات مافي مشكل»): نصّ فيه عربي وأجنبي معاً ⇒ العربي فقط؛ الأجنبي الصرف يبقى (يُصحَّح بملفّ الموظف). بالورقة فقط. */
 function mofArOnly($v): string {
     $v = trim((string)$v);
@@ -6387,6 +6406,12 @@ function mofR6Floor($emp): string {
     if (isset($map[$k])) return $map[$k];
     if (preg_match('/^(-?\d+)(st|nd|rd|th|e|er|eme)?$/', $k, $m)) return $m[1];
     return mofArOnly($v);
+}
+/** ☎️ (2026-12-07 «ما تترك بخانات ر6 رقم هاتف مش موجود لازم يكون بالعامودين فيك تحطو نفسو بالعامودين»): الهاتف الناقص = الآخر؛ الاثنان فارغان = هاتف المدرسة. بالورقة فقط. */
+function mofR6Phones($emp, $sch = []): array {
+    $a = trim((string)($emp['phone1'] ?? '')); $b = trim((string)($emp['phone2'] ?? ''));
+    if ($a === '' && $b === '') $a = $b = trim((string)($sch['phone'] ?? ''));
+    return [$a !== '' ? $a : $b, $b !== '' ? $b : $a];
 }
 function mofR6Email($emp): string { $v = trim((string)($emp['email'] ?? '')); return $v !== '' ? $v : 'srscamille@hotmail.com'; }
 function mofAnnualLegalTax($db, int $net350, int $mcnt, int $fy, int $withheld): int {

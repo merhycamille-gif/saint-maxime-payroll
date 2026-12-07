@@ -3940,7 +3940,7 @@ check('R567: ورقة ر5 = مجموع صفوف ر6 بالمليم (المدفو
       && $eq67($cell67($r5xml67, 'L39'), $g67('CJ'))
       && $eq67($cell67($r5xml67, 'L40'), $g67('CK'))
       && $eq67($cell67($r5xml67, 'K48'), $cell67($r5xml67, 'L39'))
-      && $eq67($cell67($r5xml67, 'K51'), $cell67($r5xml67, 'L40'))
+      && $eq67($cell67($r5xml67, 'K50'), $cell67($r5xml67, 'L40')) && $eq67($cell67($r5xml67, 'K51'), 0) /* 💳 2026-12-07 «واخر شي بيطلع 0»: المدفوع = الضريبة والرصيد صفر */
       && $eq67($cell67($r5xml67, 'L33') - $cell67($r5xml67, 'L34') - $cell67($r5xml67, 'L36'), $cell67($r5xml67, 'L37'))
       && $eq67($cell67($r5xml67, 'L37') - $cell67($r5xml67, 'L38'), $cell67($r5xml67, 'L39'))
       && $g67('CE') > 0,
@@ -12670,6 +12670,21 @@ try { $fyOld = $_SESSION['active_school_year'] ?? null;
     check('📅 (2026-12-07) ر5/ر6/ملفّ الوزارة/تسوية الضمان تفتح على سنة الرواتب المختارة من فوق (2026-2027 ⇒ 2026) لا على «السنة الماضية»',
         $fyA === 2026 && $fyB === 2025 && strpos($fyH, 'fy=2026') !== false && strpos($fySrc, "date('Y') - 1") === false && substr_count($fySrc, 'mofDefaultFy()') >= 7, "a=$fyA b=$fyB");
 } catch (Throwable $e) { check('📅 (2026-12-07) السنة المختارة تحكم التصاريح السنوية', false, $e->getMessage()); }
+
+/* 💳☎️ (2026-12-07 «ب ر5 الدفعات الدورية خلال السنة… مجموعهن نفس الضريبة السنوية واخر شي بيطلع 0» + «ما تترك بخانات ر6 رقم هاتف مش موجود… نفسو بالعامودين») */
+try { $pdOld = $GLOBALS['msa_school_override'] ?? null; $GLOBALS['msa_school_override'] = [3];
+    $pdTax = (int)mofYearEmpData($db, 2026, '')['sum']['tax']; $pd = mofR5Periodic($db, 2026, '', $pdTax);
+    if ($pdOld === null) unset($GLOBALS['msa_school_override']); else $GLOBALS['msa_school_override'] = $pdOld;
+    $pdSrc = (string)file_get_contents($PROJ . '/pages/official_export.php'); $pdPos = json_decode((string)file_get_contents($PROJ . '/assets/templates/mof_r5.pos.json'), true)['cells'] ?? [];
+    check('💳 (2026-12-07) ر5: الدفعات الدورية الأربع = ضريبة ر10 لكل فصل بتاريخ تقديمه، مجموعها (400 = 261) = الضريبة السنوية، والرصيد (262 و290) صفر — بر5 المستقلّة وبورقة ر5 بملفّ الوزارة',
+        count($pd) === 4 && array_sum(array_column($pd, 'v')) === $pdTax && $pdTax > 0 && (int)$pd[1]['v'] === 127950000 && $pd[1]['d'] === '2026-04-01' && (int)$pd[3]['v'] === 125760000
+        && strpos($pdSrc, "'J45' => \$S5a['tax'], 'J46' => 0,") !== false && strpos($pdSrc, "'J49' => 0, 'C49' => \$S5a['tax'],") !== false
+        && strpos($pdSrc, "'K50' => \$S5['tax'], 'K51' => 0, 'K54' => 0,") !== false && strpos($pdSrc, "'B54' => \$S5['tax'],") !== false && isset($pdPos['C47'], $pdPos['E44']),
+        'sum=' . array_sum(array_column($pd, 'v')) . ' tax=' . $pdTax);
+    check('☎️ (2026-12-07) ر6 (الإفرادية وشيت الجميع): لا خانة هاتف فارغة — الناقص يأخذ الآخر، والاثنان فارغان = هاتف المدرسة (بالورقة فقط)',
+        mofR6Phones(['phone1' => '03-1', 'phone2' => '']) === ['03-1', '03-1'] && mofR6Phones(['phone1' => '', 'phone2' => '70-2']) === ['70-2', '70-2']
+        && mofR6Phones(['phone1' => 'a', 'phone2' => 'b']) === ['a', 'b'] && mofR6Phones([], ['phone' => '05-9']) === ['05-9', '05-9'] && substr_count($pdSrc, 'mofR6Phones(') === 4);
+} catch (Throwable $e) { check('💳☎️ (2026-12-07) ر5 الدفعات الدورية + هاتف ر6', false, $e->getMessage() . ' @' . $e->getLine()); }
 
 /* ---------- الخلاصة ---------- */
 echo implode("\n", $results) . "\n\n";

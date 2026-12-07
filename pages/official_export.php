@@ -1049,8 +1049,8 @@ JS
             'R' . $R => mofArOnly($e2['gouvernorat'] ?? ''), 'T' . $R => mofArOnly($e2['district'] ?? ''),
             'V' . $R => mofArOnly($e2['ville'] ?? ''), 'X' . $R => mofArOnly($e2['quartier'] ?? ''),
             'Y' . $R => mofArOnly($e2['rue'] ?? ''), 'Z' . $R => mofArOnly($e2['immeuble'] ?? ''),
-            'AA' . $R => mofR6Floor($e2), 'AB' . $R => trim((string)($e2['phone1'] ?? '')),
-            'AC' . $R => trim((string)($e2['phone2'] ?? '')), 'AG' . $R => mofR6Email($e2),
+            'AA' . $R => mofR6Floor($e2), 'AB' . $R => mofR6Phones($e2, $sch)[0],
+            'AC' . $R => mofR6Phones($e2, $sch)[1], 'AG' . $R => mofR6Email($e2),
             'AH' . $R => $base2, 'AI' . $R => 0, 'AJ' . $R => $base2,
             'AN' . $R => $exw2 ?: '', 'AO' . $R => $exw2 ?: '',
             'AP' . $R => $famSp, 'AQ' . $R => $famSp, 'AR' . $R => 0,
@@ -1089,10 +1089,12 @@ JS
         'L31' => $S5['paid'], 'L33' => $S5['paid'], 'L34' => $S5['trans'] ?: '',
         'L36' => ($S5['other'] + $S5['fam']) ?: '',
         'L37' => $S5['tb'], 'L38' => $S5['fd'] ?: '', 'L39' => $S5['net'], 'L40' => $S5['tax'],
-        'K48' => $S5['net'], 'K49' => $S5['tax'], 'K50' => 0, 'K51' => $S5['tax'], 'K54' => $S5['tax'],
-        'B54' => 0, 'B60' => $prof['signer_name'], 'L60' => $prof['signer_title'] ?: 'المدير',
+        'K48' => $S5['net'], 'K49' => $S5['tax'], 'K50' => $S5['tax'], 'K51' => 0, 'K54' => 0,
+        'B54' => $S5['tax'], 'B60' => $prof['signer_name'], 'L60' => $prof['signer_title'] ?: 'المدير',
         'C61' => $serial567(date('Y-m-d')),
     ];
+    // 💳 الدفعات الدورية خلال السنة بورقة ر5 (القيمة B49..B52 · التاريخ C49..C52) — مجموعها B54 = K50 = الضريبة السنوية ⇒ الرصيد صفر
+    foreach (mofR5Periodic($db, (int)$fy, $empFilter, (int)$S5['tax']) as $pq => $pp) { $r5c['B' . (48 + $pq)] = $pp['v']; if ($pp['d'] !== '') $r5c['C' . (48 + $pq)] = date('d/m/Y', strtotime($pp['d'])); }
     $r7c = [
         'B6' => $sch['name_ar'] ?? '', 'E6' => $fy, 'B7' => $prof['trade_name'], 'B8' => $finNum,
         'E8' => trim((string)($sch['nssf_employer_number'] ?? '')),
@@ -1208,7 +1210,7 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
             'D17' => mofArOnly($emp['gouvernorat'] ?? ''), 'G17' => mofArOnly($emp['district'] ?? ''), 'J17' => mofArOnly($emp['ville'] ?? ''),
             'D18' => mofArOnly($emp['quartier'] ?? ''), 'G18' => mofArOnly($emp['rue'] ?? ''),
             'D19' => mofArOnly($emp['immeuble'] ?? ''), 'G19' => mofR6Floor($emp),
-            'I19' => $emp['phone1'] ?? '', 'K19' => $emp['phone2'] ?? '', 'D21' => mofR6Email($emp),
+            'I19' => mofR6Phones($emp, $esch)[0], 'K19' => mofR6Phones($emp, $esch)[1], 'D21' => mofR6Email($emp),
         ];
         $money = [
             'F24' => $base, 'J24' => $base,
@@ -1280,18 +1282,23 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
             'I31' => $S5a['paid'],
             'I32' => $S5a['trans'] ?: '', 'I34' => ($S5a['other'] + $S5a['fam']) ?: '', 'I35' => $S5a['tb'],
             'I36' => $S5a['fd'] ?: '', 'I37' => $S5a['net'], 'I38' => $S5a['tax'],
-            'J43' => $S5a['net'], 'J44' => $S5a['tax'], 'J45' => 0, 'J46' => $S5a['tax'],
-            'J49' => $S5a['tax'], 'C49' => 0,
+            'J43' => $S5a['net'], 'J44' => $S5a['tax'], 'J45' => $S5a['tax'], 'J46' => 0,
+            'J49' => 0, 'C49' => $S5a['tax'],
         ];
+        // 💳 الدفعات الدورية خلال السنة (القيمة C44..C47 · التاريخ E44..E47) — مجموعها 400 = 261 = الضريبة السنوية ⇒ الرصيد 262/290 = صفر
+        $per5 = mofR5Periodic($db, (int)$fy, $empFilter, (int)$S5a['tax']); $perDates5 = [];
+        foreach ($per5 as $pq => $pp) { $money['C' . (43 + $pq)] = $pp['v']; if ($pp['d'] !== '') $perDates5['E' . (43 + $pq)] = $pp['d']; }
         if ($isXlsx) {
             $cells = array_filter($common, function ($v) { return $v !== '' && $v !== null; });
             $cells['H6'] = $serial($fy . '-01-01'); $cells['H8'] = $serial($fy . '-01-01');
             foreach ($money as $k => $v) { if ($v !== '') $cells[$k] = (int)$v; }
+            foreach ($perDates5 as $k => $v) $cells[$k] = date('d/m/Y', strtotime($v));
             mofXlsxServe('mof_r5', $cells, 'R5_' . preg_replace('/[^\p{L}\p{N}_-]+/u', '_', (string)($sch['name_ar'] ?? 'school')) . '_' . $fy);
         }
         $vals = $common;
         $vals['H6'] = '01/01/' . $fy; $vals['H8'] = '01/01/' . $fy;
         foreach ($money as $k => $v) $vals[$k] = ($v === '' ? '' : $fmt2($v));
+        foreach ($perDates5 as $k => $v) $vals[$k] = date('d/m/Y', strtotime($v));
         mofOverlayServe('mof_r5', 'نموذج ر5 — تصريح سنوي عن ضريبة الرواتب ' . $fy, $vals,
             ['D6' => 19, 'C22' => 12, 'H22' => 12, 'C53' => 12, 'E20' => 13, 'K20' => 10, 'C24' => 9, 'E24' => 9, 'H24' => 9, 'J24' => 8]);
     }
