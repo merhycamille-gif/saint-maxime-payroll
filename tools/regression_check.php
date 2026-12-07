@@ -118,7 +118,7 @@ PHP);
     if ($outFile === '' && !$files) {
         $pr = regPar($cmd);
         if ($pr !== null) { $GLOBALS['REG_T_RENDER'] = ($GLOBALS['REG_T_RENDER'] ?? 0.0) + (microtime(true) - $rT0); $GLOBALS['REG_T_RN'] = ($GLOBALS['REG_T_RN'] ?? 0) + 1; return $pr; }
-        $sg0 = regDbSig(); $res = (string)shell_exec($cmd . ' 2>NUL'); regParNote($cmd, $sg0);
+        $sg0 = regDbSig(); $res = (string)shell_exec($cmd . ' 2>NUL'); regParNote($cmd, $sg0, microtime(true) - $rT0);
         $GLOBALS['REG_T_RENDER'] = ($GLOBALS['REG_T_RENDER'] ?? 0.0) + (microtime(true) - $rT0); $GLOBALS['REG_T_RN'] = ($GLOBALS['REG_T_RN'] ?? 0) + 1;
         return $res;
     }
@@ -146,20 +146,69 @@ function regDbSig(): string {
           $s[] = getDB()->query("SELECT CONCAT(COUNT(*), '-', COALESCE(SUM(ORDINAL_POSITION), 0)) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()")->fetchColumn(); return implode('.', $s); }
     catch (Throwable $e) { return 'x' . microtime(true); }
 }
-$GLOBALS['REG_PAR'] = ['plan' => [], 'pos' => 0, 'new' => [], 'have' => [], 'sig' => '', 'last' => '', 'hits' => 0, 'batches' => 0, 'waste' => 0, 'on' => !getenv('REG_SEQ')];
+$GLOBALS['REG_PAR'] = ['plan' => [], 'pos' => 0, 'new' => [], 'have' => [], 'sig' => '', 'last' => '', 'hits' => 0, 'batches' => 0, 'waste' => 0, 'heavy' => [], 'base' => '', 'hhits' => 0, 'dur' => [], 'on' => !getenv('REG_SEQ')];
 if ($GLOBALS['REG_PAR']['on']) { $rpj = @json_decode((string)@file_get_contents($PROJ . '/tmp/_reg_plan.json'), true); if (is_array($rpj)) $GLOBALS['REG_PAR']['plan'] = $rpj; }
-function regParNote(string $cmd, string $sigBefore): void {   // تسجيل فتحة بالخطّة الجديدة: [مفتاح، نظيفة؟، الداتا لم تتغيّر قبلها؟]
+/* بصمة محتوى الداتا كلّه (CHECKSUM لكل الجداول، ~0.4 ث) — تُحسب فقط حين يتحرّك عدّاد الكتابات */
+function regDbContent(): string {
+    static $memo = ['', ''];
+    $s = regDbSig(); if ($memo[0] === $s) return $memo[1];
+    try { $d = getDB(); $ts = $d->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME NOT LIKE '\\_regsnap%' ORDER BY TABLE_NAME")->fetchAll(PDO::FETCH_COLUMN);
+        $c = sha1(json_encode($d->query('CHECKSUM TABLE `' . implode('`,`', $ts) . '`')->fetchAll(PDO::FETCH_NUM)));
+    } catch (Throwable $e) { return 'x' . microtime(true); }
+    if (regDbSig() === $s) $memo = [$s, $c];
+    return $c;
+}
+/* أمر خارجي (سكربت فحص مستقلّ) بنفس آلية الصفحات */
+function regCmd(string $cmd): string {
+    $r = regPar($cmd); if ($r !== null) return $r;
+    $s0 = regDbSig(); $t0 = microtime(true); $o = (string)shell_exec($cmd); regParNote($cmd, $s0, microtime(true) - $t0); return $o;
+}
+/* 🏋️ الفتحات الثقيلة (≥ 2 ث بالتشغيل السابق ولم تكتب بالداتا): تُفتح كلّها سوا أوّل التشغيل والداتا على حالها، وتُستعمل بمحلّها
+ *    فقط إذا بصمة محتوى الداتا وقتها = بصمة البداية بالحرف (فحص غيّر شيئاً ولم يرجّعه بعد ⇒ تُفتح عادياً). */
+function regHeavyStart(): void {
+    $P = &$GLOBALS['REG_PAR']; if (!$P['on'] || !$P['plan']) return;
+    $c = []; foreach ($P['plan'] as $e) { if (!empty($e[3])) $P['dur'][$e[0]] = max($P['dur'][$e[0]] ?? 0, (float)($e[4] ?? 0)); }
+    foreach ($P['plan'] as $e) if (!empty($e[1]) && !empty($e[3]) && ($P['dur'][$e[0]] ?? 0) >= 2.0) $c[$e[0]] = $e[3];
+    if (!$c) return;
+    uksort($c, fn($a, $b) => ($P['dur'][$b] <=> $P['dur'][$a]));
+    $s0 = regDbSig(); $base = regDbContent(); $out = []; $keep = $P['dur'];
+    foreach (array_chunk($c, 12, true) as $chunk) $out += regRunMany($chunk, 'heavy');
+    $P['dur'] = $keep;   // مدّة «الثقيلة» تبقى كما قيست لحالها (لا مدّتها وسط الزحمة)
+    if (regDbSig() === $s0) { $P['heavy'] = $out; $P['base'] = $base; }   // فتحة منها كتبت بالداتا ⇒ لا نثق بشيء
+}
+/* 🧠 تقرير المخالفات والفحص الرسمي (6–9 ث لكل نداء، ~15 نداء): نفس محتوى الداتا بالحرف + نفس الجلسة والوسائط ⇒ نفس النتيجة، فلا يُعاد حسابها.
+ *    تُحفَظ فقط إذا النداء نفسه لم يكتب شيئاً بالداتا. */
+function regMemo(string $fn, array $args, callable $run) {
+    static $m = [];
+    if (!empty($GLOBALS['REG_PAR']) && empty($GLOBALS['REG_PAR']['on'])) return $run();
+    $s0 = regDbSig(); $k = $fn . '|' . sha1(json_encode([$args, $_SESSION ?? [], $GLOBALS['msa_school_override'] ?? null, $GLOBALS['msa_recalc_paid_ok'] ?? null])) . '|' . regDbContent();
+    if (array_key_exists($k, $m)) { $GLOBALS['REG_PAR']['mhits'] = ($GLOBALS['REG_PAR']['mhits'] ?? 0) + 1; return $m[$k]; }
+    $r = $run(); if (regDbSig() === $s0) $m[$k] = $r;
+    return $r;
+}
+function regComplianceItems(PDO $db, string $sy): array { return regMemo('complianceItems', [$sy], fn() => complianceItems($db, $sy)); }
+function regDataAuditRules(PDO $db, string $sy = '2025-2026', array $schoolIds = []): array { return regMemo('dataAuditRules', [$sy, $schoolIds], fn() => dataAuditRules($db, $sy, $schoolIds)); }
+function regRunMany(array $cmds, string $tag): array {   // [مفتاح => أمر] ⇒ [مفتاح => مخرجات]، والمدد في $GLOBALS['REG_PAR']['dur']
+    $procs = []; $out = []; $tmpd = sys_get_temp_dir(); $t0 = microtime(true);
+    foreach ($cmds as $wk => $wc) { $f = $tmpd . '/_reg' . $tag . '_' . getmypid() . '_' . $wk . '.out'; $h = @proc_open($wc . (strpos($wc, ' 2>') === false ? ' 2>NUL' : ''), [0 => ['file', 'NUL', 'r'], 1 => ['file', $f, 'w']], $pp); if (is_resource($h)) $procs[$wk] = [$h, $f]; }
+    $left = $procs;
+    while ($left) { foreach ($left as $wk => [$h, $f]) { $st = proc_get_status($h); if (empty($st['running'])) { $GLOBALS['REG_PAR']['dur'][$wk] = round(microtime(true) - $t0, 2); unset($left[$wk]); } } if ($left) usleep(8000); }
+    foreach ($procs as $wk => [$h, $f]) { proc_close($h); $fh = @fopen($f, 'rt'); $out[$wk] = $fh ? (string)stream_get_contents($fh) : ''; if ($fh) fclose($fh); @unlink($f); }   // 'rt' = نفس قراءة shell_exec (وضع نصّي)
+    return $out;
+}
+function regParNote(string $cmd, string $sigBefore, float $dur = 0.0): void {   // تسجيل فتحة بالخطّة الجديدة: [مفتاح، نظيفة؟، الداتا لم تتغيّر قبلها؟]
     $P = &$GLOBALS['REG_PAR'];
     if ($cmd === '') { $P['new'][] = ['', 0, 0]; $P['last'] = ''; return; }
     $after = regDbSig();
-    $P['new'][] = [sha1($cmd), (int)($after === $sigBefore), (int)($P['last'] !== '' && $P['last'] === $sigBefore), $cmd];
+    $P['new'][] = [sha1($cmd), (int)($after === $sigBefore), (int)($P['last'] !== '' && $P['last'] === $sigBefore), $cmd, round($dur, 2)];
     $P['last'] = $after;
 }
 function regPar(string $cmd): ?string {
     $P = &$GLOBALS['REG_PAR']; if (!$P['on']) return null;
     $k = sha1($cmd); $sig = regDbSig();
+    if (isset($P['heavy'][$k]) && regDbContent() === $P['base']) { $P['hhits']++; $P['new'][] = [$k, 1, (int)($P['last'] === $sig), $cmd, $P['dur'][$k] ?? 0]; $P['last'] = $sig; return $P['heavy'][$k]; }
     if ($P['have']) {
-        if ($P['sig'] === $sig && isset($P['have'][$k])) { $r = $P['have'][$k]; unset($P['have'][$k]); $P['hits']++; $P['new'][] = [$k, 1, (int)($P['last'] === $sig), $cmd]; $P['last'] = $sig; return $r; }
+        if ($P['sig'] === $sig && isset($P['have'][$k])) { $r = $P['have'][$k]; unset($P['have'][$k]); $P['hits']++; $P['new'][] = [$k, 1, (int)($P['last'] === $sig), $cmd, $P['dur'][$k] ?? 0]; $P['last'] = $sig; return $r; }
         if ($P['sig'] !== $sig || !isset($P['have'][$k])) { $P['waste'] += count($P['have']); $P['have'] = []; }
     }
     // موضع هذه الفتحة بالخطّة (من آخر موضع، بحث قصير للأمام)
@@ -169,19 +218,16 @@ function regPar(string $cmd): ?string {
     $P['pos'] = $j + 1;
     if (empty($plan[$j][1])) return null;
     $win = [$k => $cmd];
-    for ($i = $j + 1; $i < $n && count($win) < 8; $i++) { $e = $plan[$i]; if ($e[0] === '' || empty($e[1]) || empty($e[2]) || empty($e[3]) || isset($win[$e[0]])) break; $win[$e[0]] = $e[3]; }
+    for ($i = $j + 1; $i < $n && count($win) < 8; $i++) { $e = $plan[$i]; if ($e[0] === '' || empty($e[1]) || empty($e[2]) || empty($e[3]) || isset($win[$e[0]]) || isset($P['heavy'][$e[0]])) break; $win[$e[0]] = $e[3]; }
     if (count($win) < 2) return null;
-    $procs = []; $tmpd = sys_get_temp_dir();
-    foreach ($win as $wk => $wc) { $f = $tmpd . '/_regpar_' . getmypid() . '_' . $wk . '.out'; $h = @proc_open($wc . ' 2>NUL', [0 => ['file', 'NUL', 'r'], 1 => ['file', $f, 'w']], $pp); if (is_resource($h)) $procs[$wk] = [$h, $f]; }
-    $out = [];
-    foreach ($procs as $wk => [$h, $f]) { proc_close($h); $fh = @fopen($f, 'rt'); $out[$wk] = $fh ? (string)stream_get_contents($fh) : ''; if ($fh) fclose($fh); @unlink($f); }   // 'rt' = نفس قراءة shell_exec (وضع نصّي)
+    $out = regRunMany($win, 'par');
     $P['batches']++;
     if (regDbSig() !== $sig || !isset($out[$k])) { $P['waste'] += count($out); return null; }   // صفحة كتبت بالداتا ⇒ لا نثق بشيء، الفتح العادي
     $r = $out[$k]; unset($out[$k]); $P['have'] = $out; $P['sig'] = $sig; $P['hits']++;
-    $P['new'][] = [$k, 1, (int)($P['last'] === $sig), $cmd]; $P['last'] = $sig;
+    $P['new'][] = [$k, 1, (int)($P['last'] === $sig), $cmd, $P['dur'][$k] ?? 0]; $P['last'] = $sig;
     return $r;
 }
-$GLOBALS['REG_T_LAST'] = microtime(true); $GLOBALS['REG_T0'] = microtime(true);
+$GLOBALS['REG_T0'] = microtime(true); regHeavyStart(); $GLOBALS['REG_T_LAST'] = microtime(true);
 $noFatal = fn(string $h) => strpos($h, 'FATAL') !== 0 && stripos($h, 'Fatal error') === false && strlen($h) > 5000;
 
 echo "═══ فحص الانحدار — رواتب Saint-Maxime ═══\n\n";
@@ -398,7 +444,7 @@ check('🩹 بنود بصفر: healFutureYearConsistency20260904 موصول ون
 // ⚖️ تقرير المخالفات والتصحيحات (طلبه 2026-09-04): «مساج بس افتح البرنامج: هيدا الأستاذ مخالف القانون، نوع المخالفة، التصحيح، موافق أو لا — ودايماً في تقرير»
 require_once __DIR__ . '/../includes/compliance.php';
 complianceEnsureTable($db);
-$cpItems = complianceItems($db, currentSchoolYear());
+$cpItems = regComplianceItems($db, currentSchoolYear());
 $cpRules = complianceRules();
 $cpBadRule = array_filter($cpItems, fn($i) => !isset($cpRules[$i['rule']]) || !isset($i['key'], $i['violation'], $i['fix'], $i['auto']));
 $cpSrc = (string)file_get_contents(__DIR__ . '/../includes/compliance.php');
@@ -4729,7 +4775,7 @@ check('المكافآت 2026-09-11 «بكل البرنامج»: فورم الأ�
 $cp0911 = (string)file_get_contents($PROJ . '/includes/compliance.php');
 $eocItems0911 = []; $eocWhy = '';
 try {
-    $itemsAll0911 = complianceItems($db, '2025-2026');
+    $itemsAll0911 = regComplianceItems($db, '2025-2026');
     foreach ($itemsAll0911 as $it) if ($it['rule'] === 'eoc_base_only') $eocItems0911[] = $it['emp_id'];
     $maria0911 = (int)$db->query("SELECT COUNT(*) FROM employees WHERE id = 1651 AND is_deleted = 0 AND COALESCE(eoc_includes_extra,0) = 0")->fetchColumn();
     $eocWhy = 'items=' . count($eocItems0911) . ' maria_flag0=' . $maria0911;
@@ -4828,7 +4874,7 @@ check('تجربة حيّة (موظفة بلا إعداد): إضافة سطر إ�
  *     واللقطة موجودة وبطاقة الفحص بصفحة الصحة.
  * =================================================================== */
 require_once $PROJ . '/includes/data_audit.php';
-$aud90 = dataAuditRules($db, '2025-2026');
+$aud90 = regDataAuditRules($db, '2025-2026');
 $info90 = ['active_nomonths', 'rate_missing', 'no_diploma', 'dupes', 'left_rows', 'orphan_rows', 'row_rate0', 'pay_period_rows', 'subj_after_cnss', 'subj_after_finance', 'subj_after_eoc'];   // 27/11/2026: «محسوم مخزَّن بعد ترك الجهة» للمراجعة (كـleft_rows: قد يكون شهراً مدفوعاً بقرار، مثل حنان تحومي)
 $bad90 = []; foreach ($aud90 as $a) if ($a['n'] > 0 && !in_array($a['key'], $info90, true)) $bad90[] = $a['key'] . '=' . $a['n'];
 check('الفحص الرسمي (21 قاعدة، منها tax_stale الضريبة ≠ القانون الحيّ منذ 2026-09-10) على النسخة المحلية 2025-2026: صفر أخطاء حساب (المعلوماتية للمراجعة مستثناة)', !$bad90, implode(' ', $bad90));
@@ -4841,7 +4887,7 @@ check('شفاء تكميل العلاوات لا يستدعي المحرّك ا�
 check('التارك: أشهر ما بعد الترك ضمن السنة لا تُحذف تلقائياً (قد تكون بقراره — حنان تحومي) + شفاء اليتامى موصول',
       strpos((string)file_get_contents($PROJ . '/includes/functions.php'), "(year * 100 + month) > ?") === false
       && strpos((string)file_get_contents($PROJ . '/includes/header.php'), 'healPostDepartureOrphans20260829();') !== false);
-$aud91 = dataAuditRules($db, '2025-2026'); $or91 = 0;
+$aud91 = regDataAuditRules($db, '2025-2026'); $or91 = 0;
 foreach ($aud91 as $a) { if ($a['key'] === 'orphan_rows') $or91 = $a['n']; }
 check('بعد الشفاء محلياً: لا صفوف رواتب يتيمة لموظفين محذوفين (2025-2026)', $or91 === 0, "orphan=$or91");
 
@@ -5403,7 +5449,7 @@ $rid104 = (int)$db->lastInsertId();
 try {
     $db->exec("INSERT INTO employee_bonuses (employee_id, bonus_type, period_number, school_year, amount, value_type, currency, is_active) VALUES ($rid104, 'prime_fixe', 1, '2025-2026', 133000000, 'amount', 'LBP', 1)");
     $n104 = recalcEmployeeYear($rid104, '2025-2026');
-    $find104 = function () use ($db, $rid104) { foreach (complianceItems($db, '2025-2026') as $it) if ($it['rule'] === 'tax_stale' && (int)$it['emp_id'] === $rid104) return $it; return null; };
+    $find104 = function () use ($db, $rid104) { foreach (regComplianceItems($db, '2025-2026') as $it) if ($it['rule'] === 'tax_stale' && (int)$it['emp_id'] === $rid104) return $it; return null; };
     $row104 = $db->query("SELECT taxable_base_lbp, income_tax_lbp FROM monthly_salaries WHERE employee_id = $rid104 AND month = 10 AND year = 2025")->fetch(PDO::FETCH_ASSOC);
     $before104 = $find104();
     $db->exec("UPDATE employees SET grant_spouse_addition = 1, grant_children_addition = 1 WHERE id = $rid104"); // تغيير بالملف بلا إعادة حساب = أشهر قديمة
@@ -5662,7 +5708,7 @@ try {
             $rowsAfter = $db->query("SELECT COUNT(*) FROM employee_grade_history WHERE employee_id = $eid")->fetchColumn();
             $cgAfter = (float)$db->query("SELECT current_grade FROM employees WHERE id = $eid")->fetchColumn();
             $dry = buildLegalGradeHistory($eid, null, true);    // dryRun يبقى متاحاً
-            $inComp = false; foreach (complianceItems($db, currentSchoolYear()) as $it) if ($it['rule'] === 'grade_law' && (int)$it['emp_id'] === $eid) $inComp = true;
+            $inComp = false; foreach (regComplianceItems($db, currentSchoolYear()) as $it) if ($it['rule'] === 'grade_law' && (int)$it['emp_id'] === $eid) $inComp = true;
             $ok110 = $adj && !empty($r1['skipped']) && (int)$rowsAfter === (int)$rowsBefore + 1 && abs($cgAfter - (float)$e110['current_grade']) < 0.01 && isset($dry['final_grade']) && !$inComp;
             $why110 = "emp=$eid adj=" . var_export($adj, true) . " skipped=" . var_export(!empty($r1['skipped']), true) . " rows=$rowsBefore→$rowsAfter cg=" . $e110['current_grade'] . "→$cgAfter inComp=" . var_export($inComp, true);
         } finally { $db->exec("DELETE FROM employee_grade_history WHERE id = $rid"); }
@@ -5733,7 +5779,7 @@ try {
         $eid = (int)$e112['id'];
         $db->exec("UPDATE employees SET left_date_cnss = birth_date WHERE id = $eid");
         try {
-            $hit = null; foreach (complianceItems($db, currentSchoolYear()) as $it) if ($it['rule'] === 'left_impossible' && (int)$it['emp_id'] === $eid) $hit = $it;
+            $hit = null; foreach (regComplianceItems($db, currentSchoolYear()) as $it) if ($it['rule'] === 'left_impossible' && (int)$it['emp_id'] === $eid) $hit = $it;
             $res = $hit ? complianceApply($db, $hit) : 'لم يظهر';
             $after = $db->query("SELECT left_date_cnss FROM employees WHERE id = $eid")->fetchColumn();
             $ok112 = $hit && !empty($hit['auto']) && ($after === null || $after === '') ;
@@ -6200,13 +6246,13 @@ try {
           AND EXISTS (SELECT 1 FROM monthly_salaries m WHERE m.employee_id = e.id AND m.school_year = '$prev122' AND $nz) LIMIT 1")->fetch();
     if ($st122) {
         $_SESSION['active_schools'] = [(int)$st122['school_id']];
-        $items = complianceItems($db, $sy122); $found = null;
+        $items = regComplianceItems($db, $sy122); $found = null;
         foreach ($items as $i) if ((int)$i['emp_id'] === (int)$st122['id'] && in_array($i['rule'], ['carried_stale', 'carried_zero'], true)) $found = $i;
         if (!$found) $bad122[] = 'stale#' . $st122['id'] . ' غير مدرج';
         elseif ($found['rule'] !== ((float)$st122['nm'] > 0 ? 'carried_stale' : 'carried_zero')) $bad122[] = 'rule=' . $found['rule'];
         elseif (!$found['auto'] || strpos($found['fix'], 'حذف أشهره') === false) $bad122[] = 'fix';
         // بالسنة السابقة (بدأت) لا تُطبَّق القاعدة
-        foreach (complianceItems($db, $prev122) as $i) if (in_array($i['rule'], ['carried_stale', 'carried_zero'], true)) { $bad122[] = 'prev-year flagged'; break; }
+        foreach (regComplianceItems($db, $prev122) as $i) if (in_array($i['rule'], ['carried_stale', 'carried_zero'], true)) { $bad122[] = 'prev-year flagged'; break; }
         // فتح السنة: الشرط يستبعده ويُبقي المستمرّ
         $c = openYearCarrySql($db, (int)$st122['school_id'], $y122);
         if ($c === '' || (int)$db->query("SELECT COUNT(*) FROM employees WHERE id = " . (int)$st122['id'] . $c)->fetchColumn() !== 0) $bad122[] = 'openYear يشمل الراكد';
@@ -7261,10 +7307,10 @@ if ($t149) {
     $famRows = function () use ($db, $tid, $tsy) { $o = []; foreach ($db->query("SELECT month, year, family_allowance_lbp f, net_salary_lbp n, transport_lbp t, total_due_lbp d FROM monthly_salaries WHERE employee_id = $tid AND school_year = '$tsy' AND COALESCE(is_indemnity_month,0)=0 ORDER BY year, month")->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['year']*12+(int)$r['month']] = $r; return $o; };
     // أ) مبلغ من تشرين الأول بلا نهاية — قبل إعادة الحساب يظهر ببند المخالفات، وبعدها كل الأشهر 2,310,000 والمستحق يركب
     $setF(0, "$ty1-10-01", null);
-    $okCp = false; try { foreach (complianceItems($db, $tsy) as $it) if ($it['rule'] === 'family_allow_stale' && (int)$it['emp_id'] === $tid) $okCp = true; } catch (Throwable $e) {}
+    $okCp = false; try { foreach (regComplianceItems($db, $tsy) as $it) if ($it['rule'] === 'family_allow_stale' && (int)$it['emp_id'] === $tid) $okCp = true; } catch (Throwable $e) {}
     recalcEmployeeYear($tid, $tsy); $ra = $famRows();
     $okA = $ra && count(array_filter($ra, fn($r) => (int)$r['f'] === 2310000)) === count($ra) && count(array_filter($ra, fn($r) => (int)$r['d'] === (int)$r['n'] + (int)$r['f'] + (int)$r['t'])) === count($ra);
-    $okCp2 = true; try { foreach (complianceItems($db, $tsy) as $it) if ($it['rule'] === 'family_allow_stale' && (int)$it['emp_id'] === $tid) $okCp2 = false; } catch (Throwable $e) {}
+    $okCp2 = true; try { foreach (regComplianceItems($db, $tsy) as $it) if ($it['rule'] === 'family_allow_stale' && (int)$it['emp_id'] === $tid) $okCp2 = false; } catch (Throwable $e) {}
     $hs149 = renderPage('pages/annual_slip.php', ['employee_id' => $tid, 'school_year' => $tsy], ['extra', 'aide', 'transport'], [(int)$t149['school_id']], 'lbp', $tsy);
     $okSlip = strpos($hs149, '2,310,000') !== false && strpos($hs149, 'FATAL') === false;
     // ب) «إلى كانون الأول» ⇒ تشرين الأول-كانون الأول 2,310,000 وما بعدها صفر
@@ -9325,7 +9371,7 @@ if ($t203) {
         $okEng203 = (int)$db->query("SELECT COUNT(*) FROM monthly_salaries WHERE employee_id = $tid AND year = $y2_203 AND month = 7")->fetchColumn() === 0;
         $hs203 = renderPage('pages/annual_slip.php', ['employee_id' => $tid, 'school_year' => $cur203], ['extra', 'aide', 'transport'], [(int)$t203['school_id']], 'lbp', $cur203);
         $okSlip203 = strpos($hs203, 'FATAL') === false && strpos($hs203, 'Juin ' . $y2_203) !== false && strpos($hs203, 'Juil. ' . $y2_203) === false && strpos($hs203, 'Sept. ' . $y2_203) === false;
-        $aud203 = 0; foreach (dataAuditRules($db, $cur203) as $a) if ($a['key'] === 'pay_period_rows') $aud203 = (int)$a['n'];
+        $aud203 = 0; foreach (regDataAuditRules($db, $cur203) as $a) if ($a['key'] === 'pay_period_rows') $aud203 = (int)$a['n'];
         $again203 = prunePaidPeriodRows($tid, $cur203); // idempotent
         // الرجوع لـ12 شهراً يعيد حساب الأشهر كلها
         $db->exec("UPDATE employees SET pay_to_month = 9, payment_months_per_year = 12 WHERE id = $tid");
@@ -9361,7 +9407,7 @@ if ($p203 && !isSchoolYearLocked((int)$db->query("SELECT school_id FROM employee
         $c = array_keys($prow203); $db->prepare("INSERT INTO monthly_salaries (`" . implode('`,`', $c) . "`) VALUES (" . implode(',', array_fill(0, count($c), '?')) . ")")->execute(array_values($prow203));
     }
 }
-$bad203 = 0; foreach (dataAuditRules($db, $cur203) as $a) if ($a['key'] === 'pay_period_rows') $bad203 = (int)$a['n']; // «للمراجعة» فقط (معلوماتية)
+$bad203 = 0; foreach (regDataAuditRules($db, $cur203) as $a) if ($a['key'] === 'pay_period_rows') $bad203 = (int)$a['n']; // «للمراجعة» فقط (معلوماتية)
 check('📆🧹 تقصير الفترة المدفوعة بملف الموظف يشيل الأشهر غير المدفوعة خارجها **بنفس السنة فقط** (حفظ الملف/المحرّك/البطاقة/فتح السنة) — المدفوع يبقى، الرجوع لـ12 يعيدها، ولا صفّ بسنة أخرى يتغيّر، وسنة سابقة لا تُمسّ ضمنياً (2026-09-30)',
       $okSrc203 && $okLive203 && $okPast203, $why203 . ' past[' . $pastWhy203 . '] review=' . $bad203);
 
@@ -11106,7 +11152,7 @@ check('🔑 أيقونات الدخول المباشر (exe/رابط) لحساب
 
 /* ---------- 🔒👁️ (2026-10-31) «ولا تقرير يقدر يشتغلو فيه بس يشوفو»: فحص عرض-فقط حيّ على نسخة الكمبيوتر (tools/viewer_audit.php) ---------- */
 try {
-    $vaOut = (string)shell_exec('"' . PHP_BINARY . '" ' . escapeshellarg($PROJ . '/tools/viewer_audit.php') . ' 2>&1');
+    $vaOut = regCmd('"' . PHP_BINARY . '" ' . escapeshellarg($PROJ . '/tools/viewer_audit.php') . ' 2>&1');
     $ok281 = strpos($vaOut, 'OK —') === 0 || strpos(ltrim($vaOut), 'OK —') === 0;
     $why281 = trim(strtok($vaOut, "\n")) . ($ok281 ? '' : ' | ' . mb_substr(preg_replace('/\s+/', ' ', $vaOut), 0, 400));
 } catch (Throwable $e) { $ok281 = false; $why281 = $e->getMessage(); }
@@ -12107,8 +12153,8 @@ try {
         && strpos($fn311, 'function schoolRulePreload(PDO $db, string $sy, string $bt = \'prime_fixe\'): void') !== false
         && strpos($fn311, "unset(\$GLOBALS['__school_rule_preload']);") !== false;
     // الفحص الرسمي المحصور بمدرسة ⊆ الفحص العامّ (لا قاعدة يزيد عددها بالحصر)
-    $all311 = []; foreach (dataAuditRules($db, '2026-2027') as $a) $all311[$a['key']] = (int)$a['n'];
-    $sub311 = true; foreach (dataAuditRules($db, '2026-2027', [2]) as $a) if ((int)$a['n'] > ($all311[$a['key']] ?? 0)) $sub311 = false;
+    $all311 = []; foreach (regDataAuditRules($db, '2026-2027') as $a) $all311[$a['key']] = (int)$a['n'];
+    $sub311 = true; foreach (regDataAuditRules($db, '2026-2027', [2]) as $a) if ((int)$a['n'] > ($all311[$a['key']] ?? 0)) $sub311 = false;
     $ok311 = $ok311 && $sub311; $why311 = 'sel=' . implode(',', array_column($two311, 'id')) . ' subset=' . (int)$sub311;
 } catch (Throwable $e) { $ok311 = false; $why311 = $e->getMessage(); }
 check('🏫 (2026-11-14) صفحات النظام تتبع المدارس المختارة من الأعلى (المدارس، دخول المدارس، فتح السنة، الحسابات، البريد، الفحص الرسمي، التقرير) + صفحة المدارس سريعة', $ok311, $why311);
@@ -12559,5 +12605,5 @@ echo implode("\n", $results) . "\n\n";
 echo "═══ النتيجة: $pass ناجح · $fail فاشل ═══\n";
 // ⚡ الخطّة للتشغيل التالي (فقط إذا وصل الفحص لآخره) + سطر قياس
 if (!empty($GLOBALS['REG_PAR']['on'])) { $rp = $GLOBALS['REG_PAR']; @file_put_contents($PROJ . '/tmp/_reg_plan.json', json_encode($rp['new']));
-    fwrite(STDERR, sprintf("⚡ %d ث · فتحات الصفحات %d: %d منها من الفتح المتوازي (%d دفعة، %d مرميّة)\n", microtime(true) - ($GLOBALS['REG_T0'] ?? microtime(true)), count($rp['new']), $rp['hits'], $rp['batches'], $rp['waste'])); }
+    fwrite(STDERR, sprintf("⚡ %d ث · فتحات الصفحات %d: %d منها من الفتح المتوازي (%d دفعة، %d مرميّة) + %d ثقيلة من مخزون البداية (%d مفتوحة) + %d حسبة تقرير معادة الاستعمال\n", microtime(true) - ($GLOBALS['REG_T0'] ?? microtime(true)), count($rp['new']), $rp['hits'], $rp['batches'], $rp['waste'], $rp['hhits'], count($rp['heavy']), $rp['mhits'] ?? 0)); }
 exit($fail ? 1 : 0);
