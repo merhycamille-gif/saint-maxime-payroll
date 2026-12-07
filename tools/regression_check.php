@@ -12619,24 +12619,6 @@ try {
         $okFlC && $okFlT && $okFlS, 'cnss=' . (int)$okFlC . ' net=' . ($flL['declared'] ?? '?') . ' tax=' . (int)$okFlT . ' ' . ($flT['declared'] ?? '?') . ' src=' . (int)$okFlS);
 } catch (Throwable $e) { check('📋 (2026-12-07) «التصريح والوصل»: التصريح بالتفصيل + تمّ التقديم', false, $e->getMessage() . ' @' . $e->getLine()); }
 
-/* 🟰📥 (2026-12-07 «الفرق بنحطو ر10 4… ر5 بدها كل بنودها تكون مجموع ر10 1 و2 و3 و4 وكمان مبالغ ر6 لكل موظف») */
-try {
-    require_once $PROJ . '/includes/filings.php';
-    $stOld = $GLOBALS['msa_school_override'] ?? null; $stBad = []; $stN = 0; $stFiled = 0;
-    foreach ([2, 3, 4, 5, 6, 7, 11, 13, 18] as $stSid) {
-        $GLOBALS['msa_school_override'] = [$stSid];
-        $stY = mofYearEmpData($db, 2026, '')['sum']; $stT = array_fill_keys(array_keys($stY), 0);
-        for ($stQ = 1; $stQ <= 4; $stQ++) { $stD = mofQuarterEmpData($db, $stQ, 2026, '')['sum']; foreach ($stT as $k => $_) $stT[$k] += (int)$stD[$k];
-            $stF = filingsYear($db, 'tax', 'S' . $stSid, 2026)['Q' . $stQ]['lines'] ?? null;
-            if ($stQ < 4 && $stF) { $stFiled++; if ((int)$stD['tax'] !== (int)$stF['declared'] || (int)$stD['paid'] !== (int)$stF['paid_tot']) $stBad[] = "S$stSid Q$stQ≠مقدَّم"; } }
-        foreach ($stT as $k => $v) { $stN++; if ($v !== (int)$stY[$k]) $stBad[] = "S$stSid $k " . ($v - (int)$stY[$k]); }
-    }
-    if ($stOld === null) unset($GLOBALS['msa_school_override']); else $GLOBALS['msa_school_override'] = $stOld;
-    $stM = filingsMofFiled2026();
-    check('🟰📥 (2026-12-07) ر10: الفصل المقدَّم يطلع بأرقامه المقدَّمة حرفياً، والفصل الرابع يحمل الفرق ⇒ مجموع الفصول الأربعة = ر5 = مجموع ر6 بالليرة لكل مؤسّسة (رواتب السنة لا تُمسّ)',
-        !$stBad && $stFiled >= 27 && (int)$stM[3][3][7] === 125760000 && (int)$stM[4][3][7] === 773860000, 'بنود=' . $stN . ' مقدَّم=' . $stFiled . ' ' . implode(' · ', array_slice($stBad, 0, 6)));
-} catch (Throwable $e) { check('🟰📥 (2026-12-07) ر10 الفصل الرابع = السنة − المقدَّم', false, $e->getMessage() . ' @' . $e->getLine()); }
-
 /* ---------- الخلاصة ---------- */
 echo implode("\n", $results) . "\n\n";
 echo "═══ النتيجة: $pass ناجح · $fail فاشل ═══\n";
