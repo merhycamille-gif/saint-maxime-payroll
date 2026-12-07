@@ -6404,7 +6404,44 @@ function mofYearEmpData($db, $fy, $empFilter) {
  *  فصول» 2026-08-24): مبالغ الفصل = مجاميع أشهره موظفاً موظفاً، والتنزيل العائلي/الخاضع
  *  = تراكمي السنة حتى آخر الفصل − تراكمي ما قبله (mofCumTax) — فمجموع الفصول الأربعة
  *  يساوي السنوي الإفرادي (mofYearEmpData = ر5 = صفوف ر6) بالمليم حتماً. */
+/** 🟰📥 (2026-12-07 «اذا تركنا الموضوع متل ما هو والفرق بنحطو ر10 4» + «ر5 بدها كل بنودها تكون مجموع ر10 1 و2 و3 و4 وكمان مبالغ ر6 لكل موظف»):
+ *  ر10 كما يُقدَّم للدولة. الفصل المسجَّل «مقدَّماً» بقسم «التصريح والوصل» (filing|tax|S<id>|سنة|Q) يطلع بأرقامه المقدَّمة حرفياً،
+ *  والفصل الرابع = حساب البرنامج لفصله + فرق كل فصل سابق مقدَّم (المحسوب − المقدَّم) خانةً خانة ⇒ مجموع الفصول الأربعة = ر5 = مجموع ر6 بالليرة.
+ *  رواتب السنة لا تُمسّ (تسوية بالتصريح فقط). مدرسة مدرسة (كل رقم مالية بتصريحه)؛ مع فلتر فئة/ضريبة يبقى حساب البرنامج الخام. */
 function mofQuarterEmpData($db, $rq, $rqy, $empFilter) {
+    $rq = (int)$rq; $rqy = (int)$rqy;
+    $raw = mofQuarterEmpDataRaw($db, $rq, $rqy, $empFilter);
+    try {
+        if ($empFilter !== '' && count(mofQuarterAgg($db, $rq, $rqy, $empFilter)['ids']) !== count(mofQuarterAgg($db, $rq, $rqy, '')['ids'])) return $raw;
+        require_once __DIR__ . '/filings.php';
+        $ids = activeSchoolIds(); if (empty($ids)) $ids = allActiveSchoolIdsCached();
+        $ids = array_values(array_unique(array_map('intval', (array)$ids))); sort($ids);
+        static $memo = []; $mk = implode('-', $ids) . '|' . $rqy . '|' . $rq . '|' . md5((string)$empFilter);
+        if (isset($memo[$mk])) return $memo[$mk];
+        $map = ['paid' => 'paid_tot', 'trans' => 'trans', 'fam' => 'fam', 'other' => 'other', 'tb' => 'tb', 'fd' => 'fd', 'net' => 'net', 'tax' => 'declared', 'cnt' => 'cnt'];
+        $filed = function (int $sid, int $q) use ($db, $rqy, $map) {
+            $d = filingsYear($db, 'tax', 'S' . $sid, $rqy)['Q' . $q] ?? []; $l = (array)($d['lines'] ?? []);
+            if (!isset($l['paid_tot'], $l['tb'], $l['net'], $l['declared'])) return null;
+            $o = []; foreach ($map as $k => $c) $o[$k] = (int)($l[$c] ?? 0); return $o;
+        };
+        $any = false; foreach ($ids as $sid) for ($q = 1; $q <= ($rq === 4 ? 3 : $rq); $q++) if (($rq === 4 || $q === $rq) && $filed($sid, $q)) { $any = true; break 2; }
+        if (!$any) return $memo[$mk] = $raw;
+        $one = function (int $sid, int $q) use ($db, $rqy, $empFilter) {
+            $old = $GLOBALS['msa_school_override'] ?? null; $GLOBALS['msa_school_override'] = [$sid];
+            try { return mofQuarterEmpDataRaw($db, $q, $rqy, $empFilter)['sum']; } finally { if ($old === null) unset($GLOBALS['msa_school_override']); else $GLOBALS['msa_school_override'] = $old; }
+        };
+        $S = array_fill_keys(array_keys($map), 0);
+        foreach ($ids as $sid) {
+            if ($rq < 4) { $f = $filed($sid, $rq); $x = $f ?: $one($sid, $rq); }
+            else { $x = $one($sid, 4);
+                for ($q = 1; $q <= 3; $q++) { $f = $filed($sid, $q); if (!$f) continue; $c = $one($sid, $q); foreach ($map as $k => $_) if ($k !== 'cnt') $x[$k] += $c[$k] - $f[$k]; } }
+            foreach ($S as $k => $_) $S[$k] += (int)($x[$k] ?? 0);
+        }
+        return $memo[$mk] = ['sum' => $S, 'raw' => $raw['sum'], 'settled' => true];
+    } catch (Throwable $e) { return $raw; }
+}
+/** حساب البرنامج الخام للفصل (بلا «المقدَّم فعلاً») — المصدر الذي كان اسمه mofQuarterEmpData */
+function mofQuarterEmpDataRaw($db, $rq, $rqy, $empFilter) {
     $S = ['paid' => 0, 'trans' => 0, 'fam' => 0, 'other' => 0, 'tb' => 0, 'fd' => 0, 'net' => 0, 'tax' => 0, 'cnt' => 0];
     $ids = mofQuarterAgg($db, $rq, $rqy, $empFilter)['ids'];
     if (!$ids) return ['sum' => $S];
