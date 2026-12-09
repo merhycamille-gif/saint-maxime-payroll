@@ -119,3 +119,41 @@
     html body #msaTabs > .mt-tab > .nl2 .nl-fr, html body #msaTabs .mt-btn > .nl2 .nl-fr { font-size: 10px !important; line-height: 1.05 !important; } html body #msaTabs > .mt-tab > .nl2 .nl-ar, html body #msaTabs .mt-btn > .nl2 .nl-ar { font-size: 9px !important; line-height: 1.1 !important; }
     html body #msaTabs .mt-side { height: 20px !important; margin-top: 1px !important; }
 }
+
+/* ===== 🟦 09/12/2026 «ليش مش الكل» — كل الصفحة الأولى مربّعات ملوّنة: الأعداد، «شو لازم تعمل»، ومعلومات السنة؛ والأقسام البيضاء القديمة (نفس روابط المربّعات فوق) تُخفى ===== */
+@media screen {
+    html body .dash-kpis .dash-kpi:nth-child(8n+1) { --sf: #dbe9fd; --sc: #b3d0fa; --st: #1558b0; }
+    html body .dash-kpis .dash-kpi:nth-child(8n+2) { --sf: #dcf3e3; --sc: #b4e3c2; --st: #0f6b3a; }
+    html body .dash-kpis .dash-kpi:nth-child(8n+3) { --sf: #eadffa; --sc: #d2bdf3; --st: #5b2d9c; }
+    html body .dash-kpis .dash-kpi:nth-child(8n+4) { --sf: #d9f2f2; --sc: #aee2e3; --st: #0b6b6e; }
+    html body .dash-kpis .dash-kpi:nth-child(8n+5) { --sf: #fde8d4; --sc: #f9cda3; --st: #a04a00; }
+    html body .dash-kpis .dash-kpi:nth-child(8n+6) { --sf: #eef1f5; --sc: #d3d9e2; --st: #4b5563; }
+    html body .dash-kpis .dash-kpi:nth-child(8n+7) { --sf: #fde3e1; --sc: #f9bdb8; --st: #b3261e; }
+    html body .dash-kpis .dash-kpi:nth-child(8n+8) { --sf: #fdf0cf; --sc: #f8dc93; --st: #8a5a00; }
+    html body .dash-todo .todo-item:nth-child(8n+1) { --sf: #eadffa; --sc: #d2bdf3; --st: #5b2d9c; }
+    html body .dash-todo .todo-item:nth-child(8n+2) { --sf: #d9f2f2; --sc: #aee2e3; --st: #0b6b6e; }
+    html body .dash-todo .todo-item:nth-child(8n+3) { --sf: #fde8d4; --sc: #f9cda3; --st: #a04a00; }
+    html body .dash-todo .todo-item:nth-child(8n+4) { --sf: #eef1f5; --sc: #d3d9e2; --st: #4b5563; }
+    html body .dash-todo .todo-item:nth-child(8n+5) { --sf: #fde3e1; --sc: #f9bdb8; --st: #b3261e; }
+    html body .dash-todo .todo-item:nth-child(8n+6) { --sf: #fdf0cf; --sc: #f8dc93; --st: #8a5a00; }
+    html body .dash-todo .todo-item:nth-child(8n+7) { --sf: #dbe9fd; --sc: #b3d0fa; --st: #1558b0; }
+    html body .dash-todo .todo-item:nth-child(8n+8) { --sf: #dcf3e3; --sc: #b4e3c2; --st: #0f6b3a; }
+    html body .dash-meta .dm-item:nth-child(8n+1) { --sf: #fde8d4; --sc: #f9cda3; --st: #a04a00; }
+    html body .dash-meta .dm-item:nth-child(8n+2) { --sf: #eef1f5; --sc: #d3d9e2; --st: #4b5563; }
+    html body .dash-meta .dm-item:nth-child(8n+3) { --sf: #fde3e1; --sc: #f9bdb8; --st: #b3261e; }
+    html body .dash-meta .dm-item:nth-child(8n+4) { --sf: #fdf0cf; --sc: #f8dc93; --st: #8a5a00; }
+    html body .dash-meta .dm-item:nth-child(8n+5) { --sf: #dbe9fd; --sc: #b3d0fa; --st: #1558b0; }
+    html body .dash-meta .dm-item:nth-child(8n+6) { --sf: #dcf3e3; --sc: #b4e3c2; --st: #0f6b3a; }
+    html body .dash-meta .dm-item:nth-child(8n+7) { --sf: #eadffa; --sc: #d2bdf3; --st: #5b2d9c; }
+    html body .dash-meta .dm-item:nth-child(8n+8) { --sf: #d9f2f2; --sc: #aee2e3; --st: #0b6b6e; }
+    html body .dash-kpis .dash-kpi, html body .dash-todo .todo-item, html body .dash-meta .dm-item { background: var(--sf) !important; background-image: none !important; border: 1px solid rgba(0, 0, 0, .06) !important; border-radius: 14px !important; box-shadow: none !important; }
+    html body .dash-kpis .dash-kpi .dk-ic, html body .dash-todo .todo-item > i:first-child, html body .dash-todo .todo-item > span:first-child:has(> i), html body .dash-meta .dm-item > i:first-child, html body .dash-meta .dm-item > span:first-child:has(> i) { background: var(--sc) !important; background-image: none !important; color: var(--st) !important; box-shadow: none !important; }
+    html body .dash-kpis .dash-kpi .dk-ic i, html body .dash-todo .todo-item > span:first-child i, html body .dash-meta .dm-item > span:first-child i { color: var(--st) !important; }
+    html body .dash-todo .todo-item b { color: #202124 !important; } html body .dash-todo .todo-item:hover { filter: brightness(.97); }
+    html body .dash-meta { background: none !important; border: 0 !important; box-shadow: none !important; display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 12px !important; }
+    html body .card.dash-todo { background: none !important; border: 0 !important; box-shadow: none !important; }
+    html body .card.dash-todo > .card-header { background: none !important; border: 0 !important; padding: 6px 2px !important; }
+    html body .card.dash-todo > .card-body { padding: 4px 0 0 !important; }
+    html body .dash-sec { display: none !important; }
+}
+@media screen and (max-width: 760px) { html body .dash-meta { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
