@@ -58,3 +58,64 @@
     html body #msaTabs .mt-brand, html body #msaTabs .mt-brand *, html body #msaTabs .mt-brand-tx { color: #202124 !important; }
 }
 @media screen { html body .btn.btn-danger, html body [style*="background:#173f6f"] { background: #1558b0 !important; background-image: none !important; border-color: #1558b0 !important; } }   /* كبسة PDF: أزرق أغمق قليلاً لتتميّز عن «طباعة» */
+
+/* ===== 🟦 09/12/2026 — المدير اختار «3»: مربّعات بالصفحة الأولى + قائمة جانبية، «الرواتب نسخة عن شكل العلامات» ===== */
+@media screen {
+    .pt-c0 { --sf: #eef1f5; --sc: #d3d9e2; --st: #4b5563; }
+    .pt-c1 { --sf: #fde3e1; --sc: #f9bdb8; --st: #b3261e; }
+    .pt-c2 { --sf: #fdf0cf; --sc: #f8dc93; --st: #8a5a00; }
+    .pt-c3 { --sf: #dbe9fd; --sc: #b3d0fa; --st: #1558b0; }
+    .pt-c4 { --sf: #dcf3e3; --sc: #b4e3c2; --st: #0f6b3a; }
+    .pt-c5 { --sf: #eadffa; --sc: #d2bdf3; --st: #5b2d9c; }
+    .pt-c6 { --sf: #d9f2f2; --sc: #aee2e3; --st: #0b6b6e; }
+    .pt-c7 { --sf: #fde8d4; --sc: #f9cda3; --st: #a04a00; }
+    /* مربّعات الأبواب */
+    .pt-g { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 4px 0 18px; }
+    .pt-t { position: relative; display: flex; flex-direction: column; overflow: hidden; height: clamp(104px, 17vh, 150px); padding: 12px 14px; border-radius: 14px; background: var(--sf); border: 1px solid rgba(0, 0, 0, .06); text-decoration: none !important; color: #202124 !important; transition: box-shadow .15s, transform .15s; }
+    .pt-t::before { content: ""; position: absolute; width: 92px; height: 92px; border-radius: 50%; inset-inline-end: -28px; top: -32px; background: var(--sc); opacity: .65; }
+    .pt-t:hover { box-shadow: 0 4px 14px rgba(60, 64, 67, .22); transform: translateY(-2px); }
+    .pt-t .pt-tx { position: relative; display: flex; flex-direction: column; gap: 2px; max-width: 100%; }
+    .pt-t .pt-tx b { font-size: 15px; font-weight: 700; line-height: 1.2; color: #202124; text-align: start; unicode-bidi: plaintext; }
+    .pt-t .pt-tx small { font-size: 12.5px; color: #3c4043; line-height: 1.3; }
+    .pt-t .pt-i { position: absolute; inset-inline-end: 12px; bottom: 10px; font-size: 30px; color: var(--st); opacity: .9; }
+    .pt-t .pt-i.gov-ic { width: 44px; height: 44px; border-radius: 12px; opacity: 1; }
+    .pt-g.pt-pages { grid-template-columns: repeat(4, minmax(0, 1fr)); } .pt-g.pt-pages .pt-t { height: auto; min-height: 84px; padding-inline-end: 56px; } .pt-g.pt-pages .pt-t .pt-i { font-size: 24px; }
+    .pt-tete { display: flex; align-items: center; gap: 12px; margin: 2px 0 14px; padding: 10px 14px; border-radius: 14px; background: linear-gradient(90deg, var(--sf), #fff 70%); border-bottom: 3px solid var(--sc); font-size: 16px; font-weight: 700; color: #202124; }
+    .pt-tete .pt-ti { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; background: var(--sc); color: var(--st); font-size: 18px; }
+    .pt-tete .nl2 { display: inline-flex; flex-direction: column; line-height: 1.2; } .pt-tete .nl-ar { font-size: 12.5px; font-weight: 500; color: #5f6368; }
+    .pt-tete .pt-ret { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 10px; border-radius: 18px; background: #1a73e8; color: #fff !important; text-decoration: none !important; font-size: 13px; font-weight: 600; }
+    .pt-tete .pt-ret .nl-ar { color: #e3eefc; font-size: 11px; } html[dir=rtl] .pt-tete .pt-ret i { transform: scaleX(-1); }
+}
+@media screen and (max-width: 1199px) { .pt-g { grid-template-columns: repeat(4, minmax(0, 1fr)); } .pt-g.pt-pages { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media screen and (max-width: 760px) { .pt-g, .pt-g.pt-pages { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; } .pt-t .pt-tx b { font-size: 13.5px; } .pt-t .pt-tx small { font-size: 11.5px; } .pt-t .pt-i { font-size: 24px; } }
+/* القائمة الجانبية: الشريط فوق يصير عموداً ملوّناً على جهة البداية (شاشة عريضة وطويلة كفاية؛ وإلا يبقى فوق) */
+@media screen and (min-width: 1000px) and (min-height: 620px) {
+    html body .main-content { padding-inline-start: 108px !important; }
+    html body .main-content > .topbar { margin-inline-start: -108px !important; }
+    html body #msaTabs { position: fixed !important; top: var(--msa-topbar1-h, 91px) !important; bottom: 0 !important; inset-inline-start: 0 !important; inset-inline-end: auto !important; width: 108px !important; height: auto !important; flex-direction: column !important; flex-wrap: nowrap !important; align-items: center !important; justify-content: flex-start !important; gap: 0 !important; padding: 5px 0 !important; border-bottom: 0 !important; border-inline-end: 1px solid #e3e7ee !important; overflow: visible !important; }
+    html body #msaTabs .mt-brand, html body #msaTabs .mt-spacer, html body #msaTabs .mt-car { display: none !important; }
+    html body #msaTabs > .mt-tab { width: 102px !important; flex: 0 0 auto !important; margin: 0 !important; }
+    html body #msaTabs .mt-tab.mt-home, html body #msaTabs .mt-btn { display: flex !important; flex-direction: column !important; align-items: center !important; width: 100% !important; height: auto !important; min-height: 0 !important; padding: 2px 1px 3px !important; gap: 0 !important; border-radius: 12px !important; }
+    html body #msaTabs .mt-tab > i.fas, html body #msaTabs .mt-btn > i.fas:not(.mt-car) { width: 44px !important; min-width: 44px !important; height: 22px !important; font-size: 12px !important; border-radius: 11px !important; }
+    html body #msaTabs .mt-btn > i.gov-ic { width: 24px !important; min-width: 24px !important; height: 24px !important; border-radius: 8px !important; }
+    html body #msaTabs > .mt-tab > .nl2, html body #msaTabs .mt-btn > .nl2 { align-items: center !important; text-align: center !important; gap: 0 !important; }
+    html body #msaTabs > .mt-tab > .nl2 .nl-fr, html body #msaTabs .mt-btn > .nl2 .nl-fr { font-size: 10.5px !important; line-height: 1.1 !important; white-space: nowrap !important; }
+    html body #msaTabs > .mt-tab > .nl2 .nl-ar, html body #msaTabs .mt-btn > .nl2 .nl-ar { font-size: 9.5px !important; line-height: 1.15 !important; white-space: nowrap !important; }
+    html body #msaTabs .mt-drop, html body #msaTabs .mt-drop.flip { top: 0 !important; bottom: auto !important; inset-inline-start: 100% !important; inset-inline-end: auto !important; border-radius: 14px !important; border-top-width: 1px !important; max-height: calc(100vh - var(--msa-topbar1-h, 91px) - 16px) !important; overflow-y: auto !important; }
+    html body #msaTabs > .mt-tab:nth-child(n+8) .mt-drop { top: auto !important; bottom: 0 !important; }
+    html body #msaTabs .mt-side { margin-top: 2px !important; height: 24px !important; } html body #msaTabs > .mt-tab { height: auto !important; min-height: 0 !important; }
+}
+@media screen and (min-width: 1000px) and (min-height: 820px) {
+    html body #msaTabs .mt-tab.mt-home, html body #msaTabs .mt-btn { padding: 5px 1px 6px !important; gap: 2px !important; }
+    html body #msaTabs .mt-tab > i.fas, html body #msaTabs .mt-btn > i.fas:not(.mt-car) { width: 54px !important; height: 32px !important; font-size: 15px !important; border-radius: 16px !important; }
+    html body #msaTabs .mt-btn > i.gov-ic { width: 34px !important; min-width: 34px !important; height: 34px !important; }
+    html body #msaTabs > .mt-tab > .nl2 .nl-fr, html body #msaTabs .mt-btn > .nl2 .nl-fr { font-size: 11px !important; } html body #msaTabs > .mt-tab > .nl2 .nl-ar, html body #msaTabs .mt-btn > .nl2 .nl-ar { font-size: 10px !important; }
+}
+@media screen and (min-width: 1000px) and (min-height: 620px) and (max-height: 699px) {   /* لابتوب 1366×768: كل الأبواب تكفي بلا نزول */
+    html body #msaTabs { padding: 2px 0 !important; }
+    html body #msaTabs .mt-tab.mt-home, html body #msaTabs .mt-btn { padding: 1px 1px 2px !important; }
+    html body #msaTabs .mt-tab > i.fas, html body #msaTabs .mt-btn > i.fas:not(.mt-car) { height: 19px !important; font-size: 11px !important; }
+    html body #msaTabs .mt-btn > i.gov-ic { width: 20px !important; min-width: 20px !important; height: 20px !important; }
+    html body #msaTabs > .mt-tab > .nl2 .nl-fr, html body #msaTabs .mt-btn > .nl2 .nl-fr { font-size: 10px !important; line-height: 1.05 !important; } html body #msaTabs > .mt-tab > .nl2 .nl-ar, html body #msaTabs .mt-btn > .nl2 .nl-ar { font-size: 9px !important; line-height: 1.1 !important; }
+    html body #msaTabs .mt-side { height: 20px !important; margin-top: 1px !important; }
+}

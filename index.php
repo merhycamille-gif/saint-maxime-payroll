@@ -95,6 +95,10 @@ if (viewerCanSeePage('attestations.php')) {
 $hideExportToolbar = true;
 
 include __DIR__ . '/includes/header.php';
+/* 🎨 09/12/2026: مربّعات الأبواب (كبرنامج العلامات). ?porte=N = صفحات الباب وحدها، بلا لوحة القيادة */
+require_once __DIR__ . '/includes/portes.php';
+if (isset($_GET['porte']) && isset(($GLOBALS['msaPortes'] ?? [])[(int)$_GET['porte']])) { msaPortesRender((int)$_GET['porte']); include __DIR__ . '/includes/footer.php'; exit; }
+msaPortesRender(null);
 ?>
 
 <?php

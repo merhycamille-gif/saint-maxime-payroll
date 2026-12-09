@@ -893,6 +893,8 @@ document.addEventListener('submit', function (e) {
                    . '<div class="mt-drop' . (!empty($__g['wide']) ? ' mt-wide' : ($__n > 7 ? ' mt-cols' : '')) . '"><div class="mt-drop-hd"><i class="fas ' . ($__tabIcons[$__g['fr']] ?? 'fa-folder') . '"></i> <span dir="ltr">' . e($__g['fr']) . '</span> <span class="mt-hd-ar">' . e($__g['ar']) . '</span></div><div class="mt-links">' . $__g['links'] . '</div></div>'
                    . '</div>';
             }
+            /* 🎨 09/12/2026: نفس الأبواب تُعرض مربّعات بالصفحة الأولى (includes/portes.php) */
+            $GLOBALS['msaPortes'] = []; foreach ($__groups as $__g) { if (trim(strip_tags($__g['links'])) === '' && !preg_match('~<a ~', $__g['links'])) continue; $GLOBALS['msaPortes'][] = ['fr' => $__g['fr'], 'ar' => $__g['ar'], 'icon' => $__tabIcons[$__g['fr']] ?? 'fa-folder', 'links' => $__g['links']]; }
             echo '<span class="mt-spacer"></span>';
             echo '<button type="button" class="mt-side" onclick="window.msaSideToggle&&msaSideToggle()" title="إظهار / إخفاء العامود الجانبي"><i class="fas fa-table-columns"></i></button>';
             echo '</nav>';
