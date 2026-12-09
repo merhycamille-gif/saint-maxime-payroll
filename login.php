@@ -103,6 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="apple-touch-icon" href="<?= BASE_URL ?><?= $su !== '' ? 'icon.php' . $suQs . '&s=192' : 'assets/img/icon-192.png' ?>">
     <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('<?= BASE_URL ?>sw.js').catch(function () {});</script>
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/app.css?v=<?= @filemtime(__DIR__ . '/assets/css/app.css') ?: '1' ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/soigne.css?v=<?= @filemtime(__DIR__ . '/assets/css/soigne.css') ?: '1' ?>"><!-- الشكل الجديد 09/12/2026 — حذف هذا السطر = صفحة الدخول كما كانت -->
     <style>
     /* زرّ «تثبيت على الهاتف»: يظهر على الهاتف فقط ويختفي حين يُفتح البرنامج كتطبيق مركَّب */
     #installApp{display:none;margin-top:14px;width:100%;background:#fff;color:#0a2240;border:1px solid #c9a961;border-radius:8px;padding:10px;font-size:14px;font-weight:600;cursor:pointer}

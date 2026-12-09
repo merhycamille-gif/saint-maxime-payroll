@@ -186,3 +186,28 @@
     html body .msa-tabs#msaTabs { display: flex !important; }
     html body .topbar .menu-toggle { display: none !important; }
 }
+
+/* ===== 🟦 09/12/2026 «كمل كل شي» — تبويبات ملفّ الموظّف بألوان فاتحة كالعلامات + صفحة الدخول ===== */
+@media screen {
+    html body #empForm .tabs.emp-tabs > .tab:nth-child(8n+1) { --sf: #fdf0cf; --sc: #f8dc93; --st: #8a5a00; }
+    html body #empForm .tabs.emp-tabs > .tab:nth-child(8n+2) { --sf: #dbe9fd; --sc: #b3d0fa; --st: #1558b0; }
+    html body #empForm .tabs.emp-tabs > .tab:nth-child(8n+3) { --sf: #dcf3e3; --sc: #b4e3c2; --st: #0f6b3a; }
+    html body #empForm .tabs.emp-tabs > .tab:nth-child(8n+4) { --sf: #eadffa; --sc: #d2bdf3; --st: #5b2d9c; }
+    html body #empForm .tabs.emp-tabs > .tab:nth-child(8n+5) { --sf: #d9f2f2; --sc: #aee2e3; --st: #0b6b6e; }
+    html body #empForm .tabs.emp-tabs > .tab:nth-child(8n+6) { --sf: #fde8d4; --sc: #f9cda3; --st: #a04a00; }
+    html body #empForm .tabs.emp-tabs > .tab:nth-child(8n+7) { --sf: #eef1f5; --sc: #d3d9e2; --st: #4b5563; }
+    html body #empForm .tabs.emp-tabs > .tab:nth-child(8n+8) { --sf: #fde3e1; --sc: #f9bdb8; --st: #b3261e; }
+    html body #empForm .tabs.emp-tabs > .tab { background: var(--sf) !important; background-image: none !important; color: #202124 !important; border: 1px solid rgba(0, 0, 0, .06) !important; border-bottom: 3px solid transparent !important; box-shadow: none !important; opacity: 1 !important; outline: 0 !important; }
+    html body #empForm .tabs.emp-tabs > .tab .t-fr, html body #empForm .tabs.emp-tabs > .tab .t-ar { color: #202124 !important; }
+    html body #empForm .tabs.emp-tabs > .tab:hover { background: var(--sc) !important; }
+    html body #empForm .tabs.emp-tabs > .tab.active { background: var(--sc) !important; border-bottom-color: var(--st) !important; font-weight: 700 !important; }
+    html body #empForm .tabs.emp-tabs > .et-school { background: #e8f0fe !important; background-image: none !important; color: #1558b0 !important; border: 1px solid #c6dafc !important; box-shadow: none !important; }
+    html body #empForm .tabs.emp-tabs > .et-school * { color: #1558b0 !important; }
+    /* صفحة الدخول */
+    html body .login-page { background: #f7f9fc !important; background-image: radial-gradient(circle at 12% 18%, #dbe9fd 0, transparent 34%), radial-gradient(circle at 88% 14%, #fdf0cf 0, transparent 30%), radial-gradient(circle at 82% 88%, #dcf3e3 0, transparent 34%), radial-gradient(circle at 14% 86%, #fde3e1 0, transparent 30%) !important; }
+    html body .login-page::before, html body .login-page::after { display: none !important; }
+    html body .login-box { border: 1px solid #e3e8ef !important; box-shadow: 0 12px 36px rgba(26, 115, 232, .12) !important; }
+    html body .login-header { background: linear-gradient(135deg, #dbe9fd, #eadffa) !important; color: #202124 !important; border: 0 !important; }
+    html body .login-header h1, html body .login-header h2, html body .login-header p, html body .login-header div, html body .login-header span { color: #202124 !important; text-shadow: none !important; }
+    html body .login-header .login-logo { box-shadow: 0 6px 18px rgba(26, 115, 232, .18) !important; }
+}
