@@ -169,6 +169,7 @@ $secIcon = $sectionIcons[$sec] ?? 'fa-gauge-high';
 
     <!-- App CSS -->
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/app.css?v=<?= @filemtime(__DIR__ . '/../assets/css/app.css') ?: '1' ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/soigne.css?v=<?= @filemtime(__DIR__ . '/../assets/css/soigne.css') ?: '1' ?>"><?php /* 🎨 09/12/2026 «مرتّب بدون عجقات» — حذف هذا السطر = الشكل كما كان */ ?>
 </head>
 <body class="<?= $lang === 'ar' ? 'rtl' : '' ?><?= !empty($docFocus) ? ' doc-view' : '' ?><?= $currentPage !== '' ? ' page-' . e(preg_replace('/[^a-z0-9_-]/', '', $currentPage)) : '' ?>" data-totals-rowsum="<?= function_exists('totalsRowSum') && totalsRowSum() ? '1' : '0' ?>" data-totals-group="<?= function_exists('totalsGroup') && totalsGroup() ? '1' : '0' ?>" data-totals-cols="<?= !function_exists('totalsCols') || totalsCols() ? '1' : '0' ?>">
 <script>/* v2026: القائمة الجانبية مفتوحة بعناوينها دائماً (طلبه: «العامود اللي عالشمال اللي فيه العناوين يضلّ ظاهر») — Ctrl+B/الدبّوس يطويها لشريط أيقونات */try{if(localStorage.getItem('msa_nav_pinned')!=='0')document.body.classList.add('nav-pinned');}catch(e){}

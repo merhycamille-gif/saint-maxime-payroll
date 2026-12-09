@@ -1,0 +1,17 @@
+/* 🎨 09/12/2026 — «مرتّب بدون عجقات» (المدير: نفس تحسين برنامج العلامات، بلا خراب، ويرجع كما كان إن لم يعجبه)
+   ملفّ شكل واحد فوق app.css — الشاشة فقط. لا يغيّر صفحة ولا حساباً ولا ورقة مطبوعة.
+   🔙 الرجوع كما كان = حذف سطر <link … soigne.css> من includes/header.php (أو حذف هذا الملفّ). */
+@media screen and (min-width: 1000px) {
+    /* 1) الشريط الكحلي أقصر: أيقونات 34 بدل 48، فيربح المحتوى ~45px من ارتفاع الشاشة */
+    #msaTabs .mt-tab > i.fas, #msaTabs .mt-btn > i.fas:not(.mt-car), #msaTabs .mt-brand-ic { width: 34px !important; height: 34px !important; min-width: 34px !important; font-size: 15px !important; border-radius: 10px !important; }
+    #msaTabs .mt-brand-ic img { max-width: 100% !important; max-height: 100% !important; }
+    #msaTabs .mt-tab.mt-home, #msaTabs .mt-btn { padding: 4px 7px !important; gap: 6px !important; }
+    #msaTabs .mt-brand { padding: 4px 10px 4px 2px !important; }
+}
+@media screen {
+    /* 2) الجداول: السطر يتلوّن بهدوء عند المرور عليه (لا تغيير بالأرقام ولا بالأعمدة) */
+    .main-content table tbody tr { transition: background-color .1s; }
+    .main-content table:not(.no-hover) tbody tr:hover > td { background-color: #eef4fd !important; }
+    /* 3) الخانات: إضاءة زرقاء هادئة حول الخانة التي يُكتب فيها */
+    .main-content :is(input[type=text], input[type=search], input[type=number], input[type=date], input[type=month], input[type=email], input[type=tel], input:not([type]), select, textarea):focus { outline: none !important; border-color: #1a73e8 !important; box-shadow: 0 0 0 3px rgba(26, 115, 232, .16) !important; }
+}
