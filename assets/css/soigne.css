@@ -1,17 +1,60 @@
-/* 🎨 09/12/2026 — «مرتّب بدون عجقات» (المدير: نفس تحسين برنامج العلامات، بلا خراب، ويرجع كما كان إن لم يعجبه)
+/* 🎨 09/12/2026 — الرواتب بروح برنامج العلامات (المدير: «اتّفقنا تعملو متل العلامات وهيك عمول»، «مرتّب بدون عجقات»)
    ملفّ شكل واحد فوق app.css — الشاشة فقط. لا يغيّر صفحة ولا حساباً ولا ورقة مطبوعة.
+   يستبدل ألوان قسم msa-calm-2026-11-12 (الكحلي) بأزرق العلامات الفاتح؛ الأخضر (حفظ/Excel)، شعارات الدولة، وشارات الحالة كما هي.
    🔙 الرجوع كما كان = حذف سطر <link … soigne.css> من includes/header.php (أو حذف هذا الملفّ). */
+@media screen {
+    :root { --primary: #1a73e8; --primary-light: #4a90f0; --primary-dark: #1558b0; --ios-navy: #1a73e8; }
+    html body, html body .main-content, html body .app-layout, html body .page-content { background: #f7f9fc !important; }
+    /* الكبسات: أزرق العلامات، مدوّرة */
+    html body .btn.btn-primary, html body .btn.btn-info, html body .btn.btn-gold, html body .btn.btn-warning, html body .btn.btn-secondary, html body .page-content .btn.btn-light, html body .export-toolbar .btn.btn-primary, html body .export-toolbar .btn.btn-info, html body .export-toolbar .btn.btn-gold
+        { background: #1a73e8 !important; border-color: #1a73e8 !important; }
+    html body .btn.btn-primary:hover, html body .btn.btn-info:hover, html body .btn.btn-gold:hover, html body .btn.btn-warning:hover, html body .btn.btn-secondary:hover, html body .page-content .btn.btn-light:hover { background: #1558b0 !important; border-color: #1558b0 !important; }
+    html body .page-content .btn, html body .export-toolbar .btn { border-radius: 20px !important; }
+    html body .topbar > div:first-child > div > span:first-child { background: #1a73e8 !important; }
+    /* الشريط فوق: أبيض، وكل باب بأيقونة ملوّنة فاتحة (نفس ألوان القائمة الجانبية بالعلامات) */
+    html body #msaTabs { background: #fff !important; border-bottom: 1px solid #e3e7ee !important; }
+    html body #msaTabs .mt-tab, html body #msaTabs .mt-btn, html body #msaTabs .mt-brand, html body #msaTabs .nl-fr, html body #msaTabs .mt-brand-tx { color: #202124 !important; text-shadow: none !important; }
+    html body #msaTabs .nl-ar { color: #5f6368 !important; } html body #msaTabs .mt-car { color: #80868b !important; }
+    html body #msaTabs .mt-tab > i.fas:not(.gov-ic), html body #msaTabs .mt-btn > i.fas:not(.gov-ic):not(.mt-car) { background: var(--sf, #eef1f5) !important; color: var(--st, #4b5563) !important; border: 0 !important; }
+    html body #msaTabs .gov-ic { border: 1px solid #e3e7ee !important; }
+    html body #msaTabs .mt-tab:hover > i.fas:not(.gov-ic), html body #msaTabs .mt-btn:hover > i.fas:not(.gov-ic):not(.mt-car), html body #msaTabs .mt-tab.active > i.fas:not(.gov-ic), html body #msaTabs .mt-tab.active .mt-btn > i.fas:not(.gov-ic):not(.mt-car) { background: var(--sc, #d3d9e2) !important; }
+    html body #msaTabs .mt-tab.active, html body #msaTabs .mt-tab.active > .mt-btn { background: var(--sf, #eef1f5) !important; border-radius: 12px !important; border-bottom-color: transparent !important; box-shadow: none !important; }
+    html body #msaTabs .mt-tab.active .nl-fr { font-weight: 700 !important; }
+    html body #msaTabs .mt-side { background: #eef1f5 !important; color: #3c4043 !important; border-color: #e3e7ee !important; } html body #msaTabs .mt-side * { color: #3c4043 !important; }
+    html body #msaTabs > .mt-tab:nth-child(2) { --sf: #eef1f5; --sc: #d3d9e2; --st: #4b5563; } html body:has(#msaTabs > .mt-tab.active:nth-child(2)) { --pgf: #eef1f5; --pgc: #d3d9e2; }
+    html body #msaTabs > .mt-tab:nth-child(3) { --sf: #fde3e1; --sc: #f9bdb8; --st: #b3261e; } html body:has(#msaTabs > .mt-tab.active:nth-child(3)) { --pgf: #fde3e1; --pgc: #f9bdb8; }
+    html body #msaTabs > .mt-tab:nth-child(4) { --sf: #fdf0cf; --sc: #f8dc93; --st: #8a5a00; } html body:has(#msaTabs > .mt-tab.active:nth-child(4)) { --pgf: #fdf0cf; --pgc: #f8dc93; }
+    html body #msaTabs > .mt-tab:nth-child(5) { --sf: #dbe9fd; --sc: #b3d0fa; --st: #1558b0; } html body:has(#msaTabs > .mt-tab.active:nth-child(5)) { --pgf: #dbe9fd; --pgc: #b3d0fa; }
+    html body #msaTabs > .mt-tab:nth-child(6) { --sf: #dcf3e3; --sc: #b4e3c2; --st: #0f6b3a; } html body:has(#msaTabs > .mt-tab.active:nth-child(6)) { --pgf: #dcf3e3; --pgc: #b4e3c2; }
+    html body #msaTabs > .mt-tab:nth-child(7) { --sf: #eadffa; --sc: #d2bdf3; --st: #5b2d9c; } html body:has(#msaTabs > .mt-tab.active:nth-child(7)) { --pgf: #eadffa; --pgc: #d2bdf3; }
+    html body #msaTabs > .mt-tab:nth-child(8) { --sf: #d9f2f2; --sc: #aee2e3; --st: #0b6b6e; } html body:has(#msaTabs > .mt-tab.active:nth-child(8)) { --pgf: #d9f2f2; --pgc: #aee2e3; }
+    html body #msaTabs > .mt-tab:nth-child(9) { --sf: #fde8d4; --sc: #f9cda3; --st: #a04a00; } html body:has(#msaTabs > .mt-tab.active:nth-child(9)) { --pgf: #fde8d4; --pgc: #f9cda3; }
+    html body #msaTabs > .mt-tab:nth-child(10) { --sf: #eef1f5; --sc: #d3d9e2; --st: #4b5563; } html body:has(#msaTabs > .mt-tab.active:nth-child(10)) { --pgf: #eef1f5; --pgc: #d3d9e2; }
+    html body #msaTabs > .mt-tab:nth-child(11) { --sf: #fde3e1; --sc: #f9bdb8; --st: #b3261e; } html body:has(#msaTabs > .mt-tab.active:nth-child(11)) { --pgf: #fde3e1; --pgc: #f9bdb8; }
+    html body #msaTabs > .mt-tab:nth-child(12) { --sf: #fdf0cf; --sc: #f8dc93; --st: #8a5a00; } html body:has(#msaTabs > .mt-tab.active:nth-child(12)) { --pgf: #fdf0cf; --pgc: #f8dc93; }
+    html body #msaTabs > .mt-tab:nth-child(13) { --sf: #dbe9fd; --sc: #b3d0fa; --st: #1558b0; } html body:has(#msaTabs > .mt-tab.active:nth-child(13)) { --pgf: #dbe9fd; --pgc: #b3d0fa; }
+    html body #msaTabs > .mt-tab:nth-child(14) { --sf: #dcf3e3; --sc: #b4e3c2; --st: #0f6b3a; } html body:has(#msaTabs > .mt-tab.active:nth-child(14)) { --pgf: #dcf3e3; --pgc: #b4e3c2; }
+    /* رأس الصفحة: خطّ بلون بابها */
+    html body .topbar { border-bottom: 3px solid var(--pgc, #e3e7ee) !important; background: linear-gradient(90deg, var(--pgf, #fff), #fff 40%) !important; }
+    html body[dir=rtl] .topbar { background: linear-gradient(270deg, var(--pgf, #fff), #fff 40%) !important; }
+    /* الجداول: السطر يتلوّن بهدوء عند المرور عليه */
+    .main-content table tbody tr { transition: background-color .1s; }
+    .main-content table:not(.no-hover) tbody tr:hover > td { background-color: #eef4fd !important; }
+    /* الخانات: إضاءة زرقاء هادئة حول الخانة التي يُكتب فيها */
+    .main-content :is(input[type=text], input[type=search], input[type=number], input[type=date], input[type=month], input[type=email], input[type=tel], input:not([type]), select, textarea):focus { outline: none !important; border-color: #1a73e8 !important; box-shadow: 0 0 0 3px rgba(26, 115, 232, .16) !important; }
+}
 @media screen and (min-width: 1000px) {
-    /* 1) الشريط الكحلي أقصر: أيقونات 34 بدل 48، فيربح المحتوى ~45px من ارتفاع الشاشة */
+    /* الشريط أقصر: أيقونات 34 بدل 48 */
     #msaTabs .mt-tab > i.fas, #msaTabs .mt-btn > i.fas:not(.mt-car), #msaTabs .mt-brand-ic { width: 34px !important; height: 34px !important; min-width: 34px !important; font-size: 15px !important; border-radius: 10px !important; }
     #msaTabs .mt-brand-ic img { max-width: 100% !important; max-height: 100% !important; }
     #msaTabs .mt-tab.mt-home, #msaTabs .mt-btn { padding: 4px 7px !important; gap: 6px !important; }
     #msaTabs .mt-brand { padding: 4px 10px 4px 2px !important; }
+    #msaTabs { padding-top: 3px !important; padding-bottom: 3px !important; }
 }
+
 @media screen {
-    /* 2) الجداول: السطر يتلوّن بهدوء عند المرور عليه (لا تغيير بالأرقام ولا بالأعمدة) */
-    .main-content table tbody tr { transition: background-color .1s; }
-    .main-content table:not(.no-hover) tbody tr:hover > td { background-color: #eef4fd !important; }
-    /* 3) الخانات: إضاءة زرقاء هادئة حول الخانة التي يُكتب فيها */
-    .main-content :is(input[type=text], input[type=search], input[type=number], input[type=date], input[type=month], input[type=email], input[type=tel], input:not([type]), select, textarea):focus { outline: none !important; border-color: #1a73e8 !important; box-shadow: 0 0 0 3px rgba(26, 115, 232, .16) !important; }
+    /* ما كان كحلياً صريحاً (اختيارات مفعَّلة، شارة الشهر الجاري، كبسات الحذف/PDF) ⇒ أزرق العلامات */
+    html body .school-checks .chk:has(input:checked), html body .att-opts .att-row label:has(input:checked), html body .salcomp-bar .scb-opt:has(input:checked), html body .school-checks.scb-tiles .chk:has(input:checked), html body .school-checks.att-type-checks .chk:has(input:checked), html body .school-checks.att-lang-checks .chk:has(input:checked), html body .school-strip .ss-chip.on, html body .mp-months .mo.cur .st, html body .mp-alert.dn i, html body .btn[style*="#991b1b"], html body .btn[style*="#e11d48"], html body .btn[style*="#b91c1c"], html body .btn[style*="#dc2626"] { background: #1a73e8 !important; background-image: none !important; border-color: #1a73e8 !important; }
+    html body #msaTabs .mt-brand, html body #msaTabs .mt-brand *, html body #msaTabs .mt-brand-tx { color: #202124 !important; }
 }
+@media screen { html body .btn.btn-danger, html body [style*="background:#173f6f"] { background: #1558b0 !important; background-image: none !important; border-color: #1558b0 !important; } }   /* كبسة PDF: أزرق أغمق قليلاً لتتميّز عن «طباعة» */
