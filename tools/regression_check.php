@@ -9856,7 +9856,7 @@ check('🚀 التقارير تقيس الطباعة عند الحاجة فقط 
  *      وأي كتابة على سجلّ الدرجات تُسقط التحميل (msaGhBulkDrop). المسار الأصلي (سؤال لكل موظف) باقٍ للـPOST والـCLI.
  * =================================================================== */
 $fn227 = (string)file_get_contents($PROJ . '/includes/functions.php'); $pc227 = (string)file_get_contents($PROJ . '/includes/payroll_calculator.php');
-$ok227 = strpos($fn227, "\$fdM['kids_all'] = [\$kAll, \$sAll];") !== false
+$ok227 = strpos($fn227, "\$fdM['kids_all'] = [\$kAll, \$sAll, \$xAll];") !== false
     && strpos($fn227, "\$mcK = 'mofcum|' . \$y;") !== false
     && strpos($fn227, 'function msaGhBulkDrop(): void {') !== false
     && strpos($fn227, 'SELECT SUM(taxable_base_lbp) tb, COUNT(DISTINCT month) mcnt FROM monthly_salaries') !== false   // المسار الأصلي باقٍ
@@ -9864,6 +9864,29 @@ $ok227 = strpos($fn227, "\$fdM['kids_all'] = [\$kAll, \$sAll];") !== false
     && substr_count($pc227, "if (function_exists('msaGhBulkDrop')) msaGhBulkDrop(); ") >= 10
     && strpos($pc227, "FROM employee_grade_history WHERE employee_id=? AND law_reference='344'") !== false;
 check('🚀 تحميل جماعي بالطلب (أولاد/أزواج/أساس الدولار/خاضع السنة/درجات 344 واليدوية) بدل سؤال لكل موظف — GET فقط (2026-10-02)', $ok227);
+
+/* =====================================================================
+ * 📅👶 (10/12/2026 «بدي يكون في تاريخ من اي تاريخ بلش طبقو» + «اذا ما عنا ما منزلو» + المادة 31): قواعد تنزيل الأولاد المشدَّدة
+ *      تسري فقط من «من شهر» بملف الموظف (family_deduction_from)؛ قبله الحساب القديم بالحرف. المصدر الواحد familyDeductionChildState.
+ * =================================================================== */
+$Sfd = fn($kid, $pr, $d) => familyDeductionChildState($kid, $pr, $d);
+$okFd = $Sfd([1, '2015-05-01', ''], [], '2027-01-01') === [true, 'minor']
+    && $Sfd([1, '2009-01-01', 'M'], [], '2027-01-01')[0] === false && $Sfd([1, '2009-01-02', 'M'], [], '2027-01-01')[0] === true
+    && $Sfd([1, '2006-06-01', 'M'], [], '2027-01-01') === [false, 'need_univ']
+    && $Sfd([1, '2006-06-01', 'M'], ['1|2026-2027' => 'univ'], '2027-01-01') === [true, 'univ']
+    && $Sfd([1, '2006-06-01', 'M'], ['1|2025-2026' => 'univ'], '2027-01-01')[0] === false
+    && $Sfd([1, '2006-06-01', 'M'], ['1|2026-2027' => 'univ'], '2027-10-01')[0] === false
+    && $Sfd([1, '2002-01-01', 'M'], ['1|2026-2027' => 'univ'], '2027-01-01') === [false, 'over25']
+    && $Sfd([2, '1996-06-01', 'F'], ['2|2026-2027' => 'extrait'], '2027-01-01') === [true, 'fille']
+    && $Sfd([2, '2007-06-01', 'F'], [], '2027-01-01') === [false, 'need_extrait']
+    && $Sfd([3, '2000-06-01', ''], [], '2027-01-01') === [false, 'need_sexe']
+    && familyDeductionChildrenStrict(['from' => '2027-01-01', 'kids' => [[1, '2015-05-01', ''], [2, '1996-06-01', 'F'], [3, '2006-06-01', 'M']], 'proofs' => ['3|2026-2027' => 'univ']], '2027-02-01') === 2;
+$fnFd = (string)file_get_contents($PROJ . '/includes/functions.php');
+$okFd = $okFd && strpos($fnFd, "if (is_array(\$fdX ?? null) && !empty(\$fdX['from']) && (string)\$asOf >= (string)\$fdX['from'] && preg_match('/^(marie|veuf|divorce)/', \$socialStatus, \$mPre)) {") !== false
+    && strpos($fnFd, "elseif (\$fdKids && preg_match('/^(marie|veuf|divorce)/', \$socialStatus, \$mPre)) {") !== false   // الحساب القديم باقٍ لما قبل التاريخ
+    && strpos((string)file_get_contents($PROJ . '/includes/header.php'), 'healFamilyDeductionFrom20261210();') !== false
+    && strpos((string)file_get_contents($PROJ . '/pages/tax_suggestions.php'), "\$act === 'set_fd_from'") !== false;
+check('📅👶 تنزيل الأولاد «من شهر»: تحت 18 / صبي 18–25 بإفادة جامعة للسنة / بنت 18+ بإخراج قيد للسنة / بلا تاريخ ولادة = لا تنزيل — وما قبل التاريخ كما هو (10/12/2026)', $okFd);
 
 /* =====================================================================
  * 228) ⚡ (2026-10-02 «ما بدي استثناء — كل البرنامج متل البرق»): كاش ببصمة الداتا (msaFpCacheGet/Put — GET فقط) لاقتراحات الملاك

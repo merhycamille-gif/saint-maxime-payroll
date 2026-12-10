@@ -495,7 +495,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['new', 'edit']))
         'eoc_includes_extra' => isset($_POST['eoc_includes_extra']) ? 1 : 0,
         'eoc_includes_prime_aide' => isset($_POST['eoc_includes_prime_aide']) ? 1 : 0,
         'family_allowance_spouse_lbp' => (int)str_replace(',', '', $_POST['family_allowance_spouse_lbp'] ?? 0),
-        'family_allowance_children_lbp' => (int)str_replace(',', '', $_POST['family_allowance_children_lbp'] ?? 0),
+        // 🧒× (10/12/2026) مبلغ الولد الواحد × عدد الأولاد = تعويض الأولاد (الخادم هو المرجع؛ بلا مبلغ للولد يبقى المجموع المكتوب كما هو)
+        'family_allowance_per_child_lbp' => (($pc0 = max(0, (int)str_replace(',', '', $_POST['family_allowance_per_child_lbp'] ?? 0))) > 0 ? $pc0 : null),
+        'family_allowance_children_lbp' => $pc0 > 0 ? $pc0 * max(0, (int)($_POST['number_of_children'] ?? 0)) : (int)str_replace(',', '', $_POST['family_allowance_children_lbp'] ?? 0),
         // 👨‍👩‍👧 مدّة التعويض العائلي «من شهر ← إلى شهر» (2026-09-20) — input type=month يرسل YYYY-MM ⇒ أوّل الشهر
         // 👫 مدّتان مستقلّتان: الزوجة / الأولاد (2026-09-20 مساءً)
         'family_allowance_spouse_from'   => (preg_match('/^(\d{4})-(\d{2})$/', (string)($_POST['family_allowance_spouse_from'] ?? ''), $mF1) ? $mF1[1] . '-' . $mF1[2] . '-01' : null),
@@ -1418,7 +1420,7 @@ $employee = [
     'tax_subject' => 1, 'apply_family_deduction' => 1, 'tax_includes_echelon' => 1, 'tax_includes_extra' => 1, 'tax_includes_prime_aide' => 1,
     'cnss_subject' => 1, 'cnss_includes_echelon' => 1, 'cnss_includes_extra' => 1, 'cnss_includes_prime_aide' => 1,
     'eoc_subject' => 1, 'eoc_includes_echelon' => 1, 'eoc_includes_extra' => 0, 'eoc_includes_prime_aide' => 0, 'eoc_half_salary_year' => null,
-    'family_allowance_spouse_lbp' => 0, 'family_allowance_children_lbp' => 0, 'family_allowance_spouse_from' => '', 'family_allowance_spouse_to' => '', 'family_allowance_children_from' => '', 'family_allowance_children_to' => '',
+    'family_allowance_spouse_lbp' => 0, 'family_allowance_children_lbp' => 0, 'family_allowance_per_child_lbp' => null, 'family_allowance_spouse_from' => '', 'family_allowance_spouse_to' => '', 'family_allowance_children_from' => '', 'family_allowance_children_to' => '',
     'count_spouse_allowance' => 1, 'count_children_allowance' => 1, 'grant_spouse_addition' => 0, 'grant_children_addition' => 0,
     'transport_daily_amount' => 0, 'transport_daily_currency' => 'LBP', 'transport_days_per_week' => 0, 'transport_weeks' => 4,
     'notes' => ''
@@ -2432,7 +2434,23 @@ if ($id > 0 && function_exists('protectPaidMonths') && protectPaidMonths($ppSyFo
                     </div>
                     <div class="form-group">
                         <label class="form-label">Allocation enfants (L.L) / تعويض الأولاد</label>
-                        <input type="number" name="family_allowance_children_lbp" class="form-control" value="<?= (int)$employee['family_allowance_children_lbp'] ?>" min="0">
+                        <?php $pcV = (int)($employee['family_allowance_per_child_lbp'] ?? 0); /* 🧒× 10/12/2026 */ ?>
+                        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+                            <span style="white-space:nowrap;font-weight:700">Par enfant / للولد الواحد</span>
+                            <input type="number" name="family_allowance_per_child_lbp" id="famPerChild" class="form-control" value="<?= $pcV ?: '' ?>" min="0" style="max-width:170px">
+                            <span style="white-space:nowrap;font-weight:700">× <span id="famNbKids"><?= (int)($employee['number_of_children'] ?? 0) ?></span> <small>ولد</small> =</span>
+                        </div>
+                        <input type="number" name="family_allowance_children_lbp" id="famChildrenTot" class="form-control" value="<?= (int)$employee['family_allowance_children_lbp'] ?>" min="0"<?= $pcV ? ' readonly style="background:#f1f5f9"' : '' ?>>
+                        <small style="display:block;color:var(--gray-500);margin-top:3px">اكتب مبلغ الولد الواحد والبرنامج بيضربه بعدد الأولاد (خانة «عدد الأولاد» بالوضع العائلي). فارغ = المجموع بيبقى متل ما هو مكتوب.</small>
+                        <script>
+                        (function(){ var pc=document.getElementById('famPerChild'), tot=document.getElementById('famChildrenTot'), nbS=document.getElementById('famNbKids'), nb=document.querySelector('input[name=number_of_children]');
+                            if(!pc||!tot) return;
+                            function upd(){ var n=nb?(parseInt(nb.value,10)||0):(parseInt(nbS.textContent,10)||0), v=parseInt(pc.value,10)||0; nbS.textContent=n;
+                                if(v>0){ tot.value=v*n; tot.readOnly=true; tot.style.background='#f1f5f9'; } else { tot.readOnly=false; tot.style.background=''; }
+                                tot.dispatchEvent(new Event('input',{bubbles:true})); }
+                            pc.addEventListener('input',upd); if(nb) nb.addEventListener('input',upd);
+                        })();
+                        </script>
                         <label class="d-flex justify-between align-center" style="margin-top:6px">
                             <span><strong>احتساب تعويض الأولاد</strong> / Compter
                                 <small style="display:block;color:var(--gray-500)">أدخِل المبلغ الكامل — <strong>لا يُقسَّم</strong> بين الزوجين (الذي يُقسَّم هو تنزيل الأولاد بالضريبة)</small></span>

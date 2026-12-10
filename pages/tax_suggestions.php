@@ -75,11 +75,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && canEdit()) {
         $nm = trim((string)($_POST['child_name'] ?? ''));
         $bd = $_POST['child_birth'] ?? '';
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $bd)) {
-            msaLookupFlush(); $db->prepare("INSERT IGNORE INTO employee_children (employee_id, child_name, birth_date, source) VALUES (?,?,?, 'manual')")
-               ->execute([$empId, ($nm !== '' ? $nm : null), $bd]);
+            $sx = in_array(($_POST['child_sexe'] ?? ''), ['M', 'F'], true) ? $_POST['child_sexe'] : null;   // 📅👶 10/12/2026
+            msaLookupFlush(); $db->prepare("INSERT IGNORE INTO employee_children (employee_id, child_name, birth_date, source, sexe) VALUES (?,?,?, 'manual', ?)")
+               ->execute([$empId, ($nm !== '' ? $nm : null), $bd, $sx]);
             $recalcFrom($empId);
             $_SESSION['flash_success'] = 'انضاف الولد — تنزيله يسقط تلقائياً من بلوغه 18 (' . formatDate(date('Y-m-d', strtotime($bd . ' +18 years'))) . ') / Enfant ajouté.';
         }
+    } elseif ($act === 'set_child_sexe' && $empOk) {
+        // 📅👶 (10/12/2026) صبي / بنت — يلزم بعد عمر 18 (صبي: إفادة جامعة لغاية 25 · بنت: إخراج قيد)
+        $sx = in_array(($_POST['val'] ?? ''), ['M', 'F'], true) ? $_POST['val'] : null;
+        msaLookupFlush(); $db->prepare("UPDATE employee_children SET sexe = ? WHERE id = ? AND employee_id = ?")->execute([$sx, (int)($_POST['child_id'] ?? 0), $empId]);
+        $recalcFrom($empId);
+        $_SESSION['flash_success'] = 'انحفظ وأُعيد الاحتساب / Enregistré et recalculé.';
+    } elseif ($act === 'set_fd_from' && $empOk) {
+        // 📅 «من أي تاريخ بلّش طبّقو»: من هذا الشهر وطالع تسري قواعد الأولاد المشدَّدة؛ ما قبله لا يتغيّر
+        $d = preg_match('/^(\d{4})-(\d{2})$/', (string)($_POST['fd_from'] ?? ''), $mm) ? $mm[1] . '-' . $mm[2] . '-01' : null;
+        msaLookupFlush(); $db->prepare("UPDATE employees SET family_deduction_from = ? WHERE id = ?")->execute([$d, $empId]);
+        $recalcFrom($empId);
+        $_SESSION['flash_success'] = $d ? 'انحفظ: قواعد تنزيل الأولاد تسري من ' . formatDate($d) . ' / Enregistré.' : 'انشال تاريخ البدء / Date effacée.';
+    } elseif ($act === 'add_proof' && $empOk) {
+        // 📎 إثبات السنة الدراسية الجارية: صبي ⇒ إفادة جامعة · بنت ⇒ إخراج قيد عائلي جديد. بلا ملفّ مرفوع لا يُسجَّل شيء.
+        $cid = (int)($_POST['child_id'] ?? 0);
+        $kid = $db->query("SELECT * FROM employee_children WHERE id = $cid AND employee_id = $empId")->fetch();
+        $f = $_FILES['proof'] ?? null; $ext = $f ? strtolower(pathinfo((string)$f['name'], PATHINFO_EXTENSION)) : '';
+        if ($kid && in_array($kid['sexe'] ?? '', ['M', 'F'], true) && $f && (int)($f['error'] ?? 4) === 0 && (int)$f['size'] > 0 && in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], true)) {
+            $dir = __DIR__ . '/../uploads/employees'; if (!is_dir($dir)) @mkdir($dir, 0777, true);
+            $name = 'emp' . $empId . '_child' . $cid . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+            if (@move_uploaded_file($f['tmp_name'], $dir . '/' . $name)) {
+                $sy = preg_match('/^\d{4}-\d{4}$/', (string)($_POST['sy'] ?? '')) ? $_POST['sy'] : currentSchoolYear();
+                msaLookupFlush(); $db->prepare("REPLACE INTO employee_child_proofs (child_id, school_year, kind, file, created_at) VALUES (?,?,?,?,NOW())")
+                   ->execute([$cid, $sy, $kid['sexe'] === 'M' ? 'univ' : 'extrait', 'uploads/employees/' . $name]);
+                $recalcFrom($empId);
+                $_SESSION['flash_success'] = 'انحفظت الورقة لسنة ' . $sy . ' وأُعيد الاحتساب / Document enregistré.';
+            } else $_SESSION['flash_error'] = 'تعذّر حفظ الملفّ / Échec de l’envoi.';
+        } else $_SESSION['flash_error'] = 'اختر ملفّاً (صورة أو PDF) وحدّد صبي/بنت أوّلاً / Fichier manquant.';
+    } elseif ($act === 'del_proof' && $empOk) {
+        msaLookupFlush(); $db->prepare("DELETE p FROM employee_child_proofs p JOIN employee_children c ON c.id = p.child_id WHERE p.id = ? AND c.employee_id = ?")->execute([(int)($_POST['proof_id'] ?? 0), $empId]);
+        $recalcFrom($empId);
+        $_SESSION['flash_success'] = 'انشالت الورقة وأُعيد الاحتساب / Document retiré.';
     } elseif ($act === 'del_child' && $empOk) {
         msaLookupFlush(); $db->prepare("DELETE FROM employee_children WHERE id = ? AND employee_id = ?")->execute([(int)($_POST['child_id'] ?? 0), $empId]);
         $recalcFrom($empId);
@@ -123,7 +156,7 @@ include __DIR__ . '/../includes/header.php';
  * الموحّد yearEmploymentFilter — كل موظفي السنة الدراسية المعروضة (العازب يظهر «كلا»). */
 [$tsYf, $tsYp] = yearEmploymentFilter(activeSchoolYear(), 'e.');
 $empsQ = $db->prepare("SELECT e.id, e.school_id, e.social_status, e.spouse_works, e.spouse_work_start_date,
-        COALESCE(e.apply_family_deduction,1) afd,
+        COALESCE(e.apply_family_deduction,1) afd, e.family_deduction_from fdf,
         COALESCE(e.grant_children_addition,0) gca, COALESCE(e.grant_spouse_addition,0) gsa,
         COALESCE(NULLIF(TRIM(CONCAT_WS(' ', e.first_name_ar, NULLIF(e.father_name_ar,''), e.last_name_ar)),''), TRIM(CONCAT(e.first_name_fr,' ',e.last_name_fr))) nm,
         s.name_ar school_name
@@ -135,6 +168,8 @@ $emps = $empsQ->fetchAll();
 $kidsByEmp = [];
 foreach ($db->query("SELECT * FROM employee_children ORDER BY birth_date") as $k) $kidsByEmp[(int)$k['employee_id']][] = $k;
 $today = date('Y-m-d');
+$proofsByChild = []; foreach ($db->query("SELECT * FROM employee_child_proofs ORDER BY school_year") as $pr) $proofsByChild[(int)$pr['child_id']][$pr['school_year']] = $pr;   // 📅👶 10/12/2026
+$FD_TXT = ['minor' => 'تحت 18', 'univ' => 'جامعة ✓', 'fille' => 'إخراج قيد ✓', 'need_univ' => 'ناقص إفادة جامعة', 'need_extrait' => 'ناقص إخراج قيد جديد', 'need_sexe' => 'حدّد صبي/بنت', 'over25' => 'فوق 25', 'no_dob' => 'بلا تاريخ', 'not_born' => '—'];
 $multiS = (count(activeSchoolIds()) !== 1);
 $canE = canEdit();
 /* زوج أزرار نعم/كلا (راديو يحفظ فوراً) */
@@ -149,7 +184,25 @@ $yesNo = function (string $act, int $empId, bool $on) use ($canE): string {
     return $h . '</form>';
 };
 $dash = '<span style="color:#94a3b8">—</span>';
+/* 📋 (10/12/2026) لائحة واحدة «ناقصهن شي»: فقط من يُعطى تنزيل الأولاد (نعم) وله «من شهر» — بلا تاريخ ولادة / صبي فوق 18 بلا إفادة / بنت 18+ بلا إخراج قيد. نفس مصدر الحساب. */
+$fdManque = [];
+foreach ($emps as $e0) {
+    if ((int)$e0['afd'] !== 1 || (int)$e0['gca'] !== 1 || !$e0['fdf'] || $e0['fdf'] < '1900-01-01' || !preg_match('/^(marie|veuf|divorce)/', (string)$e0['social_status'])) continue;
+    $as0 = max($today, (string)$e0['fdf']); $k0 = $kidsByEmp[(int)$e0['id']] ?? []; $pb = [];
+    if (!$k0) { if (preg_match('/_(\d)_enfant/', (string)$e0['social_status'], $m0)) $pb[] = 'ناقص تاريخ ولادة ' . $m0[1] . ' ' . ((int)$m0[1] === 1 ? 'ولد' : 'أولاد') . ' (أو إخراج قيد عائلي)'; }
+    else foreach ($k0 as $k1) { $pr1 = []; foreach ($proofsByChild[(int)$k1['id']] ?? [] as $sy1 => $p1) $pr1[(int)$k1['id'] . '|' . $sy1] = $p1['kind'];
+        $st1 = familyDeductionChildState([(int)$k1['id'], (string)$k1['birth_date'], strtoupper((string)($k1['sexe'] ?? ''))], $pr1, $as0);
+        if (in_array($st1[1], ['need_univ', 'need_extrait', 'need_sexe'], true)) $pb[] = ($k1['child_name'] ?: 'ولد') . ': ' . $FD_TXT[$st1[1]]; }
+    if ($pb) $fdManque[] = [$e0['nm'], $e0['school_name'], substr($e0['fdf'], 5, 2) . '/' . substr($e0['fdf'], 0, 4), implode(' · ', $pb)];
+}
 ?>
+<?php if ($fdManque): ?>
+<div class="card" style="border:2px solid #f59e0b"><div class="card-header" style="background:#fffbeb"><h3 style="color:#92400e"><span dir="ltr"><i class="fas fa-triangle-exclamation"></i> Abattement enfants — pièces manquantes (<?= count($fdManque) ?>)</span>
+    <div style="font-size:0.85em;font-weight:600">تنزيل الأولاد — ناقصهن شي (<?= count($fdManque) ?>): بلا هالورقة التنزيل عن الولد واقف من تاريخ البدء</div></h3></div>
+    <div class="card-body"><div class="report-table-wrap" dir="rtl"><table class="table" dir="rtl" style="font-size:12.5px"><thead><tr><th>الموظف</th><?php if ($multiS): ?><th>المدرسة</th><?php endif; ?><th>من شهر</th><th>الناقص</th></tr></thead><tbody>
+    <?php foreach ($fdManque as $fm): ?><tr><td style="font-weight:700"><?= e($fm[0]) ?></td><?php if ($multiS): ?><td><small><?= e($fm[1]) ?></small></td><?php endif; ?><td dir="ltr"><?= e($fm[2]) ?></td><td style="color:#b45309;font-weight:700"><?= e($fm[3]) ?></td></tr><?php endforeach; ?>
+    </tbody></table></div></div></div>
+<?php endif; ?>
 <div class="card">
     <div class="card-header"><h3>
         <span dir="ltr"><i class="fas fa-sliders"></i> Décisions d'abattement familial par enseignant/employé</span>
@@ -200,6 +253,13 @@ $dash = '<span style="color:#94a3b8">—</span>';
                 $fixedKids = 0;
                 if (!$kids && $hasSpouseCat && preg_match('/_(\d)_enfant/', $ss, $mk)) $fixedKids = (int)$mk[1];
                 $eligibleKids = $kids ? $activeKids : $fixedKids;
+                // 📅👶 (10/12/2026) «من شهر»: من هذا التاريخ وطالع العدد = القواعد المشدَّدة (نفس مصدر الحساب familyDeductionChildState)
+                $fdf = ($e2['fdf'] && $e2['fdf'] >= '1900-01-01') ? (string)$e2['fdf'] : null; $fdAsOf = $fdf ? max($today, $fdf) : $today; $fdSy = schoolYearOfMonth((int)substr($fdAsOf, 0, 4), (int)substr($fdAsOf, 5, 2));
+                $fdX = ['from' => $fdf, 'kids' => [], 'proofs' => []]; $fdState = [];
+                foreach ($kids as $k) { $fdX['kids'][] = [(int)$k['id'], (string)$k['birth_date'], strtoupper((string)($k['sexe'] ?? ''))]; foreach ($proofsByChild[(int)$k['id']] ?? [] as $sy0 => $pr0) $fdX['proofs'][(int)$k['id'] . '|' . $sy0] = $pr0['kind']; }
+                foreach ($fdX['kids'] as $kx) $fdState[$kx[0]] = familyDeductionChildState($kx, $fdX['proofs'], $fdAsOf);
+                $strictKids = min(5, count(array_filter($fdState, fn($x) => $x[0])));
+                if ($fdf && $today >= $fdf) $eligibleKids = $strictKids;
                 $sws = ($e2['spouse_work_start_date'] && $e2['spouse_work_start_date'] !== '0000-00-00') ? $e2['spouse_work_start_date'] : null;
                 $spouseWorks = ((int)$e2['spouse_works'] === 1) || ($sws !== null && $today >= $sws);
                 $dedAnnual = (int)familyDeductionAnnual($ss, $e2['spouse_works'], $e2['afd'], $today, $e2['gsa'], $e2['gca'], $id2);
@@ -223,16 +283,22 @@ $dash = '<span style="color:#94a3b8">—</span>';
                         <?php else: ?>
                             <div style="font-weight:800;font-size:1.05em;color:<?= $eligibleKids ? '#166534' : '#64748b' ?>">
                                 <?= $eligibleKids ?> <?= $eligibleKids === 1 ? 'ولد مستحقّ' : 'أولاد مستحقّون' ?>
-                                <?php if (!$kids && $fixedKids): ?><small style="font-weight:600;color:#94a3b8">(من وضعه العائلي — بلا تواريخ)</small><?php endif; ?>
+                                <?php if (!$kids && $fixedKids && !($fdf && $today >= $fdf)): ?><small style="font-weight:600;color:#94a3b8">(من وضعه العائلي — بلا تواريخ)</small><?php endif; ?>
                             </div>
+                            <?php if ($fdf): ?><div style="font-size:11.5px;font-weight:700;color:<?= ($fixedKids || $kids) && $strictKids < max($fixedKids, count($kids)) ? '#b45309' : '#166534' ?>">من <?= e(substr($fdf, 5, 2) . '/' . substr($fdf, 0, 4)) ?>: <?= $strictKids ?> <?= $strictKids === 1 ? 'ولد' : 'أولاد' ?> بالتنزيل<?= !$kids && $fixedKids ? ' — ناقص تواريخ الولادة' : '' ?></div><?php endif; ?>
                             <details style="margin-top:3px" ontoggle="tsOpen(this)"><summary style="cursor:pointer;color:#1F4E5F;font-weight:700"><small><?= $kids ? 'الأولاد بالتواريخ (' . count($kids) . ') ▾' : '+ سجّل الأولاد بتواريخهم ▾' ?></small></summary>
                             <template><div style="padding:4px 0 2px">
                             <?php foreach ($kids as $k):
                                 $b18 = date('Y-m-d', strtotime($k['birth_date'] . ' +18 years'));
                                 $stillMinor = $b18 > $today; ?>
                                 <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;<?= $stillMinor ? '' : 'color:#94a3b8' ?>">
-                                    <span><?= $stillMinor ? '🟢' : '⚪' ?> <strong><?= e($k['child_name'] ?: 'ولد') ?></strong>
-                                        <small><?= e(formatDate($k['birth_date'])) ?> → 18: <strong><?= e(formatDate($b18)) ?></strong><?= $stillMinor ? '' : ' (انتهى)' ?></small></span>
+                                    <?php $kSt = $fdState[(int)$k['id']] ?? [false, '']; $kSx = strtoupper((string)($k['sexe'] ?? '')); $kPr = $proofsByChild[(int)$k['id']][$fdSy] ?? null; ?>
+                                    <span><?= $stillMinor ? '🟢' : ($kSt[0] ? '🟢' : '⚪') ?> <strong><?= e($k['child_name'] ?: 'ولد') ?></strong>
+                                        <small><?= e(formatDate($k['birth_date'])) ?> → 18: <strong><?= e(formatDate($b18)) ?></strong><?= $stillMinor ? '' : ' · <b style="color:' . ($kSt[0] ? '#166534' : '#b45309') . '">' . e($FD_TXT[$kSt[1]] ?? '') . '</b>' ?></small></span>
+                                    <?php if ($canE): ?>
+                                    <form method="POST" style="display:inline"><?= csrfField() ?><input type="hidden" name="act" value="set_child_sexe"><input type="hidden" name="emp" value="<?= $id2 ?>"><input type="hidden" name="child_id" value="<?= (int)$k['id'] ?>">
+                                        <select name="val" onchange="this.form.submit()" style="padding:1px 4px;font-size:12px" title="صبي / بنت"><option value="">صبي/بنت؟</option><option value="M"<?= $kSx === 'M' ? ' selected' : '' ?>>صبي</option><option value="F"<?= $kSx === 'F' ? ' selected' : '' ?>>بنت</option></select></form>
+                                    <?php else: ?><small><?= $kSx === 'M' ? 'صبي' : ($kSx === 'F' ? 'بنت' : '') ?></small><?php endif; ?>
                                     <?php if ($canE): ?>
                                     <form method="POST" style="display:inline"><?= csrfField() ?>
                                         <input type="hidden" name="act" value="del_child"><input type="hidden" name="emp" value="<?= $id2 ?>"><input type="hidden" name="child_id" value="<?= (int)$k['id'] ?>">
@@ -240,12 +306,25 @@ $dash = '<span style="color:#94a3b8">—</span>';
                                     </form>
                                     <?php endif; ?>
                                 </div>
+                                <?php if (!$stillMinor && in_array($kSx, ['M', 'F'], true) && $kSt[1] !== 'over25'): /* 📎 ورقة السنة: صبي ⇒ إفادة جامعة · بنت ⇒ إخراج قيد */ ?>
+                                <div style="display:flex;gap:6px;align-items:center;margin:1px 0 5px;padding-inline-start:20px;font-size:11.5px">
+                                    <?php if ($kPr): ?><a href="<?= e(BASE_URL . $kPr['file']) ?>" target="_blank" style="font-weight:700">📎 <?= $kSx === 'M' ? 'إفادة جامعة' : 'إخراج قيد' ?> <?= e($fdSy) ?></a>
+                                        <?php if ($canE): ?><form method="POST" style="display:inline"><?= csrfField() ?><input type="hidden" name="act" value="del_proof"><input type="hidden" name="emp" value="<?= $id2 ?>"><input type="hidden" name="proof_id" value="<?= (int)$kPr['id'] ?>"><button class="btn btn-danger" style="padding:0 6px" onclick="return confirm('تُحذف الورقة ويوقف تنزيله لهذه السنة — أكيد؟')">✕</button></form><?php endif; ?>
+                                    <?php elseif ($canE): ?><form method="POST" enctype="multipart/form-data" style="display:flex;gap:4px;align-items:center"><?= csrfField() ?><input type="hidden" name="act" value="add_proof"><input type="hidden" name="emp" value="<?= $id2 ?>"><input type="hidden" name="child_id" value="<?= (int)$k['id'] ?>"><input type="hidden" name="sy" value="<?= e($fdSy) ?>">
+                                        <span style="color:#b45309;font-weight:700"><?= $kSx === 'M' ? 'إفادة جامعة' : 'إخراج قيد جديد' ?> <?= e($fdSy) ?>:</span><input type="file" name="proof" accept="image/*,.pdf" required style="max-width:170px;font-size:11px"><button class="btn btn-primary" style="padding:1px 8px">رفع</button></form>
+                                    <?php endif; ?>
+                                </div>
+                                <?php endif; ?>
                             <?php endforeach; ?>
                             <?php if ($canE): ?>
+                            <form method="POST" style="display:flex;gap:4px;margin-top:5px;align-items:center"><?= csrfField() ?><input type="hidden" name="act" value="set_fd_from"><input type="hidden" name="emp" value="<?= $id2 ?>">
+                                <small style="font-weight:700;white-space:nowrap">من شهر:</small><input type="month" name="fd_from" value="<?= e($fdf ? substr($fdf, 0, 7) : '') ?>" class="form-control" style="max-width:140px;padding:2px 6px;font-size:12px"><button class="btn btn-success" style="padding:2px 8px">حفظ</button>
+                            </form>
                             <form method="POST" style="display:flex;gap:4px;margin-top:5px"><?= csrfField() ?>
                                 <input type="hidden" name="act" value="add_child"><input type="hidden" name="emp" value="<?= $id2 ?>">
                                 <input type="text" name="child_name" class="form-control" placeholder="اسم الولد" style="max-width:95px;padding:2px 6px;font-size:12px">
                                 <input type="date" name="child_birth" class="form-control" required style="max-width:125px;padding:2px 6px;font-size:12px">
+                                <select name="child_sexe" class="form-control" style="max-width:70px;padding:2px 4px;font-size:12px"><option value="">—</option><option value="M">صبي</option><option value="F">بنت</option></select>
                                 <button class="btn btn-primary" style="padding:2px 8px">+ ولد</button>
                             </form>
                             <?php endif; ?>

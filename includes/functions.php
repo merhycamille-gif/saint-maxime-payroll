@@ -1406,6 +1406,8 @@ function ensureFamilyAllowanceDateColumns(): void {
         if (!msaHasCol($db, 'employees', 'family_allowance_to')) {
             $db->exec("ALTER TABLE employees ADD COLUMN family_allowance_to DATE NULL DEFAULT NULL COMMENT 'التعويض العائلي: إلى شهر (فارغ = مستمرّ)' AFTER family_allowance_from");
         }
+        // 🧒× (10/12/2026 «بدي حط قديش الولد بيطلعلو وبضرب بعدد الولاد»): مبلغ الولد الواحد — المجموع (family_allowance_children_lbp) = هذا × عدد الأولاد، يُحسب عند الحفظ
+        if (!msaHasCol($db, 'employees', 'family_allowance_per_child_lbp')) $db->exec("ALTER TABLE employees ADD COLUMN family_allowance_per_child_lbp INT NULL DEFAULT NULL COMMENT 'تعويض الولد الواحد'");
         // 👫 مدّتان مستقلّتان (الزوجة / الأولاد) — تتركّبان ذاتياً وتُعبَّآن مرّة من المدّة القديمة المشتركة
         $fresh = false;
         foreach (['family_allowance_spouse_from' => 'تعويض الزوجة: من شهر', 'family_allowance_spouse_to' => 'تعويض الزوجة: إلى شهر',
@@ -6468,6 +6470,8 @@ function mofYearEmpData($db, $fy, $empFilter) {
             $kq2->execute([(int)$emp2['id'], $fy . '-01-01']);
             $hasKids = (int)$db->query("SELECT COUNT(*) FROM employee_children WHERE employee_id=" . (int)$emp2['id'])->fetchColumn();
             $nKids = $hasKids ? (int)$kq2->fetchColumn() : (int)($emp2['number_of_children'] ?? 0);
+            $fdX2 = familyDeductionStrictLoad($db, (int)$emp2['id'])[(int)$emp2['id']] ?? null;   // 📅👶 10/12/2026: من «من شهر» وطالع = نفس عدد الحساب
+            if ($fdX2 && $fy . '-01-01' >= $fdX2['from']) $nKids = min(5, familyDeductionChildrenStrict($fdX2, $fy . '-01-01'));
             $benef2 = $nKids + (($isMar2 && !(int)($emp2['spouse_works'] ?? 0) && (int)($emp2['grant_spouse_addition'] ?? 0) === 1) ? 1 : 0);
             $base2 = (int)$a2['base']; $exw2 = (int)$a2['extraw']; $aide2 = (int)$a2['aide'];
             $fam2 = (int)$a2['family']; $tr2 = (int)$a2['trans'];
@@ -6830,6 +6834,18 @@ function ensureEmployeeChildren20260823() {
         if (!msaHasCol($db, 'employees', 'spouse_work_start_date')) {
             $db->exec("ALTER TABLE employees ADD COLUMN spouse_work_start_date DATE NULL");
         }
+        // 📅👶 (10/12/2026) التنزيل العائلي «من شهر» + جنس الولد + إثبات السنة (إفادة جامعة / إخراج قيد) — راجع familyDeductionChildrenStrict
+        if (!msaHasCol($db, 'employees', 'family_deduction_from')) $db->exec("ALTER TABLE employees ADD COLUMN family_deduction_from DATE NULL");
+        if (!msaHasCol($db, 'employee_children', 'sexe')) $db->exec("ALTER TABLE employee_children ADD COLUMN sexe CHAR(1) NULL");
+        $db->exec("CREATE TABLE IF NOT EXISTS employee_child_proofs (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            child_id INT NOT NULL,
+            school_year VARCHAR(9) NOT NULL,
+            kind VARCHAR(10) NOT NULL,
+            file VARCHAR(255) NULL,
+            created_at DATETIME NULL,
+            UNIQUE KEY uq_proof (child_id, school_year)
+        ) DEFAULT CHARSET=utf8mb4");
         if (getSetting('children_seed_najat_2026_08_23', '') !== '') return;
         // زرع أولاد سيدة النجاة من إخراجات القيد المقروءة (التقريبي معلَّم بمصدره)
         $rows = [
@@ -7225,6 +7241,48 @@ function familyDeductionRow(PDO $db, string $status, string $asOf): float {
     return $v;
 }
 
+/**
+ * 📅👶 (10/12/2026 — «بدي يكون في تاريخ من اي تاريخ بلش طبقو» + «اذا ما عنا [تاريخ ولادة] ما منزلو» + المادة 31):
+ * داتا القواعد المشدَّدة لموظف (أو للكلّ إذا $eid = 0): ['from' => تاريخ البدء بملفه، 'kids' => [[id, birth_date, sexe], …], 'proofs' => ['childId|سنة دراسية' => نوع]].
+ * يُرجع فقط من عنده «من شهر» (الباقون على الحساب القديم).
+ */
+function familyDeductionStrictLoad(PDO $db, int $eid): array {
+    $out = [];
+    try {
+        ensureEmployeeChildren20260823();
+        $w = $eid > 0 ? ' AND id = ' . $eid : '';
+        foreach ($db->query("SELECT id, family_deduction_from FROM employees WHERE family_deduction_from IS NOT NULL AND family_deduction_from >= '1900-01-01'" . $w)->fetchAll(PDO::FETCH_ASSOC) as $r)
+            $out[(int)$r['id']] = ['from' => (string)$r['family_deduction_from'], 'kids' => [], 'proofs' => []];
+        if (!$out) return $out;
+        $in = implode(',', array_keys($out)); $byChild = [];
+        foreach ($db->query("SELECT id, employee_id, birth_date, sexe FROM employee_children WHERE employee_id IN ($in) ORDER BY birth_date, id")->fetchAll(PDO::FETCH_ASSOC) as $k) {
+            $out[(int)$k['employee_id']]['kids'][] = [(int)$k['id'], (string)$k['birth_date'], strtoupper((string)($k['sexe'] ?? ''))]; $byChild[(int)$k['id']] = (int)$k['employee_id'];
+        }
+        if ($byChild) foreach ($db->query("SELECT child_id, school_year, kind FROM employee_child_proofs WHERE child_id IN (" . implode(',', array_keys($byChild)) . ")")->fetchAll(PDO::FETCH_ASSOC) as $pr)
+            $out[$byChild[(int)$pr['child_id']]]['proofs'][(int)$pr['child_id'] . '|' . $pr['school_year']] = (string)$pr['kind'];
+    } catch (Throwable $e) {}
+    return $out;
+}
+/** حالة ولد بتاريخ: [يحقّ له التنزيل؟، السبب] — المصدر الواحد للحساب وللتنبيهات. */
+function familyDeductionChildState(array $kid, array $proofs, string $asOf): array {
+    [$cid, $dob, $sx] = $kid;
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob) || $dob < '1900-01-01') return [false, 'no_dob'];
+    if ($dob > $asOf) return [false, 'not_born'];
+    if (date('Y-m-d', strtotime($dob . ' +18 years')) > $asOf) return [true, 'minor'];
+    $sy = schoolYearOfMonth((int)substr($asOf, 0, 4), (int)substr($asOf, 5, 2)); $pr = $proofs[$cid . '|' . $sy] ?? '';
+    if ($sx === 'M') {
+        if (date('Y-m-d', strtotime($dob . ' +25 years')) <= $asOf) return [false, 'over25'];
+        return $pr === 'univ' ? [true, 'univ'] : [false, 'need_univ'];
+    }
+    if ($sx === 'F') return $pr === 'extrait' ? [true, 'fille'] : [false, 'need_extrait'];
+    return [false, 'need_sexe'];
+}
+/** عدد الأولاد الذين يحقّ لهم التنزيل بتاريخ (قبل حدّ الخمسة). */
+function familyDeductionChildrenStrict(array $x, string $asOf): int {
+    $n = 0; foreach ($x['kids'] as $kid) if (familyDeductionChildState($kid, $x['proofs'], $asOf)[0]) $n++;
+    return $n;
+}
+
 function familyDeductionAnnual($socialStatus, $spouseWorks, $applyFlag, $asOf, $grantSpouseAdd = 0, $grantChildrenAdd = 0, $employeeId = 0) {
     if ((int)($applyFlag ?? 1) !== 1) return 0;
     try {
@@ -7238,7 +7296,7 @@ function familyDeductionAnnual($socialStatus, $spouseWorks, $applyFlag, $asOf, $
         //      الزوج تلقائياً. من لا أولاد مؤرَّخين له يبقى على فئة وضعه العائلي كما هي.
         if ((int)$employeeId > 0) {
             $eid = (int)$employeeId;
-            $fdKids = []; $fdSws = null;
+            $fdKids = []; $fdSws = null; $fdX = null;
             $fdOn = msaLookupOn(); $fdK = 'kids|' . $eid; $fdM = &msaLookupMemo();
             // 🚀 تحميل جماعي مرّة واحدة بالطلب (GET): أولاد كل الموظفين + تواريخ بدء عمل الأزواج بسؤالين بدل سؤالين **لكل موظف**
             if ($fdOn && !isset($fdM['kids_all'])) {
@@ -7246,15 +7304,17 @@ function familyDeductionAnnual($socialStatus, $spouseWorks, $applyFlag, $asOf, $
                     ensureEmployeeChildren20260823();
                     $kAll = []; foreach ($db->query("SELECT employee_id, birth_date FROM employee_children ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $kr) $kAll[(int)$kr['employee_id']][] = $kr['birth_date'];
                     $sAll = []; foreach ($db->query("SELECT id, spouse_work_start_date FROM employees WHERE spouse_work_start_date IS NOT NULL")->fetchAll(PDO::FETCH_ASSOC) as $sr) $sAll[(int)$sr['id']] = $sr['spouse_work_start_date'];
-                    $fdM['kids_all'] = [$kAll, $sAll];
+                    $xAll = familyDeductionStrictLoad($db, 0);
+                    $fdM['kids_all'] = [$kAll, $sAll, $xAll];
                 } catch (Throwable $e) { $fdM['kids_all'] = false; }
             }
             if ($fdOn && is_array($fdM['kids_all'] ?? null)) {
                 $fdKids = $fdM['kids_all'][0][$eid] ?? [];
                 $sw = $fdM['kids_all'][1][$eid] ?? null;
                 $fdSws = ($sw && (string)$sw >= '1900-01-01') ? $sw : null;
+                $fdX = $fdM['kids_all'][2][$eid] ?? null;
             }
-            elseif ($fdOn && isset($fdM[$fdK])) { [$fdKids, $fdSws] = $fdM[$fdK]; }
+            elseif ($fdOn && isset($fdM[$fdK])) { [$fdKids, $fdSws, $fdX] = $fdM[$fdK]; }
             else try {
                 ensureEmployeeChildren20260823();
                 $kq = $db->prepare("SELECT birth_date FROM employee_children WHERE employee_id = ?");
@@ -7265,9 +7325,16 @@ function familyDeductionAnnual($socialStatus, $spouseWorks, $applyFlag, $asOf, $
                 $sw = $sq->fetchColumn();
                 // تاريخ وهمي (0000-00-00 / 0001-01-01 — جورج العموري 119 بالأونلاين 2026-09-10) = لا تاريخ، وإلا يُسقط زيادة الزوج بالغلط
                 $fdSws = ($sw && (string)$sw >= '1900-01-01') ? $sw : null;
-                if ($fdOn) $fdM[$fdK] = [$fdKids, $fdSws];
+                $fdX = familyDeductionStrictLoad($db, $eid)[$eid] ?? null;
+                if ($fdOn) $fdM[$fdK] = [$fdKids, $fdSws, $fdX];
             } catch (Throwable $e) {}
-            if ($fdKids && preg_match('/^(marie|veuf|divorce)/', $socialStatus, $mPre)) {
+            // 📅👶 (10/12/2026) من «من شهر» بملفه وطالع: القواعد المشدَّدة (لا تاريخ ولادة = لا تنزيل · صبي 18–25 بإفادة جامعة للسنة · بنت 18+ بإخراج قيد للسنة).
+            //    قبل هذا التاريخ (أو بلا تاريخ): الحساب القديم تحته كما هو بالحرف.
+            if (is_array($fdX ?? null) && !empty($fdX['from']) && (string)$asOf >= (string)$fdX['from'] && preg_match('/^(marie|veuf|divorce)/', $socialStatus, $mPre)) {
+                $n = min(5, familyDeductionChildrenStrict($fdX, (string)$asOf));
+                $socialStatus = $mPre[1] . ($n === 0 ? '_sans_enfants' : ($n === 1 ? '_1_enfant' : '_' . $n . '_enfants'));
+            }
+            elseif ($fdKids && preg_match('/^(marie|veuf|divorce)/', $socialStatus, $mPre)) {
                 $n = 0;
                 foreach ($fdKids as $dob) {
                     if (date('Y-m-d', strtotime($dob . ' +18 years')) > $asOf) $n++;
@@ -10145,6 +10212,45 @@ function healCarriedMissingMonths20260920() {
  * من له بالسنة الجارية أو اللاحقة أقلّ من 12 شهراً مخزّناً تُستكمَل أشهره بالمسار الآمن recalcEmployeeYear (المُعَدّ بالمحرّك،
  * المنقول نسخةً عن آخر شهر) — السنين السابقة لا تُمسّ، والمقفولة محمية أصلاً.
  */
+/**
+ * 📅👶 شفاء تدريجي مرّة واحدة (10/12/2026 — «اشتغل واللي عندو ولاد حطلو من 1/1/2027»):
+ *  ١) كل من وضعه العائلي فيه أولاد أو له أولاد مؤرَّخون وبلا «من شهر» ⇒ family_deduction_from = 2027-01-01.
+ *  ٢) دفعات 25: إعادة احتساب سنته الجارية وما بعدها (الأشهر المدفوعة والسنين المقفلة لا تُمسّ) فتسري القواعد من كانون الثاني 2027.
+ */
+function healFamilyDeductionFrom20261210() {
+    try {
+        $st = (string)getSetting('heal_fdfrom_20261210', '');
+        if (strpos($st, 'done') === 0) return;
+        $db = getDB(); ensureEmployeeChildren20260823();
+        require_once __DIR__ . '/payroll_calculator.php';
+        if ($st === '') {
+            msaLookupFlush();
+            $n = (int)$db->exec("UPDATE employees SET family_deduction_from = '2027-01-01' WHERE is_deleted = 0 AND family_deduction_from IS NULL
+                AND (social_status REGEXP '_[0-9]+_enfant' OR id IN (SELECT employee_id FROM employee_children))");
+            $st = "working: set=$n last=0";
+            setSetting('heal_fdfrom_20261210', $st);
+            logAudit('heal_fdfrom_set', 'employees', 0, null, ['set' => $n]);
+        }
+        preg_match('/last=(\d+)/', $st, $m1); $last = (int)($m1[1] ?? 0);
+        preg_match('/set=(\d+)/', $st, $m3); $set = (int)($m3[1] ?? 0);
+        $cur = currentSchoolYear();
+        $rows = $db->query("SELECT DISTINCT e.id, e.school_id FROM employees e JOIN monthly_salaries ms ON ms.employee_id = e.id
+            WHERE e.is_deleted = 0 AND e.id > $last AND e.family_deduction_from = '2027-01-01' AND ms.school_year = " . $db->quote($cur) . " ORDER BY e.id LIMIT 25")->fetchAll(PDO::FETCH_ASSOC);
+        if (!$rows) { setSetting('heal_fdfrom_20261210', "done: set=$set @" . date('Y-m-d H:i')); return; }
+        @set_time_limit(300);
+        $lastId = $last;
+        foreach ($rows as $r) {
+            $lastId = max($lastId, (int)$r['id']);
+            // السنة الجارية فقط (السنين المحضَّرة مسبقاً تُحسب عند فتحها — لا نحرّكها هنا)
+            if (isSchoolYearLocked((int)$r['school_id'], (string)$cur)) continue;
+            try { recalcEmployeeYear((int)$r['id'], (string)$cur); } catch (Throwable $ex) {}
+        }
+        setSetting('heal_fdfrom_20261210', "working: set=$set last=$lastId");
+    } catch (Throwable $e) {
+        try { setSetting('heal_fdfrom_20261210', 'err: ' . mb_substr($e->getMessage(), 0, 200)); } catch (Throwable $e2) {}
+    }
+}
+
 function healPaymentMonths12_20260920() {
     try {
         $st = (string)getSetting('heal_pm12_20260920', '');
