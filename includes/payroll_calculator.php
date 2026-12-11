@@ -1071,7 +1071,9 @@ function backfillEmployerCharges($db, $fromDate = null, $toDate = null) {
     $toKey   = $toDate   ? ((int)date('Y', strtotime($toDate))   * 12 + ((int)date('n', strtotime($toDate))   - 1)) : PHP_INT_MAX;
     $rows = $db->query("SELECT e.*, ms.id, ms.month, ms.year, ms.cnss_amount_lbp
         FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id
-        WHERE e.is_deleted = 0 AND ms.cnss_amount_lbp > 0")->fetchAll(PDO::FETCH_ASSOC);
+        WHERE e.is_deleted = 0 AND ms.cnss_amount_lbp > 0"
+        // (11/12/2026) نفس شرط الحلقة تحت لكن بالاستعلام: كان يحمّل كل رواتب كل السنين بالذاكرة فيقع (512م) عند إعادة احتساب مدى صغير. النتيجة نفسها.
+        . ($fromDate ? ' AND (ms.year * 12 + ms.month - 1) >= ' . (int)$fromKey : '') . ($toDate ? ' AND (ms.year * 12 + ms.month - 1) <= ' . (int)$toKey : ''))->fetchAll(PDO::FETCH_ASSOC);
     $upd = $db->prepare("UPDATE monthly_salaries SET
             school_cnss_8_lbp = :c8,
             school_family_comp_6_lbp = :fam,

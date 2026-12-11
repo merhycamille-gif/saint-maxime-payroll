@@ -157,16 +157,6 @@ function taxLawValidate(array $d): array {
     return $e;
 }
 
-/** مجموعة الشطور السارية بتاريخ (للمقارنة) — سنوياً. */
-function taxLawCurrentSet(PDO $db, string $asOf): array {
-    $q = $db->prepare("SELECT effective_from FROM tax_brackets WHERE effective_from <= ? ORDER BY effective_from DESC LIMIT 1");
-    $q->execute([$asOf]); $from = $q->fetchColumn();
-    if (!$from) return ['from' => null, 'tiers' => []];
-    $q = $db->prepare("SELECT annual_from, annual_to, rate_percent FROM tax_brackets WHERE effective_from = ? ORDER BY bracket_number");
-    $q->execute([$from]);
-    return ['from' => $from, 'tiers' => array_map(fn($r) => ['de' => (int)$r['annual_from'], 'a' => $r['annual_to'] === null ? 0 : (int)$r['annual_to'], 'taux' => (float)$r['rate_percent']], $q->fetchAll(PDO::FETCH_ASSOC))];
-}
-
 /** الشطور بالقيم السنوية (الورقة الشهرية ×12). */
 function taxLawAnnualTiers(array $d): array {
     $f = $d['periode'] === 'mensuel' ? 12 : 1;
@@ -182,63 +172,4 @@ function taxLawImpact(PDO $db, string $from): array {
     return ['n' => (int)($r['n'] ?? 0), 'emps' => (int)($r['emps'] ?? 0), 'paid' => (int)($r['paid'] ?? 0), 'first' => $ym($r['k1'] ?? null), 'last' => $ym($r['k2'] ?? null)];
 }
 
-/**
- * الاعتماد: يكتب الشطور (+ التنزيل العائلي إن ورد) بتاريخ السريان ويعيد حساب ما بعده. يُرجع [true, عدد الرواتب المعاد حسابها] أو [false, رسالة].
- * لا يكتب فوق مجموعة موجودة بنفس التاريخ.
- */
-function taxLawApply(PDO $db, int $docId, array $d): array {
-    $err = taxLawValidate($d); if ($err) return [false, implode(' · ', $err)];
-    $from = $d['date_effet'];
-    $q = $db->prepare("SELECT COUNT(*) FROM tax_brackets WHERE effective_from = ?"); $q->execute([$from]);
-    if ((int)$q->fetchColumn() > 0) return [false, "توجد مجموعة شطور بتاريخ $from — عدّلها من الجدول تحت أو احذفها أوّلاً"];
-    $withDed = $d['abattement_personnel'] > 0;
-    if ($withDed) { $q = $db->prepare("SELECT COUNT(*) FROM family_tax_deductions WHERE effective_from = ?"); $q->execute([$from]);
-        if ((int)$q->fetchColumn() > 0) return [false, "يوجد تنزيل عائلي بتاريخ $from — عدّله من الجدول تحت أو احذفه أوّلاً"]; }
-    $tiers = taxLawAnnualTiers($d); $cnt = count($tiers); $ord = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر', 'الثاني عشر'];
-    $dedIds = [];
-    try {
-        $db->beginTransaction();
-        msaLookupFlush();
-        $ins = $db->prepare("INSERT INTO tax_brackets (bracket_number, bracket_name, rate_percent, annual_from, annual_to, monthly_from, monthly_to, effective_from, effective_to) VALUES (?,?,?,?,?,?,?,?,NULL)");
-        foreach ($tiers as $i => $t) {
-            $last = ($i === $cnt - 1);
-            $ins->execute([$i + 1, $last ? 'ما زاد' : 'الشطر ' . ($ord[$i] ?? ('رقم ' . ($i + 1))), $t['taux'], $t['de'], $last ? null : $t['a'],
-                (int)round($t['de'] / 12), $last ? null : (int)round($t['a'] / 12), $from]);
-        }
-        if ($withDed) {
-            $p = $d['abattement_personnel']; $c = $d['abattement_conjoint']; $k = $d['abattement_enfant'];
-            $rows = ['celibataire' => $p, 'marie_sans_enfants' => $p + $c, 'marie_1_enfant' => $p + $c + $k, 'marie_2_enfants' => $p + $c + 2 * $k,
-                'marie_3_enfants' => $p + $c + 3 * $k, 'marie_4_enfants' => $p + $c + 4 * $k, 'marie_5_enfants' => $p + $c + 5 * $k];
-            $insD = $db->prepare("INSERT INTO family_tax_deductions (social_status, social_status_ar, social_status_fr, annual_deduction, effective_from) VALUES (?,?,?,?,?)");
-            foreach ($rows as $st => $amt) { $insD->execute([$st, socialStatusLabel($st, 'ar'), socialStatusLabel($st, 'fr'), $amt, $from]); $dedIds[] = (int)$db->lastInsertId(); }
-        }
-        $db->prepare("UPDATE tax_law_docs SET status = 'applique', lecture = ?, applied = ?, effective_from = ?, applied_at = NOW() WHERE id = ?")
-           ->execute([json_encode($d, JSON_UNESCAPED_UNICODE), json_encode(['from' => $from, 'tiers' => $cnt, 'ded_ids' => $dedIds], JSON_UNESCAPED_UNICODE), $from, $docId]);
-        $db->commit();
-    } catch (Throwable $ex) { if ($db->inTransaction()) $db->rollBack(); return [false, 'تعذّر الحفظ: ' . mb_substr($ex->getMessage(), 0, 160)]; }
-    msaLookupFlush();
-    $n = (int)recalcSalariesInRange($db, $from, null);
-    try { logAudit('tax_law_apply', 'tax_law_docs', $docId, null, ['from' => $from, 'tiers' => $cnt, 'deductions' => $withDed ? 1 : 0, 'recalc' => $n]); } catch (Throwable $e) {}
-    return [true, $n];
-}
-
-/** التراجع عن ورقة معتمَدة: يشيل ما كتبته فقط ويعيد الحساب. */
-function taxLawCancel(PDO $db, array $doc): array {
-    $a = json_decode((string)($doc['applied'] ?? ''), true);
-    if (($doc['status'] ?? '') !== 'applique' || !is_array($a) || empty($a['from'])) {
-        $db->prepare("UPDATE tax_law_docs SET status = 'annule' WHERE id = ?")->execute([(int)$doc['id']]);
-        return [true, 0];
-    }
-    try {
-        $db->beginTransaction(); msaLookupFlush();
-        $db->prepare("DELETE FROM tax_brackets WHERE effective_from = ?")->execute([$a['from']]);
-        $ids = array_filter(array_map('intval', (array)($a['ded_ids'] ?? [])));
-        if ($ids) $db->exec("DELETE FROM family_tax_deductions WHERE id IN (" . implode(',', $ids) . ")");
-        $db->prepare("UPDATE tax_law_docs SET status = 'annule' WHERE id = ?")->execute([(int)$doc['id']]);
-        $db->commit();
-    } catch (Throwable $ex) { if ($db->inTransaction()) $db->rollBack(); return [false, 'تعذّر التراجع: ' . mb_substr($ex->getMessage(), 0, 160)]; }
-    msaLookupFlush();
-    $n = (int)recalcSalariesInRange($db, $a['from'], null);
-    try { logAudit('tax_law_cancel', 'tax_law_docs', (int)$doc['id'], null, ['from' => $a['from'], 'recalc' => $n]); } catch (Throwable $e) {}
-    return [true, $n];
-}
+// 🔒 المصدر الواحد: كل ما يقرأ/يكتب جدول الشطور (taxLawCurrentSet · taxLawApply · taxLawCancel) موجود بصفحة الشطور نفسها.

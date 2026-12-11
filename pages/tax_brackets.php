@@ -34,6 +34,78 @@ function tbRecalcRange($db, $fromDate, $toDate = null) {
     return recalcSalariesInRange($db, $fromDate, $toDate);
 }
 
+// ===== 📎⚖️ ورقة وزارة المالية: القراءة/الكتابة بجدول الشطور هنا (قفل المصدر الواحد) =====
+/** مجموعة الشطور السارية بتاريخ (للمقارنة) — سنوياً. */
+function taxLawCurrentSet(PDO $db, string $asOf): array {
+    $q = $db->prepare("SELECT effective_from FROM tax_brackets WHERE effective_from <= ? ORDER BY effective_from DESC LIMIT 1");
+    $q->execute([$asOf]); $from = $q->fetchColumn();
+    if (!$from) return ['from' => null, 'tiers' => []];
+    $q = $db->prepare("SELECT annual_from, annual_to, rate_percent FROM tax_brackets WHERE effective_from = ? ORDER BY bracket_number");
+    $q->execute([$from]);
+    return ['from' => $from, 'tiers' => array_map(fn($r) => ['de' => (int)$r['annual_from'], 'a' => $r['annual_to'] === null ? 0 : (int)$r['annual_to'], 'taux' => (float)$r['rate_percent']], $q->fetchAll(PDO::FETCH_ASSOC))];
+}
+
+/**
+ * الاعتماد: يكتب الشطور (+ التنزيل العائلي إن ورد) بتاريخ السريان ويعيد حساب ما بعده. يُرجع [true, عدد الرواتب المعاد حسابها] أو [false, رسالة].
+ * لا يكتب فوق مجموعة موجودة بنفس التاريخ.
+ */
+function taxLawApply(PDO $db, int $docId, array $d): array {
+    $err = taxLawValidate($d); if ($err) return [false, implode(' · ', $err)];
+    $from = $d['date_effet'];
+    $q = $db->prepare("SELECT COUNT(*) FROM tax_brackets WHERE effective_from = ?"); $q->execute([$from]);
+    if ((int)$q->fetchColumn() > 0) return [false, "توجد مجموعة شطور بتاريخ $from — عدّلها من الجدول تحت أو احذفها أوّلاً"];
+    $withDed = $d['abattement_personnel'] > 0;
+    if ($withDed) { $q = $db->prepare("SELECT COUNT(*) FROM family_tax_deductions WHERE effective_from = ?"); $q->execute([$from]);
+        if ((int)$q->fetchColumn() > 0) return [false, "يوجد تنزيل عائلي بتاريخ $from — عدّله من الجدول تحت أو احذفه أوّلاً"]; }
+    $tiers = taxLawAnnualTiers($d); $cnt = count($tiers); $ord = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر', 'الثاني عشر'];
+    $dedIds = [];
+    try {
+        $db->beginTransaction();
+        msaLookupFlush();
+        $ins = $db->prepare("INSERT INTO tax_brackets (bracket_number, bracket_name, rate_percent, annual_from, annual_to, monthly_from, monthly_to, effective_from, effective_to) VALUES (?,?,?,?,?,?,?,?,NULL)");
+        foreach ($tiers as $i => $t) {
+            $last = ($i === $cnt - 1);
+            $ins->execute([$i + 1, $last ? 'ما زاد' : 'الشطر ' . ($ord[$i] ?? ('رقم ' . ($i + 1))), $t['taux'], $t['de'], $last ? null : $t['a'],
+                (int)round($t['de'] / 12), $last ? null : (int)round($t['a'] / 12), $from]);
+        }
+        if ($withDed) {
+            $p = $d['abattement_personnel']; $c = $d['abattement_conjoint']; $k = $d['abattement_enfant'];
+            $rows = ['celibataire' => $p, 'marie_sans_enfants' => $p + $c, 'marie_1_enfant' => $p + $c + $k, 'marie_2_enfants' => $p + $c + 2 * $k,
+                'marie_3_enfants' => $p + $c + 3 * $k, 'marie_4_enfants' => $p + $c + 4 * $k, 'marie_5_enfants' => $p + $c + 5 * $k];
+            $insD = $db->prepare("INSERT INTO family_tax_deductions (social_status, social_status_ar, social_status_fr, annual_deduction, effective_from) VALUES (?,?,?,?,?)");
+            foreach ($rows as $st => $amt) { $insD->execute([$st, socialStatusLabel($st, 'ar'), socialStatusLabel($st, 'fr'), $amt, $from]); $dedIds[] = (int)$db->lastInsertId(); }
+        }
+        $db->prepare("UPDATE tax_law_docs SET status = 'applique', lecture = ?, applied = ?, effective_from = ?, applied_at = NOW() WHERE id = ?")
+           ->execute([json_encode($d, JSON_UNESCAPED_UNICODE), json_encode(['from' => $from, 'tiers' => $cnt, 'ded_ids' => $dedIds], JSON_UNESCAPED_UNICODE), $from, $docId]);
+        $db->commit();
+    } catch (Throwable $ex) { if ($db->inTransaction()) $db->rollBack(); return [false, 'تعذّر الحفظ: ' . mb_substr($ex->getMessage(), 0, 160)]; }
+    msaLookupFlush();
+    $n = (int)recalcSalariesInRange($db, $from, null);
+    try { logAudit('tax_law_apply', 'tax_law_docs', $docId, null, ['from' => $from, 'tiers' => $cnt, 'deductions' => $withDed ? 1 : 0, 'recalc' => $n]); } catch (Throwable $e) {}
+    return [true, $n];
+}
+
+/** التراجع عن ورقة معتمَدة: يشيل ما كتبته فقط ويعيد الحساب. */
+function taxLawCancel(PDO $db, array $doc): array {
+    $a = json_decode((string)($doc['applied'] ?? ''), true);
+    if (($doc['status'] ?? '') !== 'applique' || !is_array($a) || empty($a['from'])) {
+        $db->prepare("UPDATE tax_law_docs SET status = 'annule' WHERE id = ?")->execute([(int)$doc['id']]);
+        return [true, 0];
+    }
+    try {
+        $db->beginTransaction(); msaLookupFlush();
+        $db->prepare("DELETE FROM tax_brackets WHERE effective_from = ?")->execute([$a['from']]);
+        $ids = array_filter(array_map('intval', (array)($a['ded_ids'] ?? [])));
+        if ($ids) $db->exec("DELETE FROM family_tax_deductions WHERE id IN (" . implode(',', $ids) . ")");
+        $db->prepare("UPDATE tax_law_docs SET status = 'annule' WHERE id = ?")->execute([(int)$doc['id']]);
+        $db->commit();
+    } catch (Throwable $ex) { if ($db->inTransaction()) $db->rollBack(); return [false, 'تعذّر التراجع: ' . mb_substr($ex->getMessage(), 0, 160)]; }
+    msaLookupFlush();
+    $n = (int)recalcSalariesInRange($db, $a['from'], null);
+    try { logAudit('tax_law_cancel', 'tax_law_docs', (int)$doc['id'], null, ['from' => $a['from'], 'recalc' => $n]); } catch (Throwable $e) {}
+    return [true, $n];
+}
+
 // ===== 📎⚖️ ورقة وزارة المالية (11/12/2026): رفع ⇒ قراءة ⇒ مراجعة ⇒ «اعتماد» (عندها فقط تُكتب) ⇒ «تراجع» =====
 taxLawEnsure();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['loi_upload', 'loi_apply', 'loi_cancel', 'loi_reread'], true)) {
@@ -68,17 +140,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                 'max_enfants' => $_POST['max_enfants'] ?? 0, 'reference' => $_POST['reference'] ?? '', 'remarques' => $_POST['remarques'] ?? '']);
             $db->prepare("UPDATE tax_law_docs SET lecture = ?, status = 'lu' WHERE id = ?")->execute([json_encode($d, JSON_UNESCAPED_UNICODE), (int)$doc['id']]);   // تصحيحاته تنحفظ حتى لو رُفض الاعتماد
             $err = taxLawValidate($d);
-            $imp = $err ? null : taxLawImpact($db, $d['date_effet']);
             if ($err) $_SESSION['flash_error'] = 'لم يُعتمد شيء: ' . implode(' · ', $err);
             elseif (($_POST['vu'] ?? '') !== '1') $_SESSION['flash_error'] = 'لم يُعتمد شيء: ضع علامة «قارنتُ الأرقام مع الورقة» أوّلاً.';
-            elseif ($imp['n'] > 0 && (int)($_POST['recalc_ok'] ?? -1) !== $imp['n']) $_SESSION['flash_error'] = 'لم يُعتمد شيء: يلزم الموافقة على إعادة حساب ' . number_format($imp['n']) . ' راتباً (العدد تغيّر أو لم تُوضع العلامة).';
+            // (11/12/2026 «ليش هوي ما بيغير دغري» ⇒ «اوك») إعادة الحساب من تاريخ السريان واجبة قانوناً ⇒ بلا علامة ثانية؛ العدد يُعرض قبل وبعد.
             else {
-                [$ok, $r] = taxLawApply($db, (int)$doc['id'], $d);
+                [$ok, $r] = taxLawApply($db, (int)$doc['id'], $d); if (session_status() !== PHP_SESSION_ACTIVE) @session_start();   // إعادة الاحتساب الطويلة تقفل الجلسة ⇒ نفتحها لتظهر رسالة النتيجة
                 if ($ok) $_SESSION['flash_success'] = 'اعتُمدت الورقة: الشطور' . ($d['abattement_personnel'] > 0 ? ' والتنزيل العائلي' : '') . ' تسري من ' . $d['date_effet'] . ' — أُعيد حساب ضريبة ' . number_format((int)$r) . ' راتباً. ما قبل هذا التاريخ لم يتغيّر / Appliqué.';
                 else $_SESSION['flash_error'] = 'لم يُعتمد شيء: ' . $r;
             }
         } elseif ($la === 'loi_cancel') {
-            [$ok, $r] = taxLawCancel($db, $doc);
+            [$ok, $r] = taxLawCancel($db, $doc); if (session_status() !== PHP_SESSION_ACTIVE) @session_start();   // إعادة الاحتساب الطويلة تقفل الجلسة ⇒ نفتحها لتظهر رسالة النتيجة
             if ($ok) $_SESSION['flash_success'] = $doc['status'] === 'applique' ? ('تمّ التراجع: شيلت شطور هذه الورقة وأُعيد حساب ' . number_format((int)$r) . ' راتباً على الشطور السابقة / Annulé.') : 'أُلغيت الورقة — لم يكن قد كُتب منها شيء / Écartée.';
             else $_SESSION['flash_error'] = $r;
         }
@@ -305,10 +376,9 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
 
                 <?php if ($open && isAdmin()): ?>
                     <?php if ($vErr): ?><div class="alert alert-error" id="loiErr"><b>لا يمكن الاعتماد قبل تصحيح:</b> <?= e(implode(' · ', $vErr)) ?></div><?php endif; ?>
-                    <?php if ($imp): ?><div id="loiImpact" style="border:2px solid <?= $imp['n'] ? '#dc2626' : '#16a34a' ?>;border-radius:10px;padding:10px;margin-bottom:10px;background:<?= $imp['n'] ? '#fef2f2' : '#f0fdf4' ?>">
-                        <?php if ($imp['n']): ?><b style="color:#991b1b">انتبه — الرواتب:</b> من <?= e(formatDate($d['date_effet'])) ?> وطالع في <b><?= number_format($imp['n']) ?></b> راتباً مخزَّناً (<?= number_format($imp['emps']) ?> موظفاً، من <?= e($imp['first']) ?> إلى <?= e($imp['last']) ?><?= $imp['paid'] ? '، منها <b>' . number_format($imp['paid']) . ' مدفوعة</b>' : '' ?>) ستُعاد حسبتها كاملةً (كأيّ إعادة احتساب) على الشطور الجديدة. ما قبل هذا التاريخ لا يُمسّ.
-                            <label style="display:block;margin-top:6px;font-weight:800"><input type="checkbox" name="recalc_ok" value="<?= (int)$imp['n'] ?>"> أوافق على إعادة حساب هذه الـ<?= number_format($imp['n']) ?> راتباً</label>
-                        <?php else: ?><b style="color:#166534">لا راتب مخزَّن من <?= e(formatDate($d['date_effet'])) ?> وطالع</b> ⇒ الاعتماد لا يغيّر أيّ راتب موجود؛ الشطور الجديدة تُستعمل عند تحضير رواتب ذلك التاريخ.<input type="hidden" name="recalc_ok" value="0"><?php endif; ?>
+                    <?php if ($imp): ?><div id="loiImpact" style="border:2px solid <?= $imp['n'] ? '#f59e0b' : '#16a34a' ?>;border-radius:10px;padding:10px;margin-bottom:10px;background:<?= $imp['n'] ? '#fffbeb' : '#f0fdf4' ?>">
+                        <?php if ($imp['n']): ?><b style="color:#92400e">للعلم — الرواتب:</b> من <?= e(formatDate($d['date_effet'])) ?> وطالع في <b><?= number_format($imp['n']) ?></b> راتباً مخزَّناً (<?= number_format($imp['emps']) ?> موظفاً، من <?= e($imp['first']) ?> إلى <?= e($imp['last']) ?><?= $imp['paid'] ? '، منها <b>' . number_format($imp['paid']) . ' مدفوعة</b>' : '' ?>). عند الاعتماد يُعاد حسابها لحالها على الشطور الجديدة (القانون يسري من تاريخه). ما قبل هذا التاريخ لا يُمسّ.
+                        <?php else: ?><b style="color:#166534">لا راتب مخزَّن من <?= e(formatDate($d['date_effet'])) ?> وطالع</b> ⇒ الاعتماد لا يغيّر أيّ راتب موجود؛ الشطور الجديدة تُستعمل عند تحضير رواتب ذلك التاريخ.<?php endif; ?>
                     </div><?php endif; ?>
                     <label style="display:block;margin-bottom:10px;font-weight:800"><input type="checkbox" name="vu" value="1"> قارنتُ الأرقام مع الورقة رقماً رقماً</label>
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
