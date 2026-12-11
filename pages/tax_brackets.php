@@ -2,7 +2,6 @@
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/payroll_calculator.php';
-require_once __DIR__ . '/../includes/tax_law_reader.php';
 requireLogin();
 // 🔒 قوانين وطنية مشتركة بين كل المدارس (نِسَب/حدود الضمان/السلسلة/الشطور):
 // التعديل للمدير فقط — كان أي مستخدم مُصرَّح له بالتعديل يقدر يغيّرها على كل المدارس.
@@ -32,58 +31,6 @@ function bracketName($i, $isLast) {
 // إعادة الحساب التلقائي يستعمل recalcSalariesInRange المشتركة (محميّة: لا تمسّ المنقولين بلا إعداد)
 function tbRecalcRange($db, $fromDate, $toDate = null) {
     return recalcSalariesInRange($db, $fromDate, $toDate);
-}
-
-// ===== 📎⚖️ ورقة وزارة المالية (11/12/2026): رفع ⇒ قراءة ⇒ مراجعة ⇒ «اعتماد» (عندها فقط تُكتب) ⇒ «تراجع» =====
-taxLawEnsure();
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['loi_upload', 'loi_apply', 'loi_cancel', 'loi_reread'], true)) {
-    $la = $_POST['action']; $back = BASE_URL . 'pages/tax_brackets.php';
-    $getDoc = function (int $id) use ($db) { $q = $db->prepare("SELECT * FROM tax_law_docs WHERE id = ?"); $q->execute([$id]); return $q->fetch(PDO::FETCH_ASSOC) ?: null; };
-    if ($la === 'loi_upload') {
-        $f = $_FILES['loi'] ?? null; $ext = $f ? strtolower(pathinfo((string)$f['name'], PATHINFO_EXTENSION)) : '';
-        if ($f && (int)($f['error'] ?? 4) === 0 && (int)$f['size'] > 0 && in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], true)) {
-            $dir = __DIR__ . '/../uploads/tax_laws'; if (!is_dir($dir)) @mkdir($dir, 0777, true);
-            $name = 'loi_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-            if (@move_uploaded_file($f['tmp_name'], $dir . '/' . $name)) {
-                @set_time_limit(300);
-                [$ok, $r] = taxLawRead($dir . '/' . $name);
-                $db->prepare("INSERT INTO tax_law_docs (file, orig_name, status, lecture, created_by, created_at) VALUES (?,?,?,?,?,NOW())")
-                   ->execute(['uploads/tax_laws/' . $name, mb_substr((string)$f['name'], 0, 250), $ok ? 'lu' : 'illisible', $ok ? json_encode(taxLawNormalize($r), JSON_UNESCAPED_UNICODE) : json_encode(['erreur' => $r], JSON_UNESCAPED_UNICODE), (string)($_SESSION['username'] ?? '')]);
-                $back .= '?loi=' . (int)$db->lastInsertId();
-                if ($ok) $_SESSION['flash_success'] = 'انقرت الورقة — راجع الأرقام حدّ الورقة ثمّ اكبس «اعتماد». لم يُكتب شيء بعد / Lu : vérifiez puis validez. Rien n’est encore appliqué.';
-                else $_SESSION['flash_error'] = $r . ' — الورقة محفوظة، لم يُكتب شيء.';
-            } else $_SESSION['flash_error'] = 'تعذّر حفظ الملفّ / Échec de l’envoi.';
-        } else $_SESSION['flash_error'] = 'اختر صورة أو PDF للورقة / Choisissez une image ou un PDF.';
-    } elseif (($doc = $getDoc((int)($_POST['doc_id'] ?? 0)))) {
-        $back .= '?loi=' . (int)$doc['id'];
-        if ($la === 'loi_reread' && in_array($doc['status'], ['lu', 'illisible'], true)) {
-            @set_time_limit(300);
-            [$ok, $r] = taxLawRead(__DIR__ . '/../' . $doc['file']);
-            $db->prepare("UPDATE tax_law_docs SET status = ?, lecture = ? WHERE id = ?")->execute([$ok ? 'lu' : 'illisible', $ok ? json_encode(taxLawNormalize($r), JSON_UNESCAPED_UNICODE) : json_encode(['erreur' => $r], JSON_UNESCAPED_UNICODE), (int)$doc['id']]);
-            if ($ok) $_SESSION['flash_success'] = 'انقرت الورقة من جديد — لم يُكتب شيء بعد.'; else $_SESSION['flash_error'] = $r;
-        } elseif ($la === 'loi_apply' && in_array($doc['status'], ['lu', 'illisible'], true)) {
-            $tr = []; foreach ((array)($_POST['t_de'] ?? []) as $i => $v) $tr[] = ['de' => $v, 'a' => $_POST['t_a'][$i] ?? '', 'taux' => $_POST['t_taux'][$i] ?? ''];
-            $d = taxLawNormalize(['date_effet' => $_POST['date_effet'] ?? '', 'periode' => $_POST['periode'] ?? 'annuel', 'tranches' => $tr,
-                'abattement_personnel' => $_POST['ab_p'] ?? 0, 'abattement_conjoint' => $_POST['ab_c'] ?? 0, 'abattement_enfant' => $_POST['ab_e'] ?? 0,
-                'max_enfants' => $_POST['max_enfants'] ?? 0, 'reference' => $_POST['reference'] ?? '', 'remarques' => $_POST['remarques'] ?? '']);
-            $db->prepare("UPDATE tax_law_docs SET lecture = ?, status = 'lu' WHERE id = ?")->execute([json_encode($d, JSON_UNESCAPED_UNICODE), (int)$doc['id']]);   // تصحيحاته تنحفظ حتى لو رُفض الاعتماد
-            $err = taxLawValidate($d);
-            $imp = $err ? null : taxLawImpact($db, $d['date_effet']);
-            if ($err) $_SESSION['flash_error'] = 'لم يُعتمد شيء: ' . implode(' · ', $err);
-            elseif (($_POST['vu'] ?? '') !== '1') $_SESSION['flash_error'] = 'لم يُعتمد شيء: ضع علامة «قارنتُ الأرقام مع الورقة» أوّلاً.';
-            elseif ($imp['n'] > 0 && (int)($_POST['recalc_ok'] ?? -1) !== $imp['n']) $_SESSION['flash_error'] = 'لم يُعتمد شيء: يلزم الموافقة على إعادة حساب ' . number_format($imp['n']) . ' راتباً (العدد تغيّر أو لم تُوضع العلامة).';
-            else {
-                [$ok, $r] = taxLawApply($db, (int)$doc['id'], $d);
-                if ($ok) $_SESSION['flash_success'] = 'اعتُمدت الورقة: الشطور' . ($d['abattement_personnel'] > 0 ? ' والتنزيل العائلي' : '') . ' تسري من ' . $d['date_effet'] . ' — أُعيد حساب ضريبة ' . number_format((int)$r) . ' راتباً. ما قبل هذا التاريخ لم يتغيّر / Appliqué.';
-                else $_SESSION['flash_error'] = 'لم يُعتمد شيء: ' . $r;
-            }
-        } elseif ($la === 'loi_cancel') {
-            [$ok, $r] = taxLawCancel($db, $doc);
-            if ($ok) $_SESSION['flash_success'] = $doc['status'] === 'applique' ? ('تمّ التراجع: شيلت شطور هذه الورقة وأُعيد حساب ' . number_format((int)$r) . ' راتباً على الشطور السابقة / Annulé.') : 'أُلغيت الورقة — لم يكن قد كُتب منها شيء / Écartée.';
-            else $_SESSION['flash_error'] = $r;
-        }
-    }
-    header('Location: ' . $back); exit;
 }
 
 $statuses = ['celibataire','marie_sans_enfants','marie_1_enfant','marie_2_enfants','marie_3_enfants','marie_4_enfants','marie_5_enfants'];
@@ -223,122 +170,6 @@ if ($editSet) {
     $formTiers[] = ['from'=>0,'to'=>'','rate'=>''];
 }
 ?>
-
-<?php /* ===== 📎⚖️ ورقة وزارة المالية ===== */
-$loiDocs = $db->query("SELECT * FROM tax_law_docs ORDER BY id DESC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
-$loiCur = null; foreach ($loiDocs as $ld) if ((int)$ld['id'] === (int)($_GET['loi'] ?? 0)) $loiCur = $ld;
-$loiSt = ['lu' => ['للمراجعة — لم تُعتمد', '#b45309'], 'illisible' => ['لم تُقرأ — إدخال يدوي', '#b91c1c'], 'applique' => ['معتمَدة ✓', '#166534'], 'annule' => ['ملغاة', '#64748b']];
-$loiN = fn($v) => $v ? number_format((int)$v) : '';
-?>
-<div class="card" id="loiCard" style="border:2px solid #1F4E5F">
-    <div class="card-header"><h3>
-        <span dir="ltr"><i class="fas fa-paperclip"></i> Page du ministère des Finances — lire et appliquer</span>
-        <div style="font-size:0.85em;font-weight:600;opacity:0.9">ورقة وزارة المالية — ارفعها، البرنامج يقرأ الشطور والتنزيل العائلي وتاريخهما، وأنت تراجع وتكبس «اعتماد»</div>
-    </h3></div>
-    <div class="card-body">
-        <?php if (isAdmin()): ?>
-        <form method="POST" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='عم يقرأ الورقة… / Lecture…'">
-            <?= csrfField() ?><input type="hidden" name="action" value="loi_upload">
-            <input type="file" name="loi" accept="image/*,.pdf" required class="form-control" style="max-width:360px">
-            <button class="btn btn-primary"><i class="fas fa-upload"></i> ارفع واقرأ / Lire</button>
-            <small class="text-muted">صورة أو PDF. <b>الرفع لا يغيّر أيّ رقم</b> — لا شيء يُطبَّق قبل كبسة «اعتماد».<?= taxLawReady() ? '' : ' <span style="color:#b91c1c;font-weight:700">خدمة القراءة غير مفعَّلة: الورقة تُحفظ والأرقام تُدخَل يدوياً.</span>' ?></small>
-        </form>
-        <?php endif; ?>
-
-        <?php if ($loiCur):
-            $ld = json_decode((string)$loiCur['lecture'], true) ?: []; $lErr = (string)($ld['erreur'] ?? '');
-            $d = taxLawNormalize($ld); $isImg = !preg_match('/\.pdf$/i', $loiCur['file']); $open = in_array($loiCur['status'], ['lu', 'illisible'], true);
-            $vErr = $open && $d['tranches'] ? taxLawValidate($d) : [];
-            $annual = taxLawAnnualTiers($d); $asOf = $d['date_effet'] ?: date('Y-m-d');
-            $curSet = taxLawCurrentSet($db, $loiCur['status'] === 'applique' ? date('Y-m-d', strtotime($asOf . ' -1 day')) : $asOf);
-            $imp = ($open && $d['date_effet'] && !$vErr) ? taxLawImpact($db, $d['date_effet']) : null;
-            $rowsN = max(count($d['tranches']) + ($open ? 2 : 0), $open ? 8 : 0);
-            $curU = familyDeductionUnits($asOf); ?>
-        <hr>
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-            <b>الورقة: <?= e($loiCur['orig_name'] ?: basename($loiCur['file'])) ?></b>
-            <span style="font-weight:800;color:<?= $loiSt[$loiCur['status']][1] ?? '#64748b' ?>"><?= e($loiSt[$loiCur['status']][0] ?? $loiCur['status']) ?></span>
-        </div>
-        <?php if ($lErr !== ''): ?><div class="alert alert-error" style="margin-bottom:8px"><?= e($lErr) ?> — فيك تدخّل الأرقام بإيدك هون حدّ الورقة.</div><?php endif; ?>
-        <div style="display:grid;grid-template-columns:minmax(300px,1fr) minmax(420px,1.2fr);gap:14px;align-items:start">
-            <div style="border:1px solid #e2e8f0;border-radius:10px;padding:6px;background:#f8fafc;position:sticky;top:70px">
-                <?php if ($isImg): ?><a href="<?= e(BASE_URL . $loiCur['file']) ?>" target="_blank"><img src="<?= e(BASE_URL . $loiCur['file']) ?>" alt="" style="width:100%;border-radius:6px"></a>
-                <?php else: ?><iframe src="<?= e(BASE_URL . $loiCur['file']) ?>" style="width:100%;height:560px;border:0;border-radius:6px"></iframe><div><a href="<?= e(BASE_URL . $loiCur['file']) ?>" target="_blank">فتح الورقة / Ouvrir</a></div><?php endif; ?>
-            </div>
-            <form method="POST" id="loiForm">
-                <?= csrfField() ?><input type="hidden" name="doc_id" value="<?= (int)$loiCur['id'] ?>">
-                <?php if ($d['reference'] !== ''): ?><div style="margin-bottom:6px"><small class="text-muted">المرجع:</small> <b><?= e($d['reference']) ?></b></div><?php endif; ?>
-                <input type="hidden" name="reference" value="<?= e($d['reference']) ?>"><input type="hidden" name="remarques" value="<?= e($d['remarques']) ?>"><input type="hidden" name="max_enfants" value="<?= (int)$d['max_enfants'] ?>">
-                <?php if ($d['remarques'] !== ''): ?><div class="alert alert-info" style="margin-bottom:8px;background:#fffbeb;border-color:#f59e0b;color:#92400e"><b>انتبه (من القراءة):</b> <?= e($d['remarques']) ?></div><?php endif; ?>
-                <div class="form-row cols-2">
-                    <div class="form-group"><label class="form-label">تاريخ السريان (من) <span style="color:#b91c1c">*</span></label>
-                        <input type="date" name="date_effet" class="form-control" value="<?= e($d['date_effet']) ?>" <?= $open ? 'required' : 'disabled' ?>>
-                        <?php if ($open && $d['date_effet'] === ''): ?><small style="color:#b91c1c;font-weight:700">الورقة ما ذكرت تاريخ سريان — اكتبه أنت.</small><?php endif; ?></div>
-                    <div class="form-group"><label class="form-label">الأرقام بالورقة</label>
-                        <select name="periode" class="form-select" <?= $open ? '' : 'disabled' ?>><option value="annuel"<?= $d['periode'] === 'annuel' ? ' selected' : '' ?>>سنوية / Annuelles</option><option value="mensuel"<?= $d['periode'] === 'mensuel' ? ' selected' : '' ?>>شهرية / Mensuelles</option></select></div>
-                </div>
-                <style>#loiTiers tr.loi-dif td{background:#fef9c3 !important}</style>
-                <table class="table" style="font-size:13px" id="loiTiers">
-                    <thead><tr><th>#</th><th>من</th><th>إلى <small>(فارغ = ما زاد)</small></th><th>النسبة ٪</th><th>الساري اليوم<?= $curSet['from'] ? ' <small>(من ' . e($curSet['from']) . ')</small>' : '' ?></th></tr></thead>
-                    <tbody>
-                    <?php for ($i = 0; $i < $rowsN; $i++): $t = $d['tranches'][$i] ?? null; $c = $curSet['tiers'][$i] ?? null; $a = $annual[$i] ?? null;
-                        $diff = $a && (!$c || $c['de'] !== $a['de'] || $c['a'] !== $a['a'] || abs($c['taux'] - $a['taux']) > 0.0001); ?>
-                    <tr<?= $diff ? ' class="loi-dif"' : '' ?>>
-                        <td><?= $i + 1 ?></td>
-                        <td><input type="text" inputmode="numeric" name="t_de[]" class="form-control" style="padding:3px 6px;text-align:left" dir="ltr" value="<?= $t ? number_format($t['de']) : '' ?>" <?= $open ? '' : 'disabled' ?>></td>
-                        <td><input type="text" inputmode="numeric" name="t_a[]" class="form-control" style="padding:3px 6px;text-align:left" dir="ltr" value="<?= $t && $t['a'] ? number_format($t['a']) : '' ?>" <?= $open ? '' : 'disabled' ?>></td>
-                        <td><input type="text" inputmode="decimal" name="t_taux[]" class="form-control" style="padding:3px 6px;max-width:80px;text-align:left" dir="ltr" value="<?= $t ? rtrim(rtrim(number_format($t['taux'], 2, '.', ''), '0'), '.') : '' ?>" <?= $open ? '' : 'disabled' ?>></td>
-                        <td style="white-space:nowrap;color:#475569" dir="ltr"><?= $c ? (number_format($c['de']) . ' → ' . ($c['a'] ? number_format($c['a']) : '∞') . ' · ' . rtrim(rtrim(number_format($c['taux'], 2, '.', ''), '0'), '.') . '%') : '—' ?></td>
-                    </tr>
-                    <?php endfor; ?>
-                    </tbody>
-                </table>
-                <small class="text-muted d-block" style="margin-bottom:8px">الأصفر = مختلف عن الساري اليوم (المقارنة بالقيم السنوية). إذا الورقة كاتبة «من 720,000,001» بينكتب هون 720,000,000: الشطر يبدأ حيث انتهى السابق، بلا ليرة ضايعة.</small>
-                <div class="form-row cols-3">
-                    <?php foreach ([['ab_p', 'التنزيل الشخصي / سنة', $d['abattement_personnel'], $curU['personal']], ['ab_c', 'الزوج/الزوجة / سنة', $d['abattement_conjoint'], $curU['spouse']], ['ab_e', 'الولد الواحد / سنة', $d['abattement_enfant'], $curU['child']]] as [$nm, $lb, $v, $cv]): ?>
-                    <div class="form-group"><label class="form-label"><?= $lb ?></label>
-                        <input type="text" inputmode="numeric" name="<?= $nm ?>" class="form-control" dir="ltr" style="text-align:left<?= $v && $v !== $cv ? ';background:#fef9c3' : '' ?>" value="<?= $loiN($v) ?>" <?= $open ? '' : 'disabled' ?>>
-                        <small class="text-muted">الساري: <?= number_format($cv) ?></small></div>
-                    <?php endforeach; ?>
-                </div>
-                <small class="text-muted d-block" style="margin-bottom:10px">الثلاث فارغة = الورقة ما فيها تنزيل عائلي ⇒ التنزيل الحالي يبقى كما هو.</small>
-
-                <?php if ($open && isAdmin()): ?>
-                    <?php if ($vErr): ?><div class="alert alert-error" id="loiErr"><b>لا يمكن الاعتماد قبل تصحيح:</b> <?= e(implode(' · ', $vErr)) ?></div><?php endif; ?>
-                    <?php if ($imp): ?><div id="loiImpact" style="border:2px solid <?= $imp['n'] ? '#dc2626' : '#16a34a' ?>;border-radius:10px;padding:10px;margin-bottom:10px;background:<?= $imp['n'] ? '#fef2f2' : '#f0fdf4' ?>">
-                        <?php if ($imp['n']): ?><b style="color:#991b1b">انتبه — الرواتب:</b> من <?= e(formatDate($d['date_effet'])) ?> وطالع في <b><?= number_format($imp['n']) ?></b> راتباً مخزَّناً (<?= number_format($imp['emps']) ?> موظفاً، من <?= e($imp['first']) ?> إلى <?= e($imp['last']) ?><?= $imp['paid'] ? '، منها <b>' . number_format($imp['paid']) . ' مدفوعة</b>' : '' ?>) ستُعاد حسبتها كاملةً (كأيّ إعادة احتساب) على الشطور الجديدة. ما قبل هذا التاريخ لا يُمسّ.
-                            <label style="display:block;margin-top:6px;font-weight:800"><input type="checkbox" name="recalc_ok" value="<?= (int)$imp['n'] ?>"> أوافق على إعادة حساب هذه الـ<?= number_format($imp['n']) ?> راتباً</label>
-                        <?php else: ?><b style="color:#166534">لا راتب مخزَّن من <?= e(formatDate($d['date_effet'])) ?> وطالع</b> ⇒ الاعتماد لا يغيّر أيّ راتب موجود؛ الشطور الجديدة تُستعمل عند تحضير رواتب ذلك التاريخ.<input type="hidden" name="recalc_ok" value="0"><?php endif; ?>
-                    </div><?php endif; ?>
-                    <label style="display:block;margin-bottom:10px;font-weight:800"><input type="checkbox" name="vu" value="1"> قارنتُ الأرقام مع الورقة رقماً رقماً</label>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap">
-                        <button class="btn btn-success" name="action" value="loi_apply"><i class="fas fa-check"></i> اعتماد / Valider et appliquer</button>
-                        <?php if (taxLawReady()): ?><button class="btn btn-primary" name="action" value="loi_reread" formnovalidate>اقرأ الورقة من جديد</button><?php endif; ?>
-                        <button class="btn btn-secondary" name="action" value="loi_cancel" formnovalidate onclick="return confirm('تُلغى هذه الورقة (لم يُكتب منها شيء) — أكيد؟')">إلغاء الورقة</button>
-                    </div>
-                    <small class="text-muted d-block" style="margin-top:6px">كبسة «اعتماد» تحفظ تصحيحاتك أوّلاً ثمّ تفحص الأرقام؛ إن وُجد خطأ لا يُكتب شيء.</small>
-                <?php elseif ($loiCur['status'] === 'applique' && isAdmin()): ?>
-                    <div class="alert alert-info">معتمَدة في <?= e(formatDate(substr((string)$loiCur['applied_at'], 0, 10))) ?> — تسري من <b><?= e(formatDate((string)$loiCur['effective_from'])) ?></b>.</div>
-                    <button class="btn btn-danger" name="action" value="loi_cancel" formnovalidate onclick="return confirm('تراجع: تُشال شطور وتنزيل هذه الورقة ويُعاد حساب الرواتب من تاريخها على الشطور السابقة — أكيد؟')"><i class="fas fa-rotate-left"></i> تراجع عن هذه الورقة</button>
-                <?php endif; ?>
-            </form>
-        </div>
-        <?php endif; ?>
-
-        <?php if ($loiDocs): ?>
-        <details style="margin-top:12px"<?= $loiCur ? '' : ' open' ?>><summary style="cursor:pointer;font-weight:700;color:#1F4E5F">الأوراق المرفوعة (<?= count($loiDocs) ?>) ▾</summary>
-        <table class="table" style="font-size:12.5px;margin-top:6px"><thead><tr><th>الورقة</th><th>رُفعت</th><th>تسري من</th><th>الحالة</th><th></th></tr></thead><tbody>
-        <?php foreach ($loiDocs as $ldc): ?><tr>
-            <td><a href="<?= e(BASE_URL . $ldc['file']) ?>" target="_blank"><?= e($ldc['orig_name'] ?: basename($ldc['file'])) ?></a></td>
-            <td><?= e(formatDate(substr((string)$ldc['created_at'], 0, 10))) ?></td>
-            <td><?= $ldc['effective_from'] ? e(formatDate($ldc['effective_from'])) : '—' ?></td>
-            <td style="font-weight:700;color:<?= $loiSt[$ldc['status']][1] ?? '#64748b' ?>"><?= e($loiSt[$ldc['status']][0] ?? $ldc['status']) ?></td>
-            <td><a class="btn btn-primary" style="padding:2px 10px" href="<?= e(BASE_URL . 'pages/tax_brackets.php?loi=' . (int)$ldc['id']) ?>#loiCard">عرض</a></td>
-        </tr><?php endforeach; ?>
-        </tbody></table></details>
-        <?php endif; ?>
-    </div>
-</div>
 
 <div class="alert alert-info">
     <i class="fas fa-info-circle"></i>
