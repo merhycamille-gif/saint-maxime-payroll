@@ -2218,7 +2218,10 @@ if ($id > 0 && function_exists('protectPaidMonths') && protectPaidMonths($ppSyFo
                         $fdB = familyDeductionBreakdown($employee + ['id' => (int)$id], $fsAsOf); [$fsK] = splitSocialStatus($employee['social_status'] ?? '');
                         $fdRows = [['الموظف الشخصي / Personnel', $fdB['personal']]];
                         if ($fsK === 'marie') $fdRows[] = ['زيادة الزوج/الزوجة / Conjoint', $fdB['spouse']];
-                        if ($fsK !== 'celibataire') $fdRows[] = ['الأولاد / Enfants' . ($fdB['children'] > 0 && !empty($employee['spouse_works']) && $fsK === 'marie' ? ' (نصف الحصة — الزوج يعمل)' : ''), $fdB['children']]; ?>
+                        /* 💰👶 (11/12/2026) قيمة الولد الواحد بالسنة × العدد — النصف إذا الزوج/الزوجة يعمل (المصدر familyDeductionUnits) */
+                        $fdU1 = familyDeductionUnits($fsAsOf); $fdSws1 = (string)($employee['spouse_work_start_date'] ?? ''); $fdHalf1 = $fsK === 'marie' && (!empty($employee['spouse_works']) || ($fdSws1 >= '1900-01-01' && $fsAsOf >= $fdSws1));
+                        $fdPer1 = $fdHalf1 ? $fdU1['child_half'] : $fdU1['child']; $fdCnt1 = ($fdB['children'] > 0 && $fdPer1 > 0) ? intdiv($fdB['children'], $fdPer1) : 0;
+                        if ($fsK !== 'celibataire') $fdRows[] = ['الأولاد / Enfants' . ($fdCnt1 > 0 && $fdCnt1 * $fdPer1 === $fdB['children'] ? '<div id="famDedPerChild" style="font-size:11.5px;color:#14532d">الولد الواحد بالسنة: <b>' . number_format($fdPer1) . '</b> × ' . $fdCnt1 . ($fdHalf1 ? ' <span style="color:#b45309;font-weight:700">(النصف — الزوج/الزوجة يعمل)</span>' : '') . '</div>' : ($fdB['children'] > 0 && $fdHalf1 ? ' (نصف الحصة — الزوج يعمل)' : '')), $fdB['children']]; ?>
                         <table class="table" style="margin:0;font-size:12.5px" id="famDedBreakdown">
                             <thead><tr><th></th><th style="text-align:left">سنوياً</th><th style="text-align:left">شهرياً</th></tr></thead>
                             <tbody>

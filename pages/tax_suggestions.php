@@ -214,6 +214,13 @@ foreach ($emps as $e0) {
             <strong>الأولاد المستحقون</strong> = من لم يبلغ 18 (كل ولد بتاريخ ولادته — تنزيله يسقط تلقائياً من شهر بلوغه الـ18).
             <strong>الزوج يعمل = نعم</strong> ⇒ تنزيل الزوج يسقط حكماً (ومن «تاريخ بدء عمله» إن حدّدته).
         </p>
+        <?php $fdU = familyDeductionUnits($today); $fdN = fn($v) => money((int)$v, null, ['mode' => 'lbp', 'withCur' => false]); ?>
+        <div id="fdUnits" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;font-size:13px">
+            <span style="background:#e0f2fe;border-radius:10px;padding:6px 12px">الموظف (الشخصي): <b><?= $fdN($fdU['personal']) ?></b> بالسنة</span>
+            <span style="background:#dcfce7;border-radius:10px;padding:6px 12px">الزوج/الزوجة (لا يعمل): <b><?= $fdN($fdU['spouse']) ?></b> بالسنة</span>
+            <span style="background:#dcfce7;border-radius:10px;padding:6px 12px">الولد الواحد: <b><?= $fdN($fdU['child']) ?></b> بالسنة</span>
+            <span style="background:#fef3c7;border-radius:10px;padding:6px 12px">الولد إذا الزوج/الزوجة يعمل (النصف): <b><?= $fdN($fdU['child_half']) ?></b> بالسنة</span>
+        </div>
         <style>.ts-dec td,.ts-dec th{padding:7px 8px !important}</style>
         <script>
         // 🚀 (2026-10-02 «كل البرنامج متل البرق»): محتوى كل «▾» (فورمات الأولاد وتاريخ عمل الزوج) محفوظ بقالب <template> ويُركَّب
@@ -262,7 +269,18 @@ foreach ($emps as $e0) {
                 if ($fdf && $today >= $fdf) $eligibleKids = $strictKids;
                 $sws = ($e2['spouse_work_start_date'] && $e2['spouse_work_start_date'] !== '0000-00-00') ? $e2['spouse_work_start_date'] : null;
                 $spouseWorks = ((int)$e2['spouse_works'] === 1) || ($sws !== null && $today >= $sws);
-                $dedAnnual = (int)familyDeductionAnnual($ss, $e2['spouse_works'], $e2['afd'], $today, $e2['gsa'], $e2['gca'], $id2);
+                $fdEmp = ['id' => $id2, 'social_status' => $ss, 'spouse_works' => $e2['spouse_works'], 'apply_family_deduction' => $e2['afd'], 'grant_spouse_addition' => $e2['gsa'], 'grant_children_addition' => $e2['gca']];
+                $fdBk = familyDeductionBreakdown($fdEmp, $today); $dedAnnual = (int)$fdBk['total'];
+                $fdBkNext = ($fdf && $fdf > $today) ? familyDeductionBreakdown($fdEmp, $fdf) : null; // من «من شهر» (إذا بعدو جايي)
+                // 💰👶 قيمة كل ولد بالسنة بتاريخ العرض (اليوم، أو «من شهر» إذا بعدو جايي): كاملة · النصف إذا الزوج/الزوجة يعمل · صفر مع السبب
+                $fdSpW = $isMarried && (((int)$e2['spouse_works'] === 1) || ($sws !== null && $fdAsOf >= $sws));
+                $fdPer = ((int)$e2['afd'] === 1 && $e2['gca']) ? ($fdSpW ? $fdU['child_half'] : $fdU['child']) : 0;
+                $fdKidAmt = []; $fdRank = 0;
+                foreach ($kids as $k) { $kid0 = (int)$k['id'];
+                    $ok0 = $fdf ? !empty($fdState[$kid0][0]) : (date('Y-m-d', strtotime($k['birth_date'] . ' +18 years')) > $today);
+                    if ($ok0) $fdRank++;
+                    $fdKidAmt[$kid0] = [($ok0 && $fdRank <= 5) ? $fdPer : 0, !$ok0 ? '' : ($fdRank > 5 ? 'فوق 5 أولاد' : ((int)$e2['afd'] !== 1 ? 'التنزيل مطفأ' : (!$e2['gca'] ? 'تنزيل الأولاد: كلا' : ($fdSpW ? 'النصف — الزوج/الزوجة يعمل' : ''))))];
+                }
             ?>
                 <tr<?= $hasSpouseCat ? '' : ' style="background:#fafafa"' ?>>
                     <td style="font-weight:700;white-space:nowrap"><?= e($e2['nm']) ?></td>
@@ -286,6 +304,7 @@ foreach ($emps as $e0) {
                                 <?php if (!$kids && $fixedKids && !($fdf && $today >= $fdf)): ?><small style="font-weight:600;color:#94a3b8">(من وضعه العائلي — بلا تواريخ)</small><?php endif; ?>
                             </div>
                             <?php if ($fdf): ?><div style="font-size:11.5px;font-weight:700;color:<?= ($fixedKids || $kids) && $strictKids < max($fixedKids, count($kids)) ? '#b45309' : '#166534' ?>">من <?= e(substr($fdf, 5, 2) . '/' . substr($fdf, 0, 4)) ?>: <?= $strictKids ?> <?= $strictKids === 1 ? 'ولد' : 'أولاد' ?> بالتنزيل<?= !$kids && $fixedKids ? ' — ناقص تواريخ الولادة' : '' ?></div><?php endif; ?>
+                            <?php if ($fdBk['children'] > 0 && $eligibleKids > 0): ?><div class="fd-kids-sum" style="font-size:11.5px;color:#14532d;white-space:nowrap">الولد: <b><?= $fdN(intdiv($fdBk['children'], $eligibleKids)) ?></b> × <?= $eligibleKids ?> = <b><?= $fdN($fdBk['children']) ?></b><?= $spouseWorks && $isMarried ? ' <small style="color:#b45309;font-weight:700">(النصف)</small>' : '' ?></div><?php endif; ?>
                             <details style="margin-top:3px" ontoggle="tsOpen(this)"><summary style="cursor:pointer;color:#1F4E5F;font-weight:700"><small><?= $kids ? 'الأولاد بالتواريخ (' . count($kids) . ') ▾' : '+ سجّل الأولاد بتواريخهم ▾' ?></small></summary>
                             <template><div style="padding:4px 0 2px">
                             <?php foreach ($kids as $k):
@@ -294,7 +313,8 @@ foreach ($emps as $e0) {
                                 <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;<?= $stillMinor ? '' : 'color:#94a3b8' ?>">
                                     <?php $kSt = $fdState[(int)$k['id']] ?? [false, '']; $kSx = strtoupper((string)($k['sexe'] ?? '')); $kPr = $proofsByChild[(int)$k['id']][$fdSy] ?? null; ?>
                                     <span><?= $stillMinor ? '🟢' : ($kSt[0] ? '🟢' : '⚪') ?> <strong><?= e($k['child_name'] ?: 'ولد') ?></strong>
-                                        <small><?= e(formatDate($k['birth_date'])) ?> → 18: <strong><?= e(formatDate($b18)) ?></strong><?= $stillMinor ? '' : ' · <b style="color:' . ($kSt[0] ? '#166534' : '#b45309') . '">' . e($FD_TXT[$kSt[1]] ?? '') . '</b>' ?></small></span>
+                                        <small><?= e(formatDate($k['birth_date'])) ?> → 18: <strong><?= e(formatDate($b18)) ?></strong><?= $stillMinor ? '' : ' · <b style="color:' . ($kSt[0] ? '#166534' : '#b45309') . '">' . e($FD_TXT[$kSt[1]] ?? '') . '</b>' ?></small>
+                                        <?php $ka = $fdKidAmt[(int)$k['id']] ?? [0, '']; ?><span class="fd-kid-amt" style="display:inline-block;margin-inline-start:6px;padding:0 7px;border-radius:8px;font-weight:800;white-space:nowrap;background:<?= $ka[0] > 0 ? ($fdSpW ? '#fef3c7' : '#dcfce7') : '#f1f5f9' ?>;color:<?= $ka[0] > 0 ? '#14532d' : '#64748b' ?>"><?= $fdN($ka[0]) ?> بالسنة<?= $ka[1] !== '' ? ' <small style="font-weight:600">(' . e($ka[1]) . ')</small>' : '' ?></span></span>
                                     <?php if ($canE): ?>
                                     <form method="POST" style="display:inline"><?= csrfField() ?><input type="hidden" name="act" value="set_child_sexe"><input type="hidden" name="emp" value="<?= $id2 ?>"><input type="hidden" name="child_id" value="<?= (int)$k['id'] ?>">
                                         <select name="val" onchange="this.form.submit()" style="padding:1px 4px;font-size:12px" title="صبي / بنت"><option value="">صبي/بنت؟</option><option value="M"<?= $kSx === 'M' ? ' selected' : '' ?>>صبي</option><option value="F"<?= $kSx === 'F' ? ' selected' : '' ?>>بنت</option></select></form>
@@ -376,6 +396,7 @@ foreach ($emps as $e0) {
                                 elseif ($e2['gsa']) echo $sws ? 'سارية <strong>إلى ' . e(formatDate($sws)) . '</strong> (بدء عمل الزوج)' : 'سارية';
                                 else echo 'كلا — ما بتنزل';
                             ?></small></div>
+                            <div class="fd-sp-amt" style="font-weight:800;color:<?= $fdBk['spouse'] > 0 ? '#14532d' : '#94a3b8' ?>"><?= $fdN($fdBk['spouse']) ?> <small style="font-weight:600">بالسنة</small></div>
                         <?php endif; ?>
                     </td>
 
@@ -385,12 +406,13 @@ foreach ($emps as $e0) {
                             if ((int)$e2['afd'] !== 1) echo 'التنزيل العائلي مطفأ بملفه';
                             elseif (!$hasSpouseCat) echo 'تنزيل العازب (الشخصي)';
                             else {
-                                $parts = ['الشخصي'];
-                                if ($isMarried && $e2['gsa'] && !$spouseWorks) $parts[] = 'الزوج';
-                                if ($e2['gca'] && $eligibleKids) $parts[] = 'الأولاد';
-                                echo implode(' + ', $parts);
+                                $parts = ['الشخصي ' . $fdN($fdBk['personal'])];
+                                if ($fdBk['spouse'] > 0) $parts[] = 'الزوج/الزوجة ' . $fdN($fdBk['spouse']);
+                                if ($fdBk['children'] > 0) $parts[] = 'الأولاد ' . $fdN($fdBk['children']);
+                                echo implode('<br>+ ', $parts);
                             }
                         ?></small></div>
+                        <?php if ($fdBkNext && (int)$fdBkNext['total'] !== $dedAnnual): ?><div class="fd-next" style="margin-top:3px;font-size:11.5px;font-weight:700;color:#b45309">من <?= e(substr($fdf, 5, 2) . '/' . substr($fdf, 0, 4)) ?>: <?= $fdN($fdBkNext['total']) ?></div><?php endif; ?>
                     </td>
                 </tr>
             <?php endforeach; ?>

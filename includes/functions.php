@@ -7393,6 +7393,20 @@ function familyDeductionBreakdown(array $emp, string $asOf): array {
 }
 
 /**
+ * 💰👶 (11/12/2026 «بدي ينحط قديش قيمة التنزيل العائلي للولد السنوي وللزوجة… واذا المراة تعمل الولد ينحط نصف التنزيل»):
+ * القيم السنوية من جدول القانون نفسه (family_tax_deductions) بتاريخ — للعرض فقط، الحساب يبقى familyDeductionAnnual.
+ * personal = الأعزب · spouse = متزوج بلا أولاد − الأعزب · child = متزوج وله ولد − متزوج بلا أولاد · child_half = نصفها (الزوج/الزوجة يعمل).
+ */
+function familyDeductionUnits(string $asOf): array {
+    try {
+        $db = getDB();
+        $c = familyDeductionRow($db, 'celibataire', $asOf); $m0 = familyDeductionRow($db, 'marie_sans_enfants', $asOf); $m1 = familyDeductionRow($db, 'marie_1_enfant', $asOf);
+        $child = (int)max(0, $m1 - $m0);
+        return ['personal' => (int)$c, 'spouse' => (int)max(0, $m0 - $c), 'child' => $child, 'child_half' => (int)round($child / 2)];
+    } catch (Throwable $e) { return ['personal' => 0, 'spouse' => 0, 'child' => 0, 'child_half' => 0]; }
+}
+
+/**
  * 🔴 المصدر الوحيد لشطور ضريبة الدخل (2026-09-10 «ما بدي ضل أعمل أنا تست»): الضريبة السنوية على الوعاء
  * **بعد** التنزيل العائلي، بأحدث مجموعة شطور سارية بتاريخ $asOf (لا خلط مجموعتين). يستعملها المحرّك
  * (calculateIncomeTax) وقاعدة «الضريبة المخزّنة ≠ القانون» (expectedMonthlyTax) وannualLawTaxAsOf — فلا يختلف رقم عن رقم.
