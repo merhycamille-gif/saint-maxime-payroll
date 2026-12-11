@@ -1077,7 +1077,7 @@ if (!$emp):
     $isNotice      = in_array($type, ['notice_school', 'notice_mail'], true);
     $defaultLogo   = in_array($type, ['anhaa_khedme', 'anhaa_mail', 'aqd_taalim', 'cnss', 'notice_school', 'notice_mail', 'salaire', 'tadris', 'embassy', 'riaaya'], true); // الصادرة عن المدرسة: الشعار افتراضياً
     $showLogo      = isset($_GET['logo']) ? ($_GET['logo'] === '1') : $defaultLogo;
-    $subjectTxt    = trim((string)($_GET['subj_txt'] ?? '')); if ($subjectTxt === '') $subjectTxt = 'الإهمال في حفظ النظام والتربية';
+    $subjectTxt    = trim((string)($_GET['subj_txt'] ?? '')); if ($subjectTxt === '') $subjectTxt = 'الإهمال في حفظ النظام والتدريس والتربية';
     // 📝 سبب ترك العمل بإفادة صندوق التعويضات (بطلبه 2026-08-20): خيار جاهز
     // (استقالة/صرف/بلوغ السن القانوني) أو سبب حرّ يكتبه — والمكتوب يغلب المختار
     $LV_REASONS = ['استقالة', 'صرف من الخدمة', 'بلوغ السن القانوني'];
@@ -1786,8 +1786,8 @@ if (!$emp):
         </div>
 
         <?php elseif ($type === 'notice_school' || $type === 'notice_mail'):
-          $subjLat = ($subjectTxt === 'الإهمال في حفظ النظام والتربية')
-              ? ($FR ? 'la négligence dans le maintien de l\'ordre et de la discipline' : 'negligence in maintaining order and discipline')
+          $subjLat = ($subjectTxt === 'الإهمال في حفظ النظام والتدريس والتربية')
+              ? ($FR ? 'la négligence dans le maintien de l\'ordre, l\'enseignement et l\'éducation' : 'negligence in maintaining order, teaching and education')
               : $subjectTxt; ?>
         <?php if ($type === 'notice_mail'): ?>
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:10px">
@@ -1809,7 +1809,7 @@ if (!$emp):
         <p><?= $FR ? 'Cher(ère) Professeur(e)' : 'Dear Teacher' ?> : <strong><?= e($nomFr) ?></strong></p>
         <p><?= $FR ? 'Objet' : 'Subject' ?> : <strong><?= e($subjLat) ?></strong>.</p>
         <p><?= $FR ? 'Référence' : 'Reference' ?> : <strong><?= e($schoolNameFr) ?></strong></p>
-        <p><?= $FR ? 'Après vos manquements répétés concernant' : 'Further to your repeated' ?> <?= e($subjLat) ?>, <?= $FR ? 'et conformément à l\'article 26 (tel que modifié par la loi n° 44/87 du 21/11/1987) : si un membre du corps enseignant ou administratif néglige ses devoirs de maintien de l\'ordre et de la discipline, commet une infraction aux dispositions de ladite loi, s\'absente sans excuse légitime, ou se conduit d\'une manière portant atteinte à la réputation de l\'école ou au bon déroulement du travail, il s\'expose aux sanctions prévues par la loi.' : 'and in accordance with Article 26 (as amended by Law No. 44/87 of 21/11/1987): if a member of the teaching or administrative staff neglects his duties of maintaining order and discipline, violates the provisions of the said law, is absent without legitimate excuse, or behaves in a manner harmful to the school\'s reputation or the orderly conduct of work, he shall be subject to the penalties provided by law.' ?></p>
+        <p><?= $FR ? 'Après vos manquements répétés concernant' : 'Further to your repeated' ?> <?= e($subjLat) ?>, <?= $FR ? 'et conformément à l\'article 26 (tel que modifié par la loi n° 44/87 du 21/11/1987) : si un membre du corps enseignant néglige ses devoirs de maintien de l\'ordre, d\'enseignement et d\'éducation, commet une quelconque infraction aux dispositions de ladite loi, s\'absente sans excuse légitime, ou se conduit d\'une manière portant atteinte à la réputation de l\'école ou au bon déroulement du travail, il s\'expose à l\'une des sanctions prévues par la loi.' : 'and in accordance with Article 26 (as amended by Law No. 44/87 of 21/11/1987): if a member of the teaching staff neglects his duties of maintaining order, teaching and education, commits any violation of the provisions of the said law, is absent without legitimate excuse, or behaves in a manner harmful to the school\'s reputation or the orderly conduct of work, he shall be subject to one of the penalties provided by law.' ?></p>
         <p style="text-align:center;font-weight:700"><?= $FR ? 'En conséquence' : 'Therefore' ?></p>
         <p><?= $FR ? 'l\'administration de l\'école attire votre attention sur la nécessité de ne pas récidiver, afin de ne pas être contrainte, à regret, d\'appliquer à votre égard les lois en vigueur.' : 'the school administration draws your attention to the necessity of not repeating this, so as not to be compelled, regretfully, to apply the laws in force against you.' ?></p>
         <p><?= $FR ? 'Merci.' : 'Thank you.' ?></p>
@@ -2245,7 +2245,7 @@ if (!$emp):
         <p>الموضوع : <strong><?= e($subjectTxt) ?></strong> .</p>
         <p>المرجــــع : <strong><?= e($schoolNameAr) ?></strong></p>
         <p>تحيّة وبعد ،</p>
-        <p>بعد تكراركم <?= e($subjectTxt) ?> ، وبحسب المادة 26 ( كما تعدّلت بموجب القانون رقم 44/87 تاريخ 21/11/1987 ) : إذا أهمل أحد أفراد الهيئة التعليمية والإدارية واجباته في حفظ النظام والتربية ، أو ارتكب مخالفةً لأحكام هذا القانون ، أو تغيّب دون عذر شرعي ، أو تصرّف تصرّفاً يضرّ بسمعة المدرسة أو بانتظام العمل فيها ، يتعرّض للعقوبات التي ينصّ عليها القانون .</p>
+        <p>بعد تكراركم <?= e($subjectTxt) ?> ، وبحسب المادة 26 ( كما تعدّلت بموجب القانون رقم 44/87 تاريخ 21/11/1987 ) : إذا أهمل أحد أفراد الهيئة التعليمية واجباته في حفظ النظام والتدريس والتربية ، أو ارتكب أيّة مخالفة لأحكام هذا القانون ، أو تغيّب دون عذر مشروع ، أو تصرّف تصرّفاً يضرّ بسمعة المدرسة أو بانتظام العمل فيها ، يُستهدَف لإحدى العقوبات التي ينصّ عليها القانون .</p>
         <p style="text-align:center;font-weight:700">لذلك</p>
         <p>تلفت إدارة المدرسة انتباهكم إلى عدم تكرار ذلك ، كي لا تضطرّ آسفةً إلى تطبيق القوانين المرعية الإجراء بحقّكم .</p>
         <p>وشكراً .</p>
@@ -2279,7 +2279,7 @@ if (!$emp):
         <p>الموضوع : <strong><?= e($subjectTxt) ?></strong> .</p>
         <p>المرجــــع : <strong><?= e($schoolNameAr) ?></strong></p>
         <p>تحيّة وبعد ،</p>
-        <p>بعد تكراركم <?= e($subjectTxt) ?> ، وبحسب المادة 26 ( كما تعدّلت بموجب القانون رقم 44/87 تاريخ 21/11/1987 ) : إذا أهمل أحد أفراد الهيئة التعليمية والإدارية واجباته في حفظ النظام والتربية ، أو ارتكب مخالفةً لأحكام هذا القانون ، أو تغيّب دون عذر شرعي ، أو تصرّف تصرّفاً يضرّ بسمعة المدرسة أو بانتظام العمل فيها ، يتعرّض للعقوبات التي ينصّ عليها القانون .</p>
+        <p>بعد تكراركم <?= e($subjectTxt) ?> ، وبحسب المادة 26 ( كما تعدّلت بموجب القانون رقم 44/87 تاريخ 21/11/1987 ) : إذا أهمل أحد أفراد الهيئة التعليمية واجباته في حفظ النظام والتدريس والتربية ، أو ارتكب أيّة مخالفة لأحكام هذا القانون ، أو تغيّب دون عذر مشروع ، أو تصرّف تصرّفاً يضرّ بسمعة المدرسة أو بانتظام العمل فيها ، يُستهدَف لإحدى العقوبات التي ينصّ عليها القانون .</p>
         <p style="text-align:center;font-weight:700">لذلك</p>
         <p>تلفت إدارة المدرسة انتباهكم إلى عدم تكرار ذلك ، كي لا تضطرّ آسفةً إلى تطبيق القوانين المرعية الإجراء بحقّكم .</p>
         <p>وشكراً .</p>
