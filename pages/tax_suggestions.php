@@ -60,13 +60,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && canEdit()) {
     } elseif ($act === 'set_spouse_works' && $empOk) {
         // 👔 «الزوج يعمل نعم/كلا» (2026-09-06): نعم ⇒ تسقط زيادة الزوج حكماً
         $v = ((string)($_POST['val'] ?? '') === '1') ? 1 : 0;
-        $db->prepare("UPDATE employees SET spouse_works = ? WHERE id = ?")->execute([$v, $empId]);
+        msaLookupFlush(); $db->prepare("UPDATE employees SET spouse_works = ?, spouse_works_confirmed = 1 WHERE id = ?")->execute([$v, $empId]);   // 🤝 11/12/2026: الكبسة = جواب مأكَّد
         $recalcFrom($empId);
         $_SESSION['flash_success'] = 'الزوج/الزوجة يعمل: ' . ($v ? 'نعم ✓ (تسقط زيادة الزوج)' : 'كلا ✗') . ' — انحفظ بملفه وأُعيد الاحتساب / Enregistré et recalculé.';
     } elseif ($act === 'spouse_start' && $empOk) {
         $d = $_POST['spouse_work_start_date'] ?? '';
         $d = preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : null;
-        msaLookupFlush(); $db->prepare("UPDATE employees SET spouse_work_start_date = ? WHERE id = ?")->execute([$d, $empId]);
+        msaLookupFlush(); $db->prepare("UPDATE employees SET spouse_work_start_date = ?, spouse_works_confirmed = IF(? IS NULL, spouse_works_confirmed, 1) WHERE id = ?")->execute([$d, $d, $empId]);
         $recalcFrom($empId);
         $_SESSION['flash_success'] = $d
             ? 'انحفظ تاريخ بدء عمل الزوج — الزيادة تنشال تلقائياً من ' . formatDate($d) . ' / Date enregistrée.'
@@ -156,7 +156,7 @@ include __DIR__ . '/../includes/header.php';
  * الموحّد yearEmploymentFilter — كل موظفي السنة الدراسية المعروضة (العازب يظهر «كلا»). */
 [$tsYf, $tsYp] = yearEmploymentFilter(activeSchoolYear(), 'e.');
 $empsQ = $db->prepare("SELECT e.id, e.school_id, e.social_status, e.spouse_works, e.spouse_work_start_date,
-        COALESCE(e.apply_family_deduction,1) afd, e.family_deduction_from fdf,
+        COALESCE(e.apply_family_deduction,1) afd, e.family_deduction_from fdf, COALESCE(e.spouse_works_confirmed,0) spc,
         COALESCE(e.grant_children_addition,0) gca, COALESCE(e.grant_spouse_addition,0) gsa,
         COALESCE(NULLIF(TRIM(CONCAT_WS(' ', e.first_name_ar, NULLIF(e.father_name_ar,''), e.last_name_ar)),''), TRIM(CONCAT(e.first_name_fr,' ',e.last_name_fr))) nm,
         s.name_ar school_name
@@ -202,6 +202,15 @@ foreach ($emps as $e0) {
     <div class="card-body"><div class="report-table-wrap" dir="rtl"><table class="table" dir="rtl" style="font-size:12.5px"><thead><tr><th>الموظف</th><?php if ($multiS): ?><th>المدرسة</th><?php endif; ?><th>من شهر</th><th>الناقص</th></tr></thead><tbody>
     <?php foreach ($fdManque as $fm): ?><tr><td style="font-weight:700"><?= e($fm[0]) ?></td><?php if ($multiS): ?><td><small><?= e($fm[1]) ?></small></td><?php endif; ?><td dir="ltr"><?= e($fm[2]) ?></td><td style="color:#b45309;font-weight:700"><?= e($fm[3]) ?></td></tr><?php endforeach; ?>
     </tbody></table></div></div></div>
+<?php endif; ?>
+<?php /* 🤝 (11/12/2026) «هيك منكون عرفنا اذا ازواجهن تعمل او لا»: المتزوّجون الذين لم يُجَب بعد عن «الزوج/الزوجة يعمل؟» */
+$fdSpQ = []; foreach ($emps as $e0) if ((int)$e0['afd'] === 1 && strpos((string)$e0['social_status'], 'marie') === 0 && !(int)$e0['spc']) $fdSpQ[] = $e0;
+if ($fdSpQ): ?>
+<div class="card" id="fdSpQ" style="border:2px solid #f59e0b"><div class="card-header" style="background:#fffbeb"><h3 style="color:#92400e"><span dir="ltr"><i class="fas fa-user-group"></i> Conjoint : travaille ? — à confirmer (<?= count($fdSpQ) ?>)</span>
+    <div style="font-size:0.85em;font-weight:600">الزوج/الزوجة يعمل؟ — بعد ما تأكّد (<?= count($fdSpQ) ?>): اكبس «نعم» أو «كلا — مأكَّد» قدّام كل اسم بالجدول تحت. التنزيل التلقائي يبلّش من «من شهر» فقط لمن تأكّد وضعه؛ الباقي يبقى كما هو.</div></h3></div>
+    <div class="card-body"><details><summary style="cursor:pointer;font-weight:700;color:#92400e">الأسماء (<?= count($fdSpQ) ?>) ▾</summary>
+    <div style="columns:3 260px;font-size:12.5px;margin-top:8px"><?php foreach ($fdSpQ as $fq): ?><div><b><?= e($fq['nm']) ?></b><?php if ($multiS): ?> <small style="color:#64748b">— <?= e($fq['school_name']) ?></small><?php endif; ?></div><?php endforeach; ?></div>
+    </details></div></div>
 <?php endif; ?>
 <div class="card">
     <div class="card-header"><h3>
@@ -274,12 +283,14 @@ foreach ($emps as $e0) {
                 $fdBkNext = ($fdf && $fdf > $today) ? familyDeductionBreakdown($fdEmp, $fdf) : null; // من «من شهر» (إذا بعدو جايي)
                 // 💰👶 قيمة كل ولد بالسنة بتاريخ العرض (اليوم، أو «من شهر» إذا بعدو جايي): كاملة · النصف إذا الزوج/الزوجة يعمل · صفر مع السبب
                 $fdSpW = $isMarried && (((int)$e2['spouse_works'] === 1) || ($sws !== null && $fdAsOf >= $sws));
-                $fdPer = ((int)$e2['afd'] === 1 && $e2['gca']) ? ($fdSpW ? $fdU['child_half'] : $fdU['child']) : 0;
+                $fdAuto = $fdf && $hasSpouseCat && (!$isMarried || (int)$e2['spc']);   // 🤝 من «من شهر»: تلقائي (المتزوّج فقط إذا وضع عمل زوجه مأكَّد)
+                $fdAutoNow = $fdAuto && $today >= $fdf; $fdFromTxt = $fdf ? substr($fdf, 5, 2) . '/' . substr($fdf, 0, 4) : '';
+                $fdPer = ((int)$e2['afd'] === 1 && ($e2['gca'] || $fdAuto)) ? ($fdSpW ? $fdU['child_half'] : $fdU['child']) : 0;
                 $fdKidAmt = []; $fdRank = 0;
                 foreach ($kids as $k) { $kid0 = (int)$k['id'];
                     $ok0 = $fdf ? !empty($fdState[$kid0][0]) : (date('Y-m-d', strtotime($k['birth_date'] . ' +18 years')) > $today);
                     if ($ok0) $fdRank++;
-                    $fdKidAmt[$kid0] = [($ok0 && $fdRank <= 5) ? $fdPer : 0, !$ok0 ? '' : ($fdRank > 5 ? 'فوق 5 أولاد' : ((int)$e2['afd'] !== 1 ? 'التنزيل مطفأ' : (!$e2['gca'] ? 'تنزيل الأولاد: كلا' : ($fdSpW ? 'النصف — الزوج/الزوجة يعمل' : ''))))];
+                    $fdKidAmt[$kid0] = [($ok0 && $fdRank <= 5) ? $fdPer : 0, !$ok0 ? '' : ($fdRank > 5 ? 'فوق 5 أولاد' : ((int)$e2['afd'] !== 1 ? 'التنزيل مطفأ' : (!$e2['gca'] && !$fdAuto ? ($fdf && $isMarried ? 'ناطر تأكيد «الزوج يعمل؟»' : 'تنزيل الأولاد: كلا') : ($fdSpW ? 'النصف — الزوج/الزوجة يعمل' : ''))))];
                 }
             ?>
                 <tr<?= $hasSpouseCat ? '' : ' style="background:#fafafa"' ?>>
@@ -357,6 +368,9 @@ foreach ($emps as $e0) {
                             <?= $dash ?>
                         <?php else: ?>
                             <?= $yesNo('set_spouse_works', $id2, (int)$e2['spouse_works'] === 1) ?>
+                            <?php if (!(int)$e2['spc']): ?><div class="fd-spq" style="margin-top:3px"><span style="background:#fef3c7;color:#92400e;border-radius:8px;padding:1px 7px;font-size:11px;font-weight:800">بعد ما تأكّد</span>
+                                <?php if ($canE && (int)$e2['spouse_works'] !== 1): ?><form method="POST" style="display:inline"><?= csrfField() ?><input type="hidden" name="act" value="set_spouse_works"><input type="hidden" name="emp" value="<?= $id2 ?>"><input type="hidden" name="val" value="0"><button class="btn btn-success" style="padding:1px 8px;font-size:11px" title="الزوج/الزوجة لا يعمل — مأكَّد">كلا — مأكَّد ✓</button></form><?php endif; ?></div>
+                            <?php else: ?><div><small style="color:#166534;font-weight:700">مأكَّد ✓</small></div><?php endif; ?>
                             <div><small><?php
                                 if ($sws) echo 'يعمل من <strong>' . e(formatDate($sws)) . '</strong>' . ($today >= $sws ? '' : ' (لاحقاً)');
                             ?></small></div>
@@ -383,6 +397,7 @@ foreach ($emps as $e0) {
                                     else echo 'حسب وضعه العائلي';
                                 } else echo 'كلا — ما بينزل';
                             ?></small></div>
+                            <?php if ($fdf && (int)$e2['afd'] === 1): ?><div class="fd-auto" style="font-size:11px;font-weight:700;color:<?= $fdAuto ? '#166534' : '#b45309' ?>">من <?= e($fdFromTxt) ?>: <?= $fdAuto ? 'تلقائي ✓' : 'ناطر تأكيد الزوج' ?></div><?php endif; ?>
                         <?php endif; ?>
                     </td>
 
@@ -396,6 +411,7 @@ foreach ($emps as $e0) {
                                 elseif ($e2['gsa']) echo $sws ? 'سارية <strong>إلى ' . e(formatDate($sws)) . '</strong> (بدء عمل الزوج)' : 'سارية';
                                 else echo 'كلا — ما بتنزل';
                             ?></small></div>
+                            <?php if ($fdf && (int)$e2['afd'] === 1): ?><div class="fd-auto" style="font-size:11px;font-weight:700;color:<?= $fdAuto ? '#166534' : '#b45309' ?>">من <?= e($fdFromTxt) ?>: <?= $fdAuto ? ($fdSpW ? 'لا شيء (يعمل)' : 'تلقائي ✓') : 'ناطر تأكيد الزوج' ?></div><?php endif; ?>
                             <div class="fd-sp-amt" style="font-weight:800;color:<?= $fdBk['spouse'] > 0 ? '#14532d' : '#94a3b8' ?>"><?= $fdN($fdBk['spouse']) ?> <small style="font-weight:600">بالسنة</small></div>
                         <?php endif; ?>
                     </td>
