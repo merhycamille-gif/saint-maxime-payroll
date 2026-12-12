@@ -8274,7 +8274,7 @@ $cLh('retro-etat', count($etC) === 1 && $etC[0]['emp'] === 30 && $etC[0]['sch'] 
 $r190 = lawRetroCnss190($etR, '2026-10'); $r190b = lawRetroCnss190($etR, '2026-11');
 $oeSrc = (string)file_get_contents($PROJ . '/pages/official_export.php');
 $cLh('retro-190', $r190 === ['n1' => 1, 'c1' => 110, 'n2' => 1, 'c2' => 2, 'n3' => 1, 'c3' => 5] && $r190b === ['n1' => 0, 'c1' => 0, 'n2' => 0, 'c2' => 0, 'n3' => 0, 'c3' => 0]
-    && strpos($oeSrc, 'lawRetroCnss190(lawRetroRows($db, activeSchoolIds() ?: allActiveSchoolIdsCached(), $retro190), $rYm)') !== false);
+    && strpos($oeSrc, '$rRows = $rMs ? lawRetroRows($db, activeSchoolIds() ?: allActiveSchoolIdsCached(), $retro190) : [];') !== false && strpos($oeSrc, '$r190 = lawRetroCnss190($rRows, $rMs);') !== false);
 // 🏛️🧾 ورقة الصندوق المالية التكميلية = فرق أشهر الفصل من نفس السطور بحقول ورقة الصندوق (فصلي عنه وعلى المدرسة = مجموع الأشهر · درجة = فرق حسم الدرجة)
 $eqR = [['emp_id' => 5, 'name' => 'أ ب ج', 'eoc_name' => 'أ ج', 'ym' => '2026-11', 'was' => 1000, 'became' => 1100, 'caisse' => 'C5', 'd' => ['base' => 100, 'gross' => 140, 'eoc' => 8, 'eoc_m' => 8, 'eoc_g' => 0, 's_eoc' => 8]],
         ['emp_id' => 5, 'name' => 'أ ب ج', 'eoc_name' => 'أ ج', 'ym' => '2026-10', 'was' => 900, 'became' => 990, 'caisse' => 'C5', 'd' => ['base' => 90, 'gross' => 120, 'eoc' => 57, 'eoc_m' => 7, 'eoc_g' => 50, 's_eoc' => 7]],
@@ -8285,7 +8285,14 @@ $epSrc = (string)file_get_contents($PROJ . '/pages/eoc_portal.php');
 $cLh('retro-eoc-sheet', count($eqS) === 1 && ($eq0['teacher_no'] ?? '') === 'C5' && ($eq0['teacher_name'] ?? '') === 'أ ج' && $eq0['previous_salary'] === 900 && $eq0['current_salary'] === 990 && $eq0['add_salary'] === 30
     && $eq0['teacher_m_disc'] === 7 && $eq0['teacher_q_disc'] === 15 && $eq0['school_q_disc'] === 15 && $eq0['training_degree'] === 50 && $eq0['extra_amount'] === 50 && $eq0['remarks'] === 'فرق 10/2026 + 11/2026'
     && isset(lawRetroSalaryParts()['eoc_m'], lawRetroSalaryParts()['eoc_g'])
-    && strpos($epSrc, "lawRetroEocSheetRows(lawRetroRows(\$db, \$ids, \$shRetro)") !== false);
+    && strpos($epSrc, "lawRetroEocSheetRows(array_merge(lawRetroRows(\$db, \$ids, \$shRetro), lawRetroRows(\$db, \$ids, \$shRetro, null, true))") !== false);
+// 🗓️ «كل شهر بشهر وبعدين إذا بدنا أي شهر مع غيرو يكون في خيار»: ورقة الضمان/الصندوق لشهر أو لأشهر مختارة (&rm=)، وأشهر «للصندوق فقط» = من شهر دخول السلسلة لآخر فصله
+$r190c = lawRetroCnss190($etR, ['2026-10', '2026-11']);
+$cLh('retro-mois', $r190c['c1'] === 110 && lawRetroCnss190($etR, ['2026-11'])['c1'] === 0 && lawRetroCnss190($etR, '2026-10')['c1'] === 110
+    && lawRetroFundExtraMonths(['type' => 'scale', 'engine' => '2026-12']) === ['2026-12'] && lawRetroFundExtraMonths(['type' => 'scale', 'engine' => '2027-02']) === ['2027-02', '2027-03']
+    && lawRetroFundExtraMonths(['type' => 'scale', 'engine' => '2027-01']) === [] && lawRetroFundExtraMonths(['type' => 'scale', 'engine' => '2026-10']) === [] && lawRetroFundExtraMonths(['type' => 'transport', 'engine' => '2026-12']) === []
+    && count(lawRetroEocSheetRows($eqR, ['2026-11'])) === 1 && lawRetroEocSheetRows($eqR, ['2026-11'])[0]['teacher_q_disc'] === 8 && lawRetroEocSheetRows($eqR, ['2026-11'])[0]['remarks'] === 'فرق 11/2026'
+    && strpos($oeSrc, "explode(',', (string)(\$_GET['rm'] ?? ''))") !== false && strpos($epSrc, "explode(',', (string)(\$_GET['rm'] ?? ''))") !== false);
 $hRt = renderPage('pages/law_retro.php', [], []);
 $cLh('retro-render', strpos($hRt, 'id="rtCard"') !== false && stripos($hRt, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت

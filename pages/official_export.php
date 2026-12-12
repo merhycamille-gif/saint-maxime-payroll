@@ -360,18 +360,29 @@ if ($form === 'cnss_contrib_monthly') {
     if ($retro190 !== '') {
         require_once __DIR__ . '/../includes/laws_hub.php'; require_once __DIR__ . '/../includes/law_retro.php';
         $rLaws = lawRetroLaws($db); $rYm = sprintf('%04d-%02d', $year, $month);
-        $r190 = (isset($rLaws[$retro190]) && $rLaws[$retro190]['type'] === 'scale' && in_array($rYm, $rLaws[$retro190]['months'], true))
-            ? lawRetroCnss190(lawRetroRows($db, activeSchoolIds() ?: allActiveSchoolIdsCached(), $retro190), $rYm) : lawRetroCnss190([], $rYm);
-        $c1 = $r190['c1']; $n1 = $r190['n1']; $w1 = $c1 ? (int)round($c1 / cnssTotalFrac($month, $year)) : 0;
-        $c2 = $r190['c2']; $n2 = $r190['n2']; $w2 = $c2 ? (int)round($c2 / rateFrac('end_of_service_rate', $month, $year, 8.5)) : 0;
-        $c3 = $r190['c3']; $n3 = $r190['n3']; $w3 = $c3 ? (int)round($c3 / rateFrac('family_compensation_rate', $month, $year, 6)) : 0;
+        $rOk = isset($rLaws[$retro190]) && $rLaws[$retro190]['type'] === 'scale';
+        // 🗓️ (12/12 «كل شهر بشهر وبعدين إذا بدنا أي شهر مع غيرو يكون في خيار») &rm=2026-10,2026-11 ⇒ أشهر مختارة بورقة واحدة؛ بلا &rm = شهر الورقة وحده
+        $rMs = array_values(array_filter(array_map('trim', explode(',', (string)($_GET['rm'] ?? ''))), fn($x) => $rOk && in_array($x, $rLaws[$retro190]['months'], true)));
+        if (!$rMs && $rOk && in_array($rYm, $rLaws[$retro190]['months'], true)) $rMs = [$rYm];
+        sort($rMs);
+        $rRows = $rMs ? lawRetroRows($db, activeSchoolIds() ?: allActiveSchoolIdsCached(), $retro190) : [];
+        $r190 = lawRetroCnss190($rRows, $rMs);
+        $c1 = $r190['c1']; $n1 = $r190['n1']; $c2 = $r190['c2']; $n2 = $r190['n2']; $c3 = $r190['c3']; $n3 = $r190['n3']; $w1 = $w2 = $w3 = 0;
+        foreach ($rMs as $rM) {   // الأجور المصرَّحة = الاشتراك ÷ نسبة **ذلك الشهر**، شهراً شهراً
+            $rm1 = lawRetroCnss190($rRows, $rM); $rmM = (int)substr($rM, 5, 2); $rmY = (int)substr($rM, 0, 4);
+            if ($rm1['c1']) $w1 += (int)round($rm1['c1'] / cnssTotalFrac($rmM, $rmY));
+            if ($rm1['c2']) $w2 += (int)round($rm1['c2'] / rateFrac('end_of_service_rate', $rmM, $rmY, 8.5));
+            if ($rm1['c3']) $w3 += (int)round($rm1['c3'] / rateFrac('family_compensation_rate', $rmM, $rmY, 6));
+        }
+        if ($rMs) { $month = (int)substr($rMs[0], 5, 2); $year = (int)substr($rMs[0], 0, 4); }
+        $retroMonthLbl = count($rMs) > 1 ? implode(' + ', array_map(fn($x) => monthName((int)substr($x, 5, 2), 'ar') . (substr($x, 0, 4) !== substr($rMs[0], 0, 4) ? ' ' . substr($x, 0, 4) : ''), $rMs)) : '';
         $fpaid = 0;   // التعويضات العائلية المدفوعة لا تتغيّر بقانون السلسلة
     }
 
     $cells190 = [
         'D8'  => $school['name_ar'] ?? '',
         'G14' => $school['nssf_employer_number'] ?? '',
-        'AC1' => monthName($month, 'ar'), 'AI1' => $year,
+        'AC1' => !empty($retroMonthLbl) ? $retroMonthLbl : monthName($month, 'ar'), 'AI1' => $year,
         'C21' => $n1, 'D21' => formatLBP($w1, false), 'P21' => formatLBP($c1, false),
         'C29' => $n2, 'D29' => formatLBP($w2, false), 'P29' => formatLBP($c2, false),
         'C37' => $n3, 'D37' => formatLBP($w3, false), 'P37' => formatLBP($c3, false),
@@ -385,7 +396,7 @@ if ($form === 'cnss_contrib_monthly') {
         $ok = officialTemplateExport(__DIR__ . '/../assets/templates/cnss_monthly.xlsx', [
             'D8'  => $school['name_ar'] ?? '',
             'G14' => $school['nssf_employer_number'] ?? '',
-            'AC1' => monthName($month, 'ar'), 'AI1' => $year,
+            'AC1' => !empty($retroMonthLbl) ? $retroMonthLbl : monthName($month, 'ar'), 'AI1' => $year,
             'C21' => $n1, 'D21' => $w1, 'P21' => $c1,
             'C29' => $n2, 'D29' => $w2, 'P29' => $c2,
             'C37' => $n3, 'D37' => $w3, 'P37' => $c3,

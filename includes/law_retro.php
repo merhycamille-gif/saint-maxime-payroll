@@ -73,10 +73,11 @@ function lawRetroSalaryParts(): array {
  * ثمّ بالسلسلة الجديدة مفروضةً، والفرق = الثاني − الأوّل لكل جزء (كل شهر بنِسَبه وسقوفه وشطوره). $derived = false ⇒ الإضافات المحسوبة
  * بنسبة من الراتب تبقى على الراتب القديم. يُرجع null إن لا فرق.
  */
-function lawRetroScaleCalc(int $empId, int $m, int $y, int $vid, bool $derived = true): ?array {
+function lawRetroScaleCalc(int $empId, int $m, int $y, int $vid, bool $derived = true, ?int $oldVid = null): ?array {
     if (!class_exists('PayrollCalculator')) require_once __DIR__ . '/payroll_calculator.php';
     $had = $GLOBALS['msa_scale_force_vid'] ?? null; unset($GLOBALS['msa_scale_force_vid']);
     try {
+        if ($oldVid) $GLOBALS['msa_scale_force_vid'] = $oldVid;   // «كان» بسلسلة مفروضة (شهر دخلته السلسلة الجديدة أصلاً — أشهر الصندوق فقط)
         $old = (new PayrollCalculator($empId, $m, $y))->calculate();
         $GLOBALS['msa_scale_force_vid'] = $vid;
         $c = new PayrollCalculator($empId, $m, $y); $new = $c->calculate();
@@ -89,6 +90,19 @@ function lawRetroScaleCalc(int $empId, int $m, int $y, int $vid, bool $derived =
     $d = []; $any = false;
     foreach (lawRetroSalaryParts() as $k => $cols) { $v = 0; foreach ($cols as $col) $v += (int)round((float)($new[$col] ?? 0)) - (int)round((float)($old[$col] ?? 0)); $d[$k] = $v; if ($v !== 0) $any = true; }
     return $any ? $d + ['old_base' => (int)round((float)$old['base_plus_echelon_lbp'])] : null;
+}
+
+/**
+ * 🏛️ أشهر «للصندوق فقط» (12/12/2026 — سألته عن ك1 فقال «كل شهر بشهر»): البيان المالي الفصلي للصندوق = راتب **أوّل شهر الفصل** × 3؛ سلسلة دخلت الراتب
+ * بنصّ فصل ⇒ أشهر ذلك الفصل من شهر دخولها لآخره محسومها الفعلي على الراتب الجديد والبيان الأصلي على القديم ⇒ فرقها يلزم الصندوق أيضاً
+ * (لا يلزم الموظف ولا الضمان ولا المالية: الراتب نفسه صحيح). فصول الصندوق: ت1–ك1 · ك2–آذار · نيسان–حزيران · تموز–أيلول.
+ */
+function lawRetroFundExtraMonths(array $law): array {
+    if (($law['type'] ?? '') !== 'scale' || !preg_match('/^(\d{4})-(\d{2})$/', (string)$law['engine'], $x)) return [];
+    $y = (int)$x[1]; $m = (int)$x[2]; $q0 = intdiv($m - 1, 3) * 3 + 1; $out = [];
+    if ($m === $q0) return [];
+    for ($k = $m; $k <= $q0 + 2; $k++) $out[] = sprintf('%04d-%02d', $y, $k);
+    return $out;
 }
 
 /** وحدات النقل اليومي **التابعة للقانون** لموظف بشهر (أيام × أسابيع لكل سطر ليرة مبلغه من قيم القانون) — نفس شروط bonusComponents، قراءة فقط. */
@@ -113,7 +127,7 @@ function lawRetroTransportUnits(array $emp, array $bonusRows, int $m, int $y): f
  * سطور الفرق: سطر لكل (قانون، موظف، شهر، نوع) — [law, emp_id, name, name_fr, school, school_id, type, ym, kind, was, became, diff, paid, paid_at].
  * $schoolIds = المدارس المعروضة؛ $lawKey / $empId للتصفية.
  */
-function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $empId = null): array {
+function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $empId = null, bool $fundExtra = false): array {
     $laws = lawRetroLaws($db); if ($lawKey !== null) $laws = array_intersect_key($laws, [$lawKey => 1]);
     $schoolIds = array_values(array_filter(array_map('intval', $schoolIds))); if (!$laws || !$schoolIds) return [];
     $inS = implode(',', $schoolIds); $rows = [];
@@ -135,7 +149,11 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
         if ($det) $rows[count($rows) - 1]['became'] = $was + (int)$det['base'];
     };
     foreach ($laws as $law) {
+        // $fundExtra: أشهر «للصندوق فقط» (lawRetroFundExtraMonths) بدل الأشهر الرجعية — لقانون السلسلة وحده، و«كان» بالسلسلة السابقة مفروضةً
+        if ($fundExtra && $law['type'] !== 'scale') continue;
+        $law['months'] = $fundExtra ? lawRetroFundExtraMonths($law) : $law['months'];
         if (!$law['months']) continue;
+        $oldVid = $fundExtra ? (int)scaleVersionIdAsOf($law['apply'] . '-01') : null;
         $lo = (int)str_replace('-', '', $law['months'][0]); $hi = (int)str_replace('-', '', end($law['months']));
         if ($law['type'] === 'family') {
             $ids = array_values(array_unique(array_map(fn($a) => (int)$a['id'], $law['applied']))); if ($empId) $ids = array_values(array_intersect($ids, [$empId]));
@@ -169,8 +187,9 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
                 $e = $emps[$eid] ?? null; if (!$e) continue;
                 foreach ($months as $ym => $stored) {
                     if (!in_array($ym, $law['months'], true)) continue;
-                    $d = lawRetroScaleCalc($eid, (int)substr($ym, 5, 2), (int)substr($ym, 0, 4), (int)$law['vid'], (bool)$law['derived']); if (!$d) continue;
+                    $d = lawRetroScaleCalc($eid, (int)substr($ym, 5, 2), (int)substr($ym, 0, 4), (int)$law['vid'], (bool)$law['derived'], $oldVid); if (!$d) continue;
                     $ob = (int)$d['old_base']; unset($d['old_base']);
+                    if ($fundExtra) { $nb = $ob + (int)$d['base']; if ($nb > 0 && $stored > 0 && $stored < $nb) { $f = $stored / $nb; foreach ($d as $k => $v) $d[$k] = (int)floor($v * $f); $ob = (int)floor($ob * $f); } $push($law, $e, $ym, 'salary', $ob, (int)$d['net'], $d); continue; }
                     if ($ob > 0 && $stored > 0 && $stored < $ob) { $f = $stored / $ob; foreach ($d as $k => $v) $d[$k] = (int)floor($v * $f); }   // شهر ناقص ⇒ بنسبة ما قبض
                     $push($law, $e, $ym, 'salary', $stored, (int)$d['net'], $d);
                 }
@@ -224,10 +243,11 @@ function lawRetroEtat(array $rows, string $body, ?string $ym = null): array {
  * من نفس سطور البطاقة (lawRetroRows): الفرع 1 مرض وأمومة = عن الموظف + على المدرسة · الفرع 2 نهاية الخدمة · الفرع 3 التعويضات العائلية.
  * يُرجع ['n1','c1','n2','c2','n3','c3'] (عدد الأجراء والاشتراك لكل فرع). الأجور المصرَّحة تُشتقّ بالنموذج كما بالتصريح الأصلي (الاشتراك ÷ النسبة).
  */
-function lawRetroCnss190(array $rows, string $ym): array {
+function lawRetroCnss190(array $rows, $ym): array {   // $ym: شهر أو لائحة أشهر (خيار «أشهر مع بعض بورقة واحدة»)
+    $yms = (array)$ym;
     $o = ['n1' => 0, 'c1' => 0, 'n2' => 0, 'c2' => 0, 'n3' => 0, 'c3' => 0]; $e = [1 => [], 2 => [], 3 => []];
     foreach ($rows as $r) {
-        if (empty($r['d']) || $r['ym'] !== $ym) continue;
+        if (empty($r['d']) || !in_array($r['ym'], $yms, true)) continue;
         $v = [1 => (int)($r['d']['cnss'] ?? 0) + (int)($r['d']['s_cnss'] ?? 0), 2 => (int)($r['d']['s_eos'] ?? 0), 3 => (int)($r['d']['s_fam'] ?? 0)];
         foreach ($v as $k => $x) if ($x !== 0) { $o['c' . $k] += $x; $e[$k][$r['emp_id']] = 1; }
     }

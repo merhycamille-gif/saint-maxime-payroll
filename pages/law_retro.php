@@ -96,30 +96,48 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
             $etL = ['cnss' => [$T('Sécurité sociale (CNSS)', 'الضمان الاجتماعي'), $T('N° CNSS', 'رقم الضمان'), $T('Part de l’employé', 'عن الموظف'), $T('Part de l’école', 'على المدرسة')],
                     'eoc'  => [$T('Caisse des indemnités', 'صندوق التعويضات'), $T('N° Caisse', 'رقم الصندوق'), $T('Part de l’enseignant', 'عن الأستاذ'), $T('Part de l’école', 'على المدرسة')],
                     'tax'  => [$T('Impôt sur le revenu (Finances)', 'ضريبة الدخل (المالية)'), $T('N° Finances', 'الرقم المالي'), $T('Impôt', 'الضريبة'), '']][$rtEtat];
+            $rtFx = $rtEtat === 'eoc' ? lawRetroFundExtraMonths($cur) : [];   // 🏛️ أشهر «للصندوق فقط» (دخلتها السلسلة بنصّ الفصل)
+            $rtMs = array_merge($cur['months'], $rtFx);
+            if ($rtFx) { $rows = array_merge($rows, lawRetroRows($db, $rtIds, $rtLaw, null, true)); usort($rows, fn($x, $y) => [$x['school_id'], $x['name'], $x['ym']] <=> [$y['school_id'], $y['name'], $y['ym']]); }
             $et = lawRetroEtat($rows, $rtEtat, $rtYm); $hasSch = $rtEtat !== 'tax'; $bs = []; foreach ($et as $x) $bs[$x['school_id']][] = $x; ?>
-            <h4 style="margin:0 0 4px" id="rtEtatTitle"><?= $T('État nominatif complémentaire — ', 'كشف اسمي تكميلي — ') ?><?= e($etL[0]) ?> — <span dir="ltr"><?= e($rtYm !== '' ? $my($rtYm) : implode(' · ', array_map($my, $cur['months']))) ?></span></h4>
+            <h4 style="margin:0 0 4px" id="rtEtatTitle"><?= $T('État nominatif complémentaire — ', 'كشف اسمي تكميلي — ') ?><?= e($etL[0]) ?> — <span dir="ltr"><?= e($rtYm !== '' ? $my($rtYm) : implode(' · ', array_map($my, $rtMs))) ?></span></h4>
             <p class="text-muted" style="margin:0 0 10px"><?= $T('Différence due à : ', 'الفرق بسبب: ') ?><?= e($lawTitle($cur)) ?></p>
             <form method="GET" class="rt-acts no-print no-quicksave"><input type="hidden" name="law" value="<?= e($rtLaw) ?>"><input type="hidden" name="etat" value="<?= e($rtEtat) ?>">
-                <select name="ym"><option value=""><?= $T('Tous les mois', 'كل الأشهر') ?></option><?php foreach ($cur['months'] as $m): ?><option value="<?= e($m) ?>"<?= $m === $rtYm ? ' selected' : '' ?>><?= e($my($m)) ?></option><?php endforeach; ?></select> <button type="submit" class="btn btn-success btn-sm" id="rtEtatGo"><i class="fas fa-eye"></i> <?= $T('Afficher', 'عرض') ?></button>
+                <select name="ym"><option value=""><?= $T('Tous les mois', 'كل الأشهر') ?></option><?php foreach ($rtMs as $m): ?><option value="<?= e($m) ?>"<?= $m === $rtYm ? ' selected' : '' ?>><?= e($my($m)) ?></option><?php endforeach; ?></select> <button type="submit" class="btn btn-success btn-sm" id="rtEtatGo"><i class="fas fa-eye"></i> <?= $T('Afficher', 'عرض') ?></button>
                 <a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw)) ?>"><i class="fas fa-users"></i> <?= $T('Tous les employés', 'كل الموظفين') ?></a></form>
-            <?php if ($rtEtat === 'cnss' && $et): /* 🧾 ورقة التصريح الشهري نفسها (190A) بأرقام الفرق — ورقة لكل شهر */ ?>
-            <div class="rt-info no-print" id="rt190"><b><?= $T('Déclaration complémentaire CNSS (formulaire 190A du mois, rempli avec la différence) :', 'تصريح الضمان التكميلي (نفس ورقة التصريح الشهري 190A، معبّاية بالفرق):') ?></b><br>
-                <?php foreach (($rtYm !== '' ? [$rtYm] : $cur['months']) as $m): $u190 = BASE_URL . 'pages/official_export.php?form=cnss_contrib_monthly&month=' . (int)substr($m, 5, 2) . '&year=' . (int)substr($m, 0, 4) . '&retro=' . urlencode($rtLaw); ?>
-                <span style="display:inline-flex;gap:6px;align-items:center;margin:6px 0 0 14px"><span dir="ltr" style="font-weight:700"><?= e($my($m)) ?></span>
-                    <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($u190 . '&format=pdf') ?>"><i class="fas fa-print"></i> <?= $T('Imprimer', 'طباعة') ?></a>
-                    <a class="btn btn-success btn-sm" href="<?= e($u190 . '&format=xlsx') ?>"><i class="fas fa-file-excel"></i> Excel</a></span>
+            <?php if ($rtEtat === 'cnss' && $et): /* 🧾 ورقة التصريح الشهري نفسها (190A) بأرقام الفرق — ورقة لكل شهر + خيار أشهر مع بعض */
+                $u190 = BASE_URL . 'pages/official_export.php?form=cnss_contrib_monthly&retro=' . urlencode($rtLaw); ?>
+            <div class="rt-info no-print" id="rt190"><b><?= $T('Déclaration complémentaire CNSS (formulaire 190A, rempli avec la différence) — une feuille par mois :', 'تصريح الضمان التكميلي (نفس ورقة التصريح الشهري 190A، معبّاية بالفرق) — ورقة لكل شهر:') ?></b><br>
+                <?php foreach ($cur['months'] as $m): $um = $u190 . '&month=' . (int)substr($m, 5, 2) . '&year=' . (int)substr($m, 0, 4); ?>
+                <span class="rt-m" style="display:inline-flex;gap:6px;align-items:center;margin:6px 0 0 14px"><span dir="ltr" style="font-weight:700"><?= e($my($m)) ?></span>
+                    <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($um . '&format=pdf') ?>"><i class="fas fa-print"></i> <?= $T('Imprimer', 'طباعة') ?></a>
+                    <a class="btn btn-success btn-sm" href="<?= e($um . '&format=xlsx') ?>"><i class="fas fa-file-excel"></i> Excel</a></span>
                 <?php endforeach; ?>
-                <br><small class="text-muted"><?= $T('La déclaration d’origine du mois n’est pas modifiée. La feuille suit les écoles choisies en haut (un numéro CNSS).', 'التصريح الأصلي للشهر ما بيتغيّر. الورقة بتتبع المدارس المختارة من فوق (رقم ضمان واحد).') ?></small></div>
+                <?php if (count($cur['months']) > 1): ?>
+                <div class="rt-combo" data-base="<?= e($u190) ?>" data-fmt="&format=pdf" style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b><?= $T('Ou plusieurs mois sur une seule feuille :', 'أو أشهر مع بعض بورقة وحدة:') ?></b>
+                    <?php foreach ($cur['months'] as $m): ?><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" class="rt-cm" value="<?= e($m) ?>"> <span dir="ltr"><?= e($my($m)) ?></span></label><?php endforeach; ?>
+                    <a class="btn btn-primary btn-sm rt-combo-go" target="_blank" href="#"><i class="fas fa-layer-group"></i> <?= $T('Une feuille pour les mois cochés', 'ورقة وحدة للأشهر المشيَّكة') ?></a></div>
+                <?php endif; ?>
+                <small class="text-muted"><?= $T('La déclaration d’origine du mois n’est pas modifiée. La feuille suit les écoles choisies en haut (un numéro CNSS).', 'التصريح الأصلي للشهر ما بيتغيّر. الورقة بتتبع المدارس المختارة من فوق (رقم ضمان واحد).') ?></small></div>
             <?php endif; ?>
-            <?php if ($rtEtat === 'eoc' && $et): /* 🏛️🧾 ورقة البيان المالي الفصلي نفسها بأرقام الفرق — ورقة لكل فصل من فصول الصندوق */
-                $rtQ = []; foreach (($rtYm !== '' ? [$rtYm] : $cur['months']) as $m) { $qy = (int)substr($m, 0, 4); $qm = (int)substr($m, 5, 2); $rtQ[$qm >= 10 ? ($qy + 1) . '01' : $qy . '0' . (intdiv($qm - 1, 3) + 2)][] = $m; } ?>
-            <div class="rt-info no-print" id="rtEocSheet"><b><?= $T('État financier complémentaire de la Caisse (même feuille trimestrielle, remplie avec la différence) :', 'بيان الصندوق المالي التكميلي (نفس ورقة البيان المالي الفصلي، معبّاية بالفرق):') ?></b><br>
+            <?php if ($rtEtat === 'eoc' && $et): /* 🏛️🧾 ورقة البيان المالي الفصلي نفسها بأرقام الفرق — ورقة لكل شهر + خيار أشهر الفصل مع بعض */
+                $rtQ = []; foreach ($rtMs as $m) { $qy = (int)substr($m, 0, 4); $qm = (int)substr($m, 5, 2); $rtQ[$qm >= 10 ? ($qy + 1) . '01' : $qy . '0' . (intdiv($qm - 1, 3) + 2)][] = $m; } ?>
+            <div class="rt-info no-print" id="rtEocSheet"><b><?= $T('État financier complémentaire de la Caisse (même feuille trimestrielle, remplie avec la différence) — une feuille par mois :', 'بيان الصندوق المالي التكميلي (نفس ورقة البيان المالي الفصلي، معبّاية بالفرق) — ورقة لكل شهر:') ?></b>
                 <?php foreach ($rtQ as $qc => $qms): $uE = BASE_URL . 'pages/eoc_portal.php?tab=financial&period=' . $qc . '&export=sheet&retro=' . urlencode($rtLaw); ?>
-                <span style="display:inline-flex;gap:6px;align-items:center;margin:6px 0 0 14px"><span style="font-weight:700"><?= $T('Trimestre ', 'الفصل ') ?><span dir="ltr"><?= e($qc) ?></span> (<span dir="ltr"><?= e(implode(' · ', array_map($my, $qms))) ?></span>)</span>
-                    <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($uE) ?>"><i class="fas fa-print"></i> <?= $T('Imprimer', 'طباعة') ?></a>
-                    <a class="btn btn-success btn-sm" href="<?= e($uE . '&fmt=pdf') ?>"><i class="fas fa-file-pdf"></i> PDF</a></span>
+                <div style="margin-top:8px"><span style="font-weight:700;color:var(--primary)"><?= $T('Trimestre ', 'الفصل ') ?><span dir="ltr"><?= e($qc) ?></span></span><br>
+                    <?php foreach ($qms as $m): ?>
+                    <span class="rt-m" style="display:inline-flex;gap:6px;align-items:center;margin:6px 0 0 14px"><span dir="ltr" style="font-weight:700"><?= e($my($m)) ?></span>
+                        <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($uE . '&rm=' . $m) ?>"><i class="fas fa-print"></i> <?= $T('Imprimer', 'طباعة') ?></a>
+                        <a class="btn btn-success btn-sm" href="<?= e($uE . '&rm=' . $m . '&fmt=pdf') ?>"><i class="fas fa-file-pdf"></i> PDF</a></span>
+                    <?php endforeach; ?>
+                    <?php if (count($qms) > 1): ?>
+                    <div class="rt-combo" data-base="<?= e($uE) ?>" data-fmt="" style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b><?= $T('Ou plusieurs mois sur une seule feuille :', 'أو أشهر مع بعض بورقة وحدة:') ?></b>
+                        <?php foreach ($qms as $m): ?><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" class="rt-cm" value="<?= e($m) ?>"> <span dir="ltr"><?= e($my($m)) ?></span></label><?php endforeach; ?>
+                        <a class="btn btn-primary btn-sm rt-combo-go" target="_blank" href="#"><i class="fas fa-layer-group"></i> <?= $T('Une feuille pour les mois cochés', 'ورقة وحدة للأشهر المشيَّكة') ?></a></div>
+                    <?php endif; ?></div>
                 <?php endforeach; ?>
-                <br><small class="text-muted"><?= $T('L’état d’origine du trimestre n’est pas modifié. La feuille suit l’école choisie en haut.', 'البيان الأصلي للفصل ما بيتغيّر. الورقة بتتبع المدرسة المختارة من فوق.') ?></small></div>
+                <?php if ($rtFx): ?><div style="margin-top:8px;color:#b45309;font-weight:600"><?= $T('Mois ', 'شهر ') ?><span dir="ltr"><?= e(implode(' · ', array_map($my, $rtFx))) ?></span><?= $T(' : l’augmentation est déjà dans le salaire, mais l’état trimestriel d’origine est calculé sur le salaire du premier mois du trimestre — sa différence est donc due à la Caisse ici.', ': الزيادة داخلة بالراتب أصلاً، بس البيان الفصلي الأصلي محسوب على راتب أوّل شهر بالفصل — ففرقو بينصرَّح للصندوق هون.') ?></div><?php endif; ?>
+                <small class="text-muted"><?= $T('L’état d’origine du trimestre n’est pas modifié. La feuille suit l’école choisie en haut.', 'البيان الأصلي للفصل ما بيتغيّر. الورقة بتتبع المدرسة المختارة من فوق.') ?></small></div>
             <?php endif; ?>
             <?php if (!$et): ?><p style="font-weight:700"><?= $T('Rien à déclarer pour cet organisme.', 'ما في شي ينصرَّح لهالجهة.') ?></p><?php else: ?>
             <table class="rt-table">
@@ -192,4 +210,17 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
     <?php endif; ?>
     </div>
 </div>
+<script>
+/* 🗓️ «أشهر مع بعض بورقة وحدة»: الرابط = رابط الورقة + &rm=الأشهر المشيَّكة (+ month/year لورقة الضمان)؛ بلا تشييك ⇒ تنبيه ولا يفتح شيئاً */
+document.querySelectorAll('.rt-combo').forEach(function (box) {
+    var go = box.querySelector('.rt-combo-go');
+    go.addEventListener('click', function (ev) {
+        var ms = Array.prototype.map.call(box.querySelectorAll('.rt-cm:checked'), function (c) { return c.value; });
+        if (!ms.length) { ev.preventDefault(); alert(<?= json_encode($T('Cochez au moins un mois.', 'شيّك شهر واحد عالأقلّ.'), JSON_UNESCAPED_UNICODE) ?>); return; }
+        var u = box.getAttribute('data-base') + '&rm=' + ms.join(',');
+        if (u.indexOf('form=cnss_contrib_monthly') > -1) u += '&month=' + parseInt(ms[0].slice(5), 10) + '&year=' + ms[0].slice(0, 4);
+        go.setAttribute('href', u + box.getAttribute('data-fmt'));
+    });
+});
+</script>
 <?php include __DIR__ . '/../includes/footer.php'; ?>
