@@ -3575,3 +3575,6 @@ html[dir=rtl] #schoolPicker .school-menu { left: auto !important; right: 0 !impo
 @media print {
   html body .btn, html body button, html body input[type=submit], html body input[type=button] { display: none !important; }
 }
+/* 🌐 (2026-12-12 p1 «المختار Français والمربّعات والشرح بالعربي») نصّ بلغتين خارج جدول/ورقة المستند: يتبع حبّة اللغة (body.rl-fr / rl-ar / rl-both من doclang.js) */
+body.rl-fr .rl-o-ar, body.rl-ar .rl-o-fr, body.rl-fr .rl-o-sep, body.rl-ar .rl-o-sep { display:none !important; }
+body:not(.rl-fr):not(.rl-ar):not(.rl-both) .rl-o-sep { display:inline; }

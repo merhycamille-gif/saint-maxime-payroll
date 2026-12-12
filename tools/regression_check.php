@@ -8158,6 +8158,22 @@ if ($t168) {
     $after168 = $db->query("SELECT * FROM monthly_salaries WHERE employee_id = $tid168 AND school_year = '$sy168' ORDER BY year, month")->fetchAll(PDO::FETCH_ASSOC);
     $c168('restored', $after168 === $before168);
 } else { $why168[] = 'no test employee (skipped live test)'; }
+// 🧒× (2026-12-12 «كنا اتفقنا نحط قديش بيطلع للولد تعويض عائلي ومنضربو بعدد الأولاد» + p1): المصدر الواحد familyAllowanceChildrenTotal بملفّ الموظف وبالملفّ الجماعي؛
+//    خانة «للولد الواحد» (pc) × عدد الأولاد بالملفّ الجماعي؛ الخانة غير مُرسَلة = السلوك القديم حرفياً؛ عدد الأولاد 0 = تُهمَل (لا يُصفَّر تعويض قائم)؛ مبلغ الولد وحده بلا تغيّر المجموع = لا إعادة حساب.
+//    + الشكل: لا أيقونات Font Awesome محقونة بأصناف fa- للصفحة، لا كبسة حفظ فورية مكرّرة، الشهر نصّاً خارج التعديل، الجدول لا يطلع خارج الصفحة، اللغة تتبع الحبّة.
+$okPc = true; $whyPc = [];
+$cPc = function (string $n, bool $ok) use (&$okPc, &$whyPc) { if (!$ok) { $okPc = false; $whyPc[] = $n; } };
+$faPc = (string)file_get_contents($PROJ . '/pages/family_allowances.php'); $fnPc = (string)file_get_contents($PROJ . '/includes/functions.php'); $emPc = (string)file_get_contents($PROJ . '/pages/employees.php');
+$cPc('fn', function_exists('familyAllowanceChildrenTotal') && familyAllowanceChildrenTotal(1155000, 2, 999) === 2310000 && familyAllowanceChildrenTotal(0, 2, 660000) === 660000 && familyAllowanceChildrenTotal(500000, 0, 660000) === 0 && familyAllowanceChildrenTotal(0, 3, -5) === 0);
+$cPc('one-source', strpos($emPc, 'familyAllowanceChildrenTotal($pc0, (int)($_POST[\'number_of_children\'] ?? 0), 0)') !== false && strpos($fnPc, "familyAllowanceChildrenTotal(\$pcNew, \$nbK, \$new['family_allowance_children_lbp'])") !== false);
+$cPc('bulk-rules', strpos($fnPc, "\$pcSent = array_key_exists('pc', \$r);") !== false && strpos($fnPc, 'if ($pcIn > 0 && $nbK <= 0) $pcSent = false;') !== false && strpos($fnPc, 'if ($same && !$chgChanged) { //') !== false);
+$cPc('page-col', strpos($faPc, 'class="amt pc" name="fa[<?= $id ?>][pc]"') !== false && strpos($faPc, 'data-n="<?= $nbK ?>"') !== false && strpos($faPc, 'Par enfant / للولد الواحد</th>') !== false && strpos($faPc, 'function syncPc(tr, calc)') !== false && strpos($faPc, '<th colspan="5" class="ch">') !== false);
+$cPc('page-look', strpos($faPc, 'table.fa-table::before, .fa-table .fa-badge::before') !== false && strpos($faPc, 'id="faForm" class="no-quicksave"') !== false && strpos($faPc, 'class="mon-t"') !== false && strpos($faPc, 'function fitTable()') !== false
+    && strpos($faPc, 'rl-o-fr') !== false && strpos((string)file_get_contents($PROJ . '/assets/css/app.css'), 'body.rl-fr .rl-o-ar, body.rl-ar .rl-o-fr') !== false
+    && strpos((string)file_get_contents($PROJ . '/assets/js/doclang.js'), '/(\s*[:：(\[«]\s*)$/.exec(R)') !== false);
+$hPc = renderPage('pages/family_allowances.php', ['sch' => 'all', 'sy' => currentSchoolYear(), 'cat' => ['titulaire', 'contractuel', 'employe']], []);
+$cPc('render', $noFatal($hPc) && stripos($hPc, 'Warning:') === false && preg_match('/name="fa\[\d+\]\[pc\]"/', $hPc) === 1 && preg_match('/<td class="ch nb[^"]*">× \d+<\/td>/', $hPc) === 1);
+check('🧒× التعويض العائلي: مبلغ الولد الواحد × عدد الأولاد بالملفّ الجماعي كما بملفّ الموظف (مصدر واحد) + شكل الصفحة (2026-12-12 p1)', $okPc, implode(', ', $whyPc));
 check('📅💱 التعويض العائلي الشهري (2026-09-24): تغييرات المبلغ خلال السنة (النوع + من شهر + المبلغ الجديد، يبقى حتى التغيير التالي، 0 = يوقف) بملف الموظف وبالملف الجماعي — جدول ذاتي + المصدر الواحد + المنقول/المخالفات — تجربة فعلية مع ترجيع', $ok168, implode(' · ', $why168) ?: 'ok');
 
 /* =====================================================================
