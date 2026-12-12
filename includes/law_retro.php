@@ -20,6 +20,7 @@ function lawRetroEnsure(): void {
         if (function_exists('ensureFamilyAllowanceDateColumns')) ensureFamilyAllowanceDateColumns();
         if (function_exists('lawsHubEnsure')) lawsHubEnsure();
         if (function_exists('scaleVersionLawEnsure')) scaleVersionLawEnsure();
+        if (function_exists('rateHistoryLawEnsure')) rateHistoryLawEnsure();
         getDB()->exec("CREATE TABLE IF NOT EXISTS law_retro_paid (
             law_key VARCHAR(20) NOT NULL,
             employee_id INT NOT NULL,
@@ -58,8 +59,18 @@ function lawRetroLaws(PDO $db): array {
                 'months' => lawRetroMonths($ap, $en), 'vid' => (int)$v['id'], 'name_ar' => (string)$v['name_ar'], 'name_fr' => (string)$v['name_fr'], 'derived' => (int)($v['retro_derived'] ?? 1) === 1];
         }
     } catch (Throwable $e) {}
+    try {   // ٪ نسبة مؤرَّخة (ضمان/صندوق/نهاية خدمة/حدّ أدنى) بتاريخ تطبيق قبل شهر دخولها الحساب (صفحة «النِّسَب حسب التاريخ»)
+        foreach ($db->query("SELECT * FROM rate_history WHERE apply_from IS NOT NULL AND apply_from < effective_from ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC) as $v) {
+            $ap = substr((string)$v['apply_from'], 0, 7); $en = substr((string)$v['effective_from'], 0, 7); $val = rtrim(rtrim(number_format((float)$v['value'], 4, ',', ' '), '0'), ',');
+            $out['rt:' . (int)$v['id']] = ['key' => 'rt:' . (int)$v['id'], 'type' => 'rate', 'apply' => $ap, 'engine' => $en, 'issued' => $v['issued_on'] ? substr((string)$v['issued_on'], 0, 7) : '',
+                'months' => lawRetroMonths($ap, $en), 'pkey' => (string)$v['param_key'], 'value' => (float)$v['value'],
+                'name_ar' => ratedParamLabel($v['param_key'], 'ar') . ' ⇐ ' . $val, 'name_fr' => ratedParamLabel($v['param_key'], 'fr') . ' ⇒ ' . $val];
+        }
+    } catch (Throwable $e) {}
     return $out;
 }
+/** قانون يمسّ حساب الراتب نفسه (سلسلة أو نسبة) ⇒ فرقه بأجزاء الراتب وله كشوفات/أوراق تكميلية للدولة. */
+function lawRetroIsSalary(?array $law): bool { return $law && in_array($law['type'] ?? '', ['scale', 'rate'], true); }
 
 /** أجزاء الراتب التي يُحسب فرقها بقانون يمسّ الراتب نفسه: [مفتاح العرض => أعمدة الراتب]. */
 function lawRetroSalaryParts(): array {
@@ -87,6 +98,21 @@ function lawRetroScaleCalc(int $empId, int $m, int $y, int $vid, bool $derived =
         }
     } catch (Throwable $e) { return null; }
     finally { if ($had === null) unset($GLOBALS['msa_scale_force_vid']); else $GLOBALS['msa_scale_force_vid'] = $had; }
+    $d = []; $any = false;
+    foreach (lawRetroSalaryParts() as $k => $cols) { $v = 0; foreach ($cols as $col) $v += (int)round((float)($new[$col] ?? 0)) - (int)round((float)($old[$col] ?? 0)); $d[$k] = $v; if ($v !== 0) $any = true; }
+    return $any ? $d + ['old_base' => (int)round((float)$old['base_plus_echelon_lbp'])] : null;
+}
+
+/** ٪ فرق شهر واحد لموظف لو كانت النسبة الجديدة سارية بذلك الشهر — **معاينة فقط، لا حفظ**: المحرّك نفسه مرّتين، الثانية والنسبة مفروضة. null إن لا فرق. */
+function lawRetroRateCalc(int $empId, int $m, int $y, string $pkey, float $value): ?array {
+    if (!class_exists('PayrollCalculator')) require_once __DIR__ . '/payroll_calculator.php';
+    $had = $GLOBALS['msa_rate_force'] ?? null; unset($GLOBALS['msa_rate_force']);
+    try {
+        $old = (new PayrollCalculator($empId, $m, $y))->calculate();
+        $GLOBALS['msa_rate_force'] = [$pkey => $value];
+        $new = (new PayrollCalculator($empId, $m, $y))->calculate();
+    } catch (Throwable $e) { return null; }
+    finally { if ($had === null) unset($GLOBALS['msa_rate_force']); else $GLOBALS['msa_rate_force'] = $had; }
     $d = []; $any = false;
     foreach (lawRetroSalaryParts() as $k => $cols) { $v = 0; foreach ($cols as $col) $v += (int)round((float)($new[$col] ?? 0)) - (int)round((float)($old[$col] ?? 0)); $d[$k] = $v; if ($v !== 0) $any = true; }
     return $any ? $d + ['old_base' => (int)round((float)$old['base_plus_echelon_lbp'])] : null;
@@ -174,7 +200,7 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
                     $push($law, $e, $ym, $kind, (int)floor($oldKind * $f), (int)floor(((int)$a['new'] - $oldKind) * $f));
                 }
             }
-        } elseif ($law['type'] === 'scale') {
+        } elseif (lawRetroIsSalary($law)) {
             // نفس مَن يعيد المحرّك حسابهم عند تغيير السلسلة (صفحة السلسلة): ملاك أو له أساس بملفّه — المنقول بلا إعداد لا يُمسّ
             $sql = "SELECT ms.employee_id, ms.year, ms.month, ms.base_plus_echelon_lbp FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id AND e.is_deleted = 0
                     WHERE e.school_id IN ($inS) AND (ms.year * 100 + ms.month) BETWEEN $lo AND $hi AND COALESCE(ms.is_indemnity_month, 0) = 0
@@ -187,7 +213,8 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
                 $e = $emps[$eid] ?? null; if (!$e) continue;
                 foreach ($months as $ym => $stored) {
                     if (!in_array($ym, $law['months'], true)) continue;
-                    $d = lawRetroScaleCalc($eid, (int)substr($ym, 5, 2), (int)substr($ym, 0, 4), (int)$law['vid'], (bool)$law['derived'], $oldVid); if (!$d) continue;
+                    $d = $law['type'] === 'rate' ? lawRetroRateCalc($eid, (int)substr($ym, 5, 2), (int)substr($ym, 0, 4), $law['pkey'], (float)$law['value'])
+                        : lawRetroScaleCalc($eid, (int)substr($ym, 5, 2), (int)substr($ym, 0, 4), (int)$law['vid'], (bool)$law['derived'], $oldVid); if (!$d) continue;
                     $ob = (int)$d['old_base']; unset($d['old_base']);
                     if ($fundExtra) { $nb = $ob + (int)$d['base']; if ($nb > 0 && $stored > 0 && $stored < $nb) { $f = $stored / $nb; foreach ($d as $k => $v) $d[$k] = (int)floor($v * $f); $ob = (int)floor($ob * $f); } $push($law, $e, $ym, 'salary', $ob, (int)$d['net'], $d); continue; }
                     if ($ob > 0 && $stored > 0 && $stored < $ob) { $f = $stored / $ob; foreach ($d as $k => $v) $d[$k] = (int)floor($v * $f); }   // شهر ناقص ⇒ بنسبة ما قبض

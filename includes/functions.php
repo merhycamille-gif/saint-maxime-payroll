@@ -9364,6 +9364,8 @@ function ratedParamLabel($key, $lang = 'fr') {
  */
 /** 🚀 ذاكرة الطلب (GET فقط — msaLookupOn): النِّسَب المؤرّخة كانت تُسأل آلاف المرّات بالصفحة */
 function getRateAsOf($key, $month = null, $year = null, $default = null) {
+    // ⏪ معاينة المفعول الرجعي لقانون نسبة (lawRetroRateCalc): نسبة مفروضة مؤقّتاً — لا تُحفَظ ولا تدخل الذاكرة المؤقّتة
+    if (isset($GLOBALS['msa_rate_force'][$key])) return (float)$GLOBALS['msa_rate_force'][$key];
     if (!msaLookupOn()) return getRateAsOf__raw($key, $month, $year, $default);
     $m = &msaLookupMemo(); $k = 'ra|' . $key . '|' . ($month === null ? date('n') : (int)$month) . '|' . ($year === null ? date('Y') : (int)$year) . '|' . var_export($default, true);
     if (!array_key_exists($k, $m)) $m[$k] = getRateAsOf__raw($key, $month, $year, $default);
@@ -9566,6 +9568,14 @@ function scaleVersionIdAsOf($asOfDate = null) {
     return $m[$k];
 }
 /** ⏪ السلسلة مثل باقي القوانين: تاريخ تطبيق + تاريخ صدور + خيار «الإضافات المشتقّة من الراتب» (تنصيب ذاتي). */
+/** ⏪ (13/12/2026 «نسب الضمان متل ما اتفقنا… بس يطلع قانون منحط تاريخ وتاريخ تطبيقو») عمودا تاريخ التطبيق والصدور لسطور النِّسَب المؤرَّخة. */
+function rateHistoryLawEnsure(): void {
+    static $done = false; if ($done) return; $done = true;
+    try {
+        $db = getDB(); $c = $db->query("SHOW COLUMNS FROM rate_history")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('apply_from', $c, true)) $db->exec("ALTER TABLE rate_history ADD COLUMN apply_from DATE NULL, ADD COLUMN issued_on DATE NULL");
+    } catch (Throwable $e) {}
+}
 function scaleVersionLawEnsure(): void {
     static $done = false; if ($done) return; $done = true;
     try {

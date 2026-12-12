@@ -14,6 +14,7 @@ requireCsrf();
 $currentPage = 'rates_history';
 $pageTitle = 'Taux datés / النِّسَب حسب التاريخ';
 $db = getDB();
+rateHistoryLawEnsure();   // تركيب ذاتي (خارج أي transaction)
 $lang = $_SESSION['lang'] ?? 'fr';
 
 function rhNum($v) {
@@ -40,12 +41,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 msaLookupFlush(); $db->prepare("UPDATE rate_history SET param_key=?, value=?, effective_from=?, effective_to=?, notes=? WHERE id=?")
                    ->execute([$key, $value, $from, $to, $notes, $id]);
             } else {
-                msaLookupFlush(); $db->prepare("INSERT INTO rate_history (param_key, value, effective_from, effective_to, notes) VALUES (?,?,?,?,?)")
-                   ->execute([$key, $value, $from, $to, $notes]);
+                // ⏪ (13/12/2026 «نسب الضمان متل ما اتفقنا… بس يطلع قانون منحط تاريخ وتاريخ تطبيقو» + «واللي قبلو بيضل متل ما هو»): قيمة جديدة بتاريخ ماضٍ
+                //    تدخل الحساب من شهر كتابتها، وتاريخها يُحفَظ «تاريخ تطبيق» ⇒ الأشهر التي مرّت لا يُعاد حسابها وفرقها بصفحة المفعول الرجعي.
+                [$engFrom, $applyFrom] = scaleVersionLawDates($from);
+                $issued = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_POST['issued_on'] ?? '')) ? $_POST['issued_on'] : null;
+                if ($applyFrom && $to && $to < $engFrom) throw new Exception('تاريخ النهاية قبل اليوم — قيمة لفترة مرّت كلّها لا تُضاف هنا / Période entièrement passée');
+                msaLookupFlush(); $db->prepare("INSERT INTO rate_history (param_key, value, effective_from, effective_to, notes, apply_from, issued_on) VALUES (?,?,?,?,?,?,?)")
+                   ->execute([$key, $value, $engFrom, $to, $notes, $applyFrom, $issued]);
+                $newId = (int)$db->lastInsertId(); $retroNote = $applyFrom ? ' — ⏪ التطبيق من ' . substr($applyFrom, 5, 2) . '/' . substr($applyFrom, 0, 4) . ': الأشهر اللي مرقت ما تغيّرت، فرقها بصفحة المفعول الرجعي' : '';
+                $from = $engFrom;
             }
             syncCurrentRatesToSettings(); // حدّث القيم الحالية المعروضة باللوحة
             $nRec = recalcSalariesInRange($db, $from, $to); // إعادة حساب تلقائية للمدى المتأثّر
-            $_SESSION['flash_success'] = "تم الحفظ، وأُعيد حساب $nRec راتب تلقائياً / Enregistré + $nRec recalculés";
+            $_SESSION['flash_success'] = "تم الحفظ، وأُعيد حساب $nRec راتب تلقائياً / Enregistré + $nRec recalculés" . ($retroNote ?? '');
         }
     } catch (Exception $e) {
         $_SESSION['flash_error'] = $e->getMessage();
@@ -128,6 +136,20 @@ include __DIR__ . '/../includes/header.php';
                     <input type="date" name="effective_to" class="form-control" value="<?= e($editRow['effective_to'] ?? '') ?>">
                 </div>
             </div>
+            <?php if (!$editRow): ?>
+            <div class="form-row cols-4" id="rhLaw">
+                <div class="form-group">
+                    <label class="form-label">Date de parution / تاريخ الصدور <small>(اختياري)</small></label>
+                    <input type="date" name="issued_on" class="form-control" value="">
+                </div>
+                <div class="form-group" style="grid-column:span 3;align-self:end">
+                    <div style="padding:10px 14px;border-radius:12px;background:#fef9c3;border:1px solid #fde047;font-weight:600">
+                        <?= $lang === 'ar' ? '«من تاريخ» = تاريخ التطبيق. إذا كان بشهر مرق: الأشهر اللي مرقت بتضلّ متل ما هي، والقيمة الجديدة بتدخل الحساب من هالشهر، وفرق الأشهر اللي مرقت بيطلع بصفحة «المفعول الرجعي».'
+                            : '« Du » = date d’application. Si elle est dans un mois passé : les mois passés restent tels quels, la nouvelle valeur entre dans le calcul à partir de ce mois, et la différence des mois passés apparaît dans la page « Rétroactif ».' ?>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
             <div class="form-row cols-2">
                 <div class="form-group" style="flex:2">
                     <label class="form-label">Note / ملاحظة</label>
@@ -162,7 +184,8 @@ include __DIR__ . '/../includes/header.php';
                         <td><?= formatDate($r['effective_from']) ?></td>
                         <td><?= $r['effective_to'] ? formatDate($r['effective_to']) : '<span class="badge badge-success">En cours / حتى الآن</span>' ?></td>
                         <td><strong><?= fmtRate($key, $r['value']) ?></strong></td>
-                        <td><small><?= e($r['notes']) ?></small></td>
+                        <td><small><?= e($r['notes']) ?></small>
+                            <?php if (!empty($r['apply_from']) && $r['apply_from'] < $r['effective_from']): ?><br><a class="rh-retro" href="<?= e(BASE_URL . 'pages/law_retro.php?law=rt:' . (int)$r['id']) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($r['apply_from'], 5, 2) . '/' . substr($r['apply_from'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?></td>
                         <td style="white-space:nowrap">
                             <a href="?edit=<?= $r['id'] ?>" class="btn btn-sm btn-light"><i class="fas fa-edit"></i></a>
                             <a href="?delete=<?= $r['id'] ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i></a>

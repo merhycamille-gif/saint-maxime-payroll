@@ -360,7 +360,7 @@ if ($form === 'cnss_contrib_monthly') {
     if ($retro190 !== '') {
         require_once __DIR__ . '/../includes/laws_hub.php'; require_once __DIR__ . '/../includes/law_retro.php';
         $rLaws = lawRetroLaws($db); $rYm = sprintf('%04d-%02d', $year, $month);
-        $rOk = isset($rLaws[$retro190]) && $rLaws[$retro190]['type'] === 'scale';
+        $rOk = isset($rLaws[$retro190]) && lawRetroIsSalary($rLaws[$retro190]); $rWg = $rOk && $rLaws[$retro190]['type'] === 'scale';   // قانون نسبة: الأجور لم تتغيّر ⇒ خانة الأجور فارغة، الاشتراك فقط
         // 🗓️ (12/12 «كل شهر بشهر وبعدين إذا بدنا أي شهر مع غيرو يكون في خيار») &rm=2026-10,2026-11 ⇒ أشهر مختارة بورقة واحدة؛ بلا &rm = شهر الورقة وحده
         $rMs = array_values(array_filter(array_map('trim', explode(',', (string)($_GET['rm'] ?? ''))), fn($x) => $rOk && in_array($x, $rLaws[$retro190]['months'], true)));
         if (!$rMs && $rOk && in_array($rYm, $rLaws[$retro190]['months'], true)) $rMs = [$rYm];
@@ -370,6 +370,7 @@ if ($form === 'cnss_contrib_monthly') {
         $c1 = $r190['c1']; $n1 = $r190['n1']; $c2 = $r190['c2']; $n2 = $r190['n2']; $c3 = $r190['c3']; $n3 = $r190['n3']; $w1 = $w2 = $w3 = 0;
         foreach ($rMs as $rM) {   // الأجور المصرَّحة = الاشتراك ÷ نسبة **ذلك الشهر**، شهراً شهراً
             $rm1 = lawRetroCnss190($rRows, $rM); $rmM = (int)substr($rM, 5, 2); $rmY = (int)substr($rM, 0, 4);
+            if (!$rWg) continue;
             if ($rm1['c1']) $w1 += (int)round($rm1['c1'] / cnssTotalFrac($rmM, $rmY));
             if ($rm1['c2']) $w2 += (int)round($rm1['c2'] / rateFrac('end_of_service_rate', $rmM, $rmY, 8.5));
             if ($rm1['c3']) $w3 += (int)round($rm1['c3'] / rateFrac('family_compensation_rate', $rmM, $rmY, 6));
@@ -1377,7 +1378,7 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
         $retroR10 = (string)($_GET['retro'] ?? ''); $retroR10Lbl = '';
         if ($retroR10 !== '') {
             require_once __DIR__ . '/../includes/laws_hub.php'; require_once __DIR__ . '/../includes/law_retro.php';
-            $rLaws = lawRetroLaws($db); $rOk = isset($rLaws[$retroR10]) && $rLaws[$retroR10]['type'] === 'scale';
+            $rLaws = lawRetroLaws($db); $rOk = isset($rLaws[$retroR10]) && lawRetroIsSalary($rLaws[$retroR10]);
             $rMs = array_values(array_filter(array_map('trim', explode(',', (string)($_GET['rm'] ?? ''))), fn($x) => $rOk && in_array($x, $rLaws[$retroR10]['months'], true)));
             sort($rMs);
             $Sq = lawRetroR10($rMs ? lawRetroRows($db, activeSchoolIds() ?: allActiveSchoolIdsCached(), $retroR10) : [], $rMs);

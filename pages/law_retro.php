@@ -40,6 +40,7 @@ $isSc = false;
 $kindLbl = ['salary' => $T('Salaire', 'الراتب'), 'children' => $T('Allocation enfants', 'تعويض الأولاد'), 'spouse' => $T('Allocation épouse', 'تعويض الزوجة'), 'transport' => $T('Transport', 'النقل')];
 $typeLbl = ['enseignant_titulaire' => $T('Titulaire', 'ملاك'), 'enseignant_contractuel' => $T('Contractuel', 'متعاقد'), 'employe' => $T('Employé', 'موظف')];
 $lawTitle = function (array $l) use ($T, $lang): string {
+    if ($l['type'] === 'rate') return $lang === 'ar' ? $l['name_ar'] : $l['name_fr'];
     if ($l['type'] === 'scale') return $T('Grille des salaires : ', 'سلسلة الرواتب: ') . ($lang === 'ar' ? ($l['name_ar'] ?: $l['name_fr']) : ($l['name_fr'] ?: $l['name_ar']));
     if ($l['type'] === 'transport') return $T('Transport journalier : ', 'النقل اليومي: ') . formatLBP($l['amount']);
     $v = []; if ($l['child'] !== null) $v[] = formatLBP($l['child']) . ' ' . $T('par enfant', 'للولد'); if ($l['spouse'] !== null) $v[] = formatLBP($l['spouse']) . ' ' . $T('épouse', 'للزوجة');
@@ -47,7 +48,7 @@ $lawTitle = function (array $l) use ($T, $lang): string {
 };
 $cur = $rtLaw !== '' ? $rtLaws[$rtLaw] : null;
 $rows = $cur ? lawRetroRows($db, $rtIds, $rtLaw, $rtEmp ?: null) : [];
-$isSc = $cur && $cur['type'] === 'scale';
+$isSc = lawRetroIsSalary($cur);   // سلسلة أو نسبة: فرق بأجزاء الراتب + كشوفات الدولة
 $sumD = function (array $rs, string $k): int { $t = 0; foreach ($rs as $r) $t += (int)($r['d'][$k] ?? 0); return $t; };
 ?>
 <style>
@@ -196,6 +197,7 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
                     <select name="ym"><?php foreach ($cur['months'] as $m): ?><option value="<?= e($m) ?>"><?= e($my($m)) ?></option><?php endforeach; ?><option value=""><?= $T('Tous les mois', 'كل الأشهر') ?></option></select>
                     <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> <?= $T('Payé pour tous', 'دفعناه للكل') ?></button></form>
             </div><?php endif; ?>
+            <?php if ($gd < 0): /* نسبة زادت على الموظف ⇒ الصافي بالناقص */ ?><div id="rtNeg" style="margin:0 0 10px;padding:10px 14px;border-radius:12px;background:#fef2f2;border:1px solid #fca5a5;font-weight:700;color:#991b1b"><?= $T('Montant négatif = dû par l’employé (retenue supplémentaire sur lui), et non payé à lui.', 'الرقم بالناقص = على الموظف (حسم زيادة عليه)، مش دفعة إلو.') ?></div><?php endif; ?>
             <table class="rt-table">
                 <thead><tr><th><?= $T('Nom', 'الاسم') ?></th><th><?= $T('École', 'المدرسة') ?></th><th><?= $T('Catégorie', 'الفئة') ?></th><th class="n"><?= $T('Mois', 'عدد الأشهر') ?></th><?php if ($isSc): ?><th class="n"><?= $T('Différence brute', 'فرق الراتب') ?></th><th class="n"><?= $T('Retenues', 'المحسومات') ?></th><?php endif; ?><th class="n"><?= $isSc ? $T('Net à payer', 'الصافي اللي بيندفع') : $T('Différence', 'الفرق') ?></th><th class="n"><?= $T('Payé', 'المدفوع') ?></th><th class="n"><?= $T('Reste', 'الباقي') ?></th><th class="no-print"></th></tr></thead>
                 <tbody>

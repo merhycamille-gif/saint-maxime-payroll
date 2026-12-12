@@ -164,7 +164,7 @@ if (($_GET['export'] ?? '') === 'sheet' && $data && $validPeriod) {
             $shQ = array_map(fn($ym) => sprintf('%04d-%02d', $ym[0], $ym[1]), $pi['months']);   // أشهر الفصل
             // 🗓️ «كل شهر بشهر… وإذا بدنا أي شهر مع غيرو يكون في خيار»: &rm=2026-10,2026-12 ⇒ الأشهر المختارة من هذا الفصل فقط؛ بلا &rm = كل أشهر الفصل التي لها فرق
             $shRm = array_values(array_intersect($shQ, array_filter(array_map('trim', explode(',', (string)($_GET['rm'] ?? ''))))));
-            $shRows = (isset($shLaws[$shRetro]) && $shLaws[$shRetro]['type'] === 'scale')
+            $shRows = (isset($shLaws[$shRetro]) && lawRetroIsSalary($shLaws[$shRetro]))
                 ? lawRetroEocSheetRows(array_merge(lawRetroRows($db, $ids, $shRetro), lawRetroRows($db, $ids, $shRetro, null, true)), $shRm ?: $shQ) : [];
         }
         foreach ($shRows as &$shR) { $shR['father_name'] = $shFa[(int)($shR['emp_id'] ?? 0)] ?? ''; } unset($shR);

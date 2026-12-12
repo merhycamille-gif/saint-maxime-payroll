@@ -8306,6 +8306,12 @@ $cLh('retro-annuel', function_exists('lawRetroYearAdd') && empty($GLOBALS['msa_m
     && strpos($fnSrcRt, "if (!empty(\$GLOBALS['msa_mof_retro'])) {") !== false && substr_count($fnSrcRt, 'lawRetroYearAdd(') === 1
     && strpos($oeSrc, "\$mofRetroOn = \$form !== 'mof_r10' && ((\$_GET['retro'] ?? '') === '1');") !== false
     && substr_count($ofSrcRt, 'id="mofRetroChk"') === 2 && strpos($ofSrcRt, 'if ($mofRetroHas): ?>') !== false);
+// ٪⏪ «نسب الضمان متل ما اتفقنا… بس يطلع قانون منحط تاريخ وتاريخ تطبيقو»: نسبة بتاريخ ماضٍ = تاريخ تطبيق + دخول الحساب من شهر الكتابة؛ المعاينة بنسبة مفروضة لا تُحفَظ
+$rhSrcRt = (string)file_get_contents($PROJ . '/pages/rates_history.php'); $GLOBALS['msa_rate_force'] = ['cnss_employee_rate' => 4.5]; $rf1 = getRateAsOf('cnss_employee_rate', 11, 2026, 3); unset($GLOBALS['msa_rate_force']);
+$cLh('retro-rate', $rf1 === 4.5 && getRateAsOf('cnss_employee_rate', 11, 2026, 3) !== 4.5 && lawRetroIsSalary(['type' => 'rate']) && lawRetroIsSalary(['type' => 'scale']) && !lawRetroIsSalary(['type' => 'transport']) && !lawRetroIsSalary(null)
+    && function_exists('lawRetroRateCalc') && in_array('apply_from', $db->query("SHOW COLUMNS FROM rate_history")->fetchAll(PDO::FETCH_COLUMN), true)
+    && strpos($rhSrcRt, '[$engFrom, $applyFrom] = scaleVersionLawDates($from);') !== false && strpos($rhSrcRt, '->execute([$key, $value, $engFrom, $to, $notes, $applyFrom, $issued]);') !== false
+    && (int)$db->query("SELECT COUNT(*) FROM rate_history WHERE apply_from IS NOT NULL AND apply_from >= effective_from")->fetchColumn() === 0);
 $hRt = renderPage('pages/law_retro.php', [], []);
 $cLh('retro-render', strpos($hRt, 'id="rtCard"') !== false && stripos($hRt, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت
