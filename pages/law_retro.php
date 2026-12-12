@@ -1,0 +1,127 @@
+<?php
+/**
+ * ⏪ صفحة «المفعول الرجعي» (12/12/2026): بطاقة شهر بشهر لكل موظف — كان / صار / الفرق — للقوانين التي تاريخ تطبيقها قبل شهر كتابتها.
+ * قراءة فقط للرواتب (includes/law_retro.php)؛ الكتابة الوحيدة = علامة «دُفع الفرق» لكل شهر (law_retro_paid).
+ */
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/laws_hub.php';
+require_once __DIR__ . '/../includes/law_retro.php';
+requireLogin();
+requireCsrf();
+$currentPage = 'state_laws';
+$pageTitle = 'Rétroactif / المفعول الرجعي';
+$db = getDB();
+$lang = $_SESSION['lang'] ?? 'fr';
+lawRetroEnsure();
+$rtSelf = BASE_URL . 'pages/law_retro.php';
+$rtIds = array_map('intval', activeSchoolIds() ?: allActiveSchoolIdsCached());
+$rtLaws = lawRetroLaws($db);
+$rtLaw = (string)($_GET['law'] ?? $_POST['law'] ?? ''); if (!isset($rtLaws[$rtLaw])) $rtLaw = $rtLaws ? (string)array_key_first($rtLaws) : '';
+$rtEmp = (int)($_GET['emp'] ?? $_POST['emp'] ?? 0);
+$rtCan = canEdit();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'retro_pay') {
+    $back = $rtSelf . '?law=' . urlencode($rtLaw) . ($rtEmp ? '&emp=' . $rtEmp : '');
+    if (!$rtCan || $rtLaw === '') { $_SESSION['flash_error'] = 'Modification non autorisée / لا صلاحية للتعديل.'; header('Location: ' . $back); exit; }
+    $ym = (string)($_POST['ym'] ?? ''); $kind = (string)($_POST['kind'] ?? ''); $paid = ((string)($_POST['paid'] ?? '1') === '1');
+    $sel = array_filter(lawRetroRows($db, $rtIds, $rtLaw, $rtEmp ?: null), fn($r) => ($ym === '' || $r['ym'] === $ym) && ($kind === '' || $r['kind'] === $kind));
+    $n = lawRetroMark($db, $sel, $paid, (string)($_SESSION['username'] ?? ''));
+    $_SESSION['flash_success'] = $paid ? "✅ $n ligne(s) marquée(s) payée(s) — les salaires ne sont pas modifiés / تعلّم $n سطر «مدفوع» — الرواتب لم تُمسّ." : "↩️ $n ligne(s) remise(s) à payer / رجع $n سطر «غير مدفوع».";
+    header('Location: ' . $back); exit;
+}
+
+include __DIR__ . '/../includes/header.php';
+$rtAr = ($lang === 'ar'); $T = fn($fr, $a) => $rtAr ? $a : $fr;
+$my = fn(string $ym) => substr($ym, 5, 2) . '/' . substr($ym, 0, 4);
+$kindLbl = ['children' => $T('Allocation enfants', 'تعويض الأولاد'), 'spouse' => $T('Allocation épouse', 'تعويض الزوجة'), 'transport' => $T('Transport', 'النقل')];
+$typeLbl = ['enseignant_titulaire' => $T('Titulaire', 'ملاك'), 'enseignant_contractuel' => $T('Contractuel', 'متعاقد'), 'employe' => $T('Employé', 'موظف')];
+$lawTitle = function (array $l) use ($T, $lang): string {
+    if ($l['type'] === 'transport') return $T('Transport journalier : ', 'النقل اليومي: ') . formatLBP($l['amount']);
+    $v = []; if ($l['child'] !== null) $v[] = formatLBP($l['child']) . ' ' . $T('par enfant', 'للولد'); if ($l['spouse'] !== null) $v[] = formatLBP($l['spouse']) . ' ' . $T('épouse', 'للزوجة');
+    return $T('Allocations familiales : ', 'التعويض العائلي: ') . implode(' · ', $v) . ' — ' . lawsHubCatsLabel($l['cats'], $lang);
+};
+$cur = $rtLaw !== '' ? $rtLaws[$rtLaw] : null;
+$rows = $cur ? lawRetroRows($db, $rtIds, $rtLaw, $rtEmp ?: null) : [];
+?>
+<style>
+.rt-card .card-body { padding: 14px 16px; }
+.rt-law { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.rt-info { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; line-height: 1.9; }
+.rt-info b { color: var(--primary); }
+table.rt-table { width: 100%; border-collapse: collapse; }
+table.rt-table th, table.rt-table td { padding: 7px 10px; border: 1px solid #e2e8f0; font-size: 14px; }
+table.rt-table th { background: #f1f5f9; text-align: start; white-space: nowrap; }
+table.rt-table td.n, table.rt-table th.n { text-align: end; direction: ltr; white-space: nowrap; }
+table.rt-table td.d { font-weight: 700; color: #166534; }
+table.rt-table td.d.neg { color: #b91c1c; }
+table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
+.rt-ok { color: #166534; font-weight: 700; }
+.rt-no { color: #b45309; font-weight: 700; }
+.rt-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+.rt-acts form { margin: 0; display: flex; gap: 6px; align-items: center; }
+.rt-acts select { height: 34px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 8px; }
+</style>
+<div class="card rt-card" id="rtCard">
+    <div class="card-header"><h3><i class="fas fa-clock-rotate-left"></i> <?= $T('Rétroactif — différence mois par mois', 'المفعول الرجعي — الفرق شهر بشهر') ?></h3></div>
+    <div class="card-body">
+    <?php if (!$rtLaws): ?>
+        <p style="font-weight:700"><?= $T('Aucune loi rétroactive pour le moment.', 'ما في قانون بمفعول رجعي هلّق.') ?></p>
+        <p class="text-muted"><?= $T('Une loi devient rétroactive quand sa date d’application est avant le mois où elle est saisie. Elle apparaît alors ici toute seule.', 'القانون بيصير رجعي بس يكون تاريخ تطبيقو قبل الشهر اللي انكتب فيه. ساعتها بيطلع هون لحالو.') ?></p>
+        <a class="btn btn-primary btn-sm no-print" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= $T('Toutes les lois', 'كل القوانين') ?></a>
+    <?php else: ?>
+        <?php if (count($rtLaws) > 1): ?><div class="rt-law no-print">
+            <?php foreach ($rtLaws as $k => $l): ?><a class="btn btn-sm <?= $k === $rtLaw ? 'btn-primary' : 'btn-secondary' ?>" href="<?= e($rtSelf . '?law=' . urlencode($k)) ?>"><?= e($lawTitle($l)) ?> (<?= e($my($l['apply'])) ?>)</a><?php endforeach; ?>
+        </div><?php endif; ?>
+        <div class="rt-info">
+            <b><?= e($lawTitle($cur)) ?></b><br>
+            <?= $T('Date d’application : ', 'تاريخ التطبيق: ') ?><b dir="ltr"><?= e($my($cur['apply'])) ?></b>
+            <?php if ($cur['issued'] !== ''): ?> · <?= $T('Parution : ', 'الصدور: ') ?><b dir="ltr"><?= e($my($cur['issued'])) ?></b><?php endif; ?>
+            · <?= $T('Dans le salaire à partir de : ', 'دخل الراتب من: ') ?><b dir="ltr"><?= e($my($cur['engine'])) ?></b><br>
+            <?= $T('Mois de différence : ', 'أشهر الفرق: ') ?><b dir="ltr"><?= e(implode(' · ', array_map($my, $cur['months']))) ?></b><br>
+            <?= $T('Ces mois restent comme ils ont été payés. La différence ci-dessous se paie à part, quand l’école le veut. Elle est nette : les allocations familiales et le transport sont hors CNSS, Caisse et impôt.',
+                   'هالأشهر بتبقى متل ما انقبضت. الفرق تحت بيندفع لحالو، وقت ما المدرسة بدّها. والفرق كلّو صافي: التعويض العائلي والنقل خارج الضمان والصندوق والضريبة.') ?>
+        </div>
+
+        <?php if ($rtEmp && $rows): $r0 = $rows[0]; /* ===== بطاقة موظف ===== */ ?>
+            <h4 style="margin:0 0 8px"><?= $T('Fiche rétroactif — ', 'بطاقة مفعول رجعي — ') ?><?= e($rtAr ? $r0['name'] : $r0['name_fr']) ?> <small class="text-muted">(<?= e($typeLbl[$r0['type']] ?? $r0['type']) ?> — <?= e($r0['school']) ?>)</small></h4>
+            <table class="rt-table">
+                <thead><tr><th><?= $T('Mois', 'الشهر') ?></th><th><?= $T('Pour', 'عن') ?></th><th class="n"><?= $T('Était', 'كان') ?></th><th class="n"><?= $T('Devient', 'صار') ?></th><th class="n"><?= $T('Différence à payer', 'الفرق اللي بدّو يندفع') ?></th><th><?= $T('Payé ?', 'مدفوع؟') ?></th></tr></thead>
+                <tbody>
+                <?php $tw = $tb = $td = $tp = 0; foreach ($rows as $r): $tw += $r['was']; $tb += $r['became']; $td += $r['diff']; if ($r['paid']) $tp += $r['diff']; ?>
+                    <tr><td dir="ltr"><?= e($my($r['ym'])) ?></td><td><?= e($kindLbl[$r['kind']] ?? $r['kind']) ?></td><td class="n"><?= formatLBP($r['was']) ?></td><td class="n"><?= formatLBP($r['became']) ?></td>
+                        <td class="n d<?= $r['diff'] < 0 ? ' neg' : '' ?>"><?= formatLBP($r['diff']) ?></td>
+                        <td><?php if ($r['paid']): ?><span class="rt-ok">✓ <?= $T('payé le ', 'مدفوع ') ?><span dir="ltr"><?= e(substr((string)$r['paid_at'], 0, 10)) ?></span></span><?php else: ?><span class="rt-no"><?= $T('à payer', 'بعد ما اندفع') ?></span><?php endif; ?>
+                            <?php if ($rtCan): ?><form method="POST" class="no-quicksave no-print" style="display:inline;margin:0 6px"><?= csrfField() ?><input type="hidden" name="action" value="retro_pay"><input type="hidden" name="law" value="<?= e($rtLaw) ?>"><input type="hidden" name="emp" value="<?= $rtEmp ?>"><input type="hidden" name="ym" value="<?= e($r['ym']) ?>"><input type="hidden" name="kind" value="<?= e($r['kind']) ?>"><input type="hidden" name="paid" value="<?= $r['paid'] ? '0' : '1' ?>">
+                                <button type="submit" class="btn btn-sm <?= $r['paid'] ? 'btn-secondary' : 'btn-success' ?>"><?= $r['paid'] ? $T('Annuler', 'تراجع') : $T('Marquer payé', 'علّمو مدفوع') ?></button></form><?php endif; ?></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+                <tfoot><tr><td colspan="2"><?= $T('Total', 'المجموع') ?></td><td class="n"><?= formatLBP($tw) ?></td><td class="n"><?= formatLBP($tb) ?></td><td class="n"><?= formatLBP($td) ?></td><td><?= $T('Payé : ', 'المدفوع: ') ?><span dir="ltr"><?= formatLBP($tp) ?></span> · <?= $T('Reste : ', 'الباقي: ') ?><span dir="ltr"><?= formatLBP($td - $tp) ?></span></td></tr></tfoot>
+            </table>
+            <div class="rt-acts no-print"><a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw)) ?>"><i class="fas fa-users"></i> <?= $T('Tous les employés', 'كل الموظفين') ?></a></div>
+        <?php elseif (!$rows): ?>
+            <p style="font-weight:700"><?= $T('Aucune différence pour les écoles affichées.', 'ما في فرق للمدارس المعروضة.') ?></p>
+        <?php else: /* ===== لائحة الموظفين ===== */
+            $by = []; foreach ($rows as $r) { $b = &$by[$r['emp_id']]; if (!$b) $b = ['r' => $r, 'months' => [], 'diff' => 0, 'paid' => 0]; $b['months'][$r['ym']] = 1; $b['diff'] += $r['diff']; if ($r['paid']) $b['paid'] += $r['diff']; unset($b); }
+            $gd = array_sum(array_column($by, 'diff')); $gp = array_sum(array_column($by, 'paid')); ?>
+            <?php if ($rtCan): ?><div class="rt-acts no-print">
+                <form method="POST" class="no-quicksave" onsubmit="return confirm('<?= $T('Marquer ce mois payé pour tous les employés affichés ?', 'تعلّم هالشهر مدفوع لكل الموظفين المعروضين؟') ?>')"><?= csrfField() ?><input type="hidden" name="action" value="retro_pay"><input type="hidden" name="law" value="<?= e($rtLaw) ?>"><input type="hidden" name="paid" value="1">
+                    <select name="ym"><?php foreach ($cur['months'] as $m): ?><option value="<?= e($m) ?>"><?= e($my($m)) ?></option><?php endforeach; ?><option value=""><?= $T('Tous les mois', 'كل الأشهر') ?></option></select>
+                    <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> <?= $T('Payé pour tous', 'دفعناه للكل') ?></button></form>
+            </div><?php endif; ?>
+            <table class="rt-table">
+                <thead><tr><th><?= $T('Nom', 'الاسم') ?></th><th><?= $T('École', 'المدرسة') ?></th><th><?= $T('Catégorie', 'الفئة') ?></th><th class="n"><?= $T('Mois', 'عدد الأشهر') ?></th><th class="n"><?= $T('Différence', 'الفرق') ?></th><th class="n"><?= $T('Payé', 'المدفوع') ?></th><th class="n"><?= $T('Reste', 'الباقي') ?></th><th class="no-print"></th></tr></thead>
+                <tbody>
+                <?php foreach ($by as $eid => $b): $r = $b['r']; ?>
+                    <tr><td><?= e($rtAr ? $r['name'] : $r['name_fr']) ?></td><td><?= e($r['school']) ?></td><td><?= e($typeLbl[$r['type']] ?? $r['type']) ?></td><td class="n"><?= count($b['months']) ?></td>
+                        <td class="n d<?= $b['diff'] < 0 ? ' neg' : '' ?>"><?= formatLBP($b['diff']) ?></td><td class="n"><?= formatLBP($b['paid']) ?></td><td class="n"><?= formatLBP($b['diff'] - $b['paid']) ?></td>
+                        <td class="no-print"><a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw) . '&emp=' . (int)$eid) ?>"><i class="fas fa-id-card"></i> <?= $T('Fiche', 'البطاقة') ?></a></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+                <tfoot><tr><td colspan="3"><?= $T('Total', 'المجموع') ?> (<?= count($by) ?>)</td><td></td><td class="n"><?= formatLBP($gd) ?></td><td class="n"><?= formatLBP($gp) ?></td><td class="n"><?= formatLBP($gd - $gp) ?></td><td class="no-print"></td></tr></tfoot>
+            </table>
+        <?php endif; ?>
+    <?php endif; ?>
+    </div>
+</div>
+<?php include __DIR__ . '/../includes/footer.php'; ?>

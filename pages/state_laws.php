@@ -265,6 +265,7 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
         </div>
         <?php endif; ?>
 
+        <div class="no-print" style="margin-bottom:10px"><a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/law_retro.php"><i class="fas fa-clock-rotate-left"></i> <?= $T('Rétroactif — différences à payer', 'المفعول الرجعي — الفروقات اللي بدّها تندفع') ?></a></div>
         <table class="lh-table">
             <thead><tr><th><?= $T('Loi', 'القانون') ?></th><th><?= $T('En vigueur', 'الساري') ?></th><th><?= $T('Depuis', 'من تاريخ') ?></th><th><?= $T('Pour qui', 'لمَن') ?></th><th class="no-print"></th></tr></thead>
             <tbody>

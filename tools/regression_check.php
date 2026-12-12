@@ -8241,6 +8241,17 @@ $cLh('two-dates', function_exists('lawEngineFromYm') && lawEngineFromYm('2026-10
 // القراءة تُنظَّف لشكل واحد (فئات معروفة فقط، تاريخ صالح أو فارغ)
 $lhNz = lawsHubNormalize(['type' => 'transport', 'date_effet' => '1 mars', 'transport_jour' => '550,000', 'categories' => ['employe', 'xx'], 'alloc_enfant' => -5]);
 $cLh('normalize', $lhNz['date_effet'] === '' && $lhNz['transport_jour'] === 550000 && $lhNz['categories'] === ['employe'] && $lhNz['alloc_enfant'] === 5);
+// ⏪ (12/12 «صفحة مستقلة للمفعول الرجعي… قديش كان وقديش صار وقديش الفرق») قراءة فقط للرواتب؛ الكتابة الوحيدة = علامة «دُفع الفرق»
+require_once $PROJ . '/includes/law_retro.php';
+$rtSrc = (string)file_get_contents($PROJ . '/includes/law_retro.php'); $rtPg = (string)file_get_contents($PROJ . '/pages/law_retro.php');
+$rtE = ['employee_type' => 'employe', 'transport_daily_amount' => 450000, 'transport_daily_currency' => 'LBP', 'transport_days_per_week' => 3, 'transport_weeks' => 4];
+$cLh('retro', function_exists('lawRetroRows') && function_exists('lawRetroLaws') && function_exists('lawRetroMark')
+    && stripos($rtSrc, 'UPDATE monthly_salaries') === false && stripos($rtSrc, 'INSERT INTO monthly_salaries') === false && stripos($rtSrc, 'recalc') === false && stripos($rtPg, 'recalc') === false
+    && abs(lawRetroTransportUnits($rtE, [], 11, 2026) - 12.0) < 0.001 && lawRetroTransportUnits(['transport_daily_currency' => 'USD'] + $rtE, [], 11, 2026) === 0.0
+    && abs(lawRetroTransportUnits(['transport_daily_amount' => 0] + $rtE, [['amount' => 450000, 'currency' => 'LBP', 'start_month' => null, 'end_month' => null, 'school_year' => '2026-2027']], 11, 2026) - 12.0) < 0.001
+    && lawRetroRows($db, [], null) === [] && is_array(lawRetroLaws($db)));
+$hRt = renderPage('pages/law_retro.php', [], []);
+$cLh('retro-render', strpos($hRt, 'id="rtCard"') !== false && stripos($hRt, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت
 $hLh = renderPage('pages/state_laws.php', [], []);
 $cLh('render', strpos($hLh, 'id="lhCard"') !== false && substr_count($hLh, '<td class="lh-name">') === 8 && strpos($hLh, 'data-lh-open="transport"') !== false && strpos($hLh, 'data-lh-open="family"') !== false
