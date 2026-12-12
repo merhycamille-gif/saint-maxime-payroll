@@ -8204,6 +8204,40 @@ $cDec('page', strpos($faDec, 'name="action" value="dec_preview"') !== false && s
 $hDec = renderPage('pages/family_allowances.php', ['sch' => 'all', 'sy' => currentSchoolYear(), 'cat' => ['employe']], []);
 $cDec('render', $noFatal($hDec) && stripos($hDec, 'Warning:') === false && strpos($hDec, 'id="faDec"') !== false && strpos($hDec, 'name="dfrom"') !== false);
 check('⚖️📅 قرار تعويض عائلي جديد «ابتداءً من شهر» لفئة مختارة: معاينة ⇒ اعتماد ⇒ تراجع، القديم لا يُمسّ ومَن لا يطلع له تعويض لا يشمله (2026-12-12)', $okDec, implode(', ', $whyDec));
+
+/**
+ * 🏛️ (2026-12-12 — «كل شي بقانون لازم ينكتب مرة وحدة بمكان واحد» + «الفئة او الفئات… وتاريخو» + «محل اقدر ارفعلك صفحة القوانين» + «اهم شي ما تخرب رواتب الموظفين»):
+ *      صفحة القوانين الواحدة (state_laws.php + includes/laws_hub.php) لا تحسب راتباً — تكتب عبر المصدر الواحد لكل قانون:
+ *      النقل ⇒ transportRatesSave؛ التعويض العائلي ⇒ familyAllowanceDecisionApply/Undo؛ المعاينة قراءة فقط؛ الورقة تُقرأ ولا تُطبَّق.
+ *      (القفل على السلوك والمصدر — لا على نصّ تنسيق: حادثة page-look 12/12.)
+ */
+require_once $PROJ . '/includes/laws_hub.php';
+$lhSrc = (string)file_get_contents($PROJ . '/includes/laws_hub.php'); $lhPg = (string)file_get_contents($PROJ . '/pages/state_laws.php');
+$lhBad = []; $cLh = function (string $k, bool $ok) use (&$lhBad) { if (!$ok) $lhBad[] = $k; };
+$cLh('fn', function_exists('lawsHubRows') && function_exists('lawsHubTransportPlan') && function_exists('lawsHubTransportApply') && function_exists('lawsHubTransportUndo') && function_exists('lawsHubRead') && function_exists('lawsHubNormalize'));
+// مصدر واحد: الملفّ لا يكتب بالرواتب ولا يعيد حساباً بنفسه
+$cLh('one-source', strpos($lhSrc, 'transportRatesSave($db, $sy, $vals, 0)') !== false && substr_count($lhSrc, 'lawsHubTransportSave($db, ') === 2 && strpos($lhSrc, 'transportResyncMonths($db, $chg, 0)') !== false && stripos($lhSrc, 'UPDATE monthly_salaries') === false && stripos($lhSrc, 'INSERT INTO monthly_salaries') === false
+    && strpos($lhPg, 'familyAllowanceDecisionApply($db, $plan, $keys') !== false && strpos($lhPg, 'familyAllowanceDecisionUndo($db') !== false && strpos($lhPg, 'lawsHubTransportApply($db') !== false
+    && stripos($lhPg, 'monthly_salaries') === false);
+// الحاسبة محمّلة (بدونها كان القرار يُكتب والرواتب لا تُعاد بصمت)
+$fnLh = (string)file_get_contents($PROJ . '/includes/functions.php');
+$cLh('calc-loaded', strpos($lhPg, "includes/payroll_calculator.php'") !== false && substr_count($fnLh, "if (!function_exists('recalcEmployeeYear')) require_once __DIR__ . '/payroll_calculator.php';") >= 2);
+// المدير العامّ وحده + لا تطبيق بلا معاينة محفوظة بالجلسة
+$cLh('guard', strpos($lhPg, '$lhCan = isSuperAdmin();') !== false && strpos($lhPg, 'if (!$lhCan) {') !== false && strpos($lhPg, "\$p = \$_SESSION['lh_tr'] ?? null; unset(\$_SESSION['lh_tr']);") !== false && strpos($lhPg, "\$p = \$_SESSION['lh_fa'] ?? null; unset(\$_SESSION['lh_fa']);") !== false);
+// المعاينة قراءة فقط وصحيحة: كل شهر من شهر البداية لآخر السنة يأخذ القيمة الجديدة؛ مدخل غلط = لا شيء
+$lhN0 = (int)$db->query("SELECT COUNT(*) FROM rate_history")->fetchColumn();
+$lhPl = lawsHubTransportPlan($db, '2031-03', 777000.0);
+$lhOkPl = is_array($lhPl) && ($lhPl['sy'] ?? '') === '2030-2031' && count($lhPl['months'] ?? []) >= 1 && count($lhPl['months']) <= 7;
+foreach (($lhPl['months'] ?? []) as $lhM) if ($lhM['ym'] < 203103 || (float)$lhM['new'] !== 777000.0) $lhOkPl = false;
+$cLh('plan', $lhOkPl && lawsHubTransportPlan($db, '2031-13', 5.0) === [] && lawsHubTransportPlan($db, '2031-03', 0.0) === [] && (int)$db->query("SELECT COUNT(*) FROM rate_history")->fetchColumn() === $lhN0);
+// القراءة تُنظَّف لشكل واحد (فئات معروفة فقط، تاريخ صالح أو فارغ)
+$lhNz = lawsHubNormalize(['type' => 'transport', 'date_effet' => '1 mars', 'transport_jour' => '550,000', 'categories' => ['employe', 'xx'], 'alloc_enfant' => -5]);
+$cLh('normalize', $lhNz['date_effet'] === '' && $lhNz['transport_jour'] === 550000 && $lhNz['categories'] === ['employe'] && $lhNz['alloc_enfant'] === 5);
+// الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت
+$hLh = renderPage('pages/state_laws.php', [], []);
+$cLh('render', strpos($hLh, 'id="lhCard"') !== false && substr_count($hLh, '<td class="lh-name">') === 8 && strpos($hLh, 'data-lh-open="transport"') !== false && strpos($hLh, 'data-lh-open="family"') !== false
+    && strpos($hLh, 'name="action" value="law_upload"') !== false && stripos($hLh, 'Fatal error') === false && strpos($hLh, 'Sécurité sociale (CNSS)') !== false);
+check('🏛️ القوانين بمكان واحد: سطر لكل قانون + «قانون جديد» (نقل/تعويض عائلي) + رفع ورقة — تكتب عبر المصدر الواحد فقط، المعاينة قراءة فقط، المدير العامّ وحده', !$lhBad, $lhBad ? 'فشل: ' . implode(', ', $lhBad) : '');
 check('📅💱 التعويض العائلي الشهري (2026-09-24): تغييرات المبلغ خلال السنة (النوع + من شهر + المبلغ الجديد، يبقى حتى التغيير التالي، 0 = يوقف) بملف الموظف وبالملف الجماعي — جدول ذاتي + المصدر الواحد + المنقول/المخالفات — تجربة فعلية مع ترجيع', $ok168, implode(' · ', $why168) ?: 'ok');
 
 /* =====================================================================

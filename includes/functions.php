@@ -1751,6 +1751,7 @@ function familyAllowanceDecisionYears(PDO $db, int $empId, int $key): array {
 }
 /** اعتماد القرار: يكتب سطر التغيير عند كل (موظف، نوع) مختار من الخطّة، يعيد حساب سنواته من شهر القرار (المدفوع والسنة المقفلة لا يُمسّان)، ويسجّل القرار. */
 function familyAllowanceDecisionApply(PDO $db, array $plan, ?array $onlyKeys, string $fromYm, ?int $childRate, ?int $spouseRate, array $cats, string $scopeLabel, string $who): array {
+    if (!function_exists('recalcEmployeeYear')) require_once __DIR__ . '/payroll_calculator.php';   // 12/12: صفحة بلا الحاسبة كانت تكتب القرار ولا تعيد الحساب (بصمت)
     ensureFamilyAllowanceDateColumns();
     $out = ['applied' => 0, 'emps' => 0, 'recalc' => 0, 'locked' => 0, 'id' => 0];
     if (!preg_match('/^(\d{4})-(\d{2})$/', $fromYm, $fm)) return $out;
@@ -1784,6 +1785,7 @@ function familyAllowanceDecisionApply(PDO $db, array $plan, ?array $onlyKeys, st
 }
 /** تراجع عن قرار: يرجّع عند كل موظف ما كان قبله (سطر القرار يُحذف أو يرجع لمبلغه السابق) — سطر عدّله المستخدم بعد القرار يبقى كما هو. */
 function familyAllowanceDecisionUndo(PDO $db, int $decId, string $who): array {
+    if (!function_exists('recalcEmployeeYear')) require_once __DIR__ . '/payroll_calculator.php';   // 12/12: صفحة بلا الحاسبة كانت تكتب القرار ولا تعيد الحساب (بصمت)
     ensureFamilyAllowanceDateColumns();
     $out = ['reverted' => 0, 'kept' => 0, 'emps' => 0, 'recalc' => 0, 'locked' => 0];
     $st = $db->prepare("SELECT * FROM family_allowance_decisions WHERE id = ? AND undone_at IS NULL"); $st->execute([$decId]); $d = $st->fetch(PDO::FETCH_ASSOC);
