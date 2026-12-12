@@ -7425,6 +7425,7 @@ function msaFpCachePut(string $name, $value): void {
 function msaGhBulkDrop(): void { $m = &msaLookupMemo(); unset($m['gh_bulk']); }
 /** التنزيل العائلي السنوي لفئة بتاريخ (جدول القانون) — بذاكرة الطلب */
 function familyDeductionRow(PDO $db, string $status, string $asOf): float {
+    if (!empty($GLOBALS['msa_tax_asof_force'])) $asOf = (string)$GLOBALS['msa_tax_asof_force'];   // ⏪ معاينة المفعول الرجعي لقانون ضريبة: جدول القانون كما بتاريخ دخوله الحساب
     $on = msaLookupOn(); $k = 'fd|' . $status . '|' . $asOf;
     if ($on) { $m = &msaLookupMemo(); if (isset($m[$k])) return $m[$k]; }
     $q = $db->prepare("SELECT annual_deduction FROM family_tax_deductions
@@ -7619,6 +7620,7 @@ function familyDeductionUnits(string $asOf): array {
 function lawIncomeTaxAnnual($db, $annualAfterDeduction, $asOf) {
     $rem = (float)$annualAfterDeduction;
     if ($rem <= 0) return 0.0;
+    if (!empty($GLOBALS['msa_tax_asof_force'])) $asOf = (string)$GLOBALS['msa_tax_asof_force'];   // ⏪ معاينة المفعول الرجعي لقانون ضريبة (lawRetroForceCalc) — لا تُحفَظ
     $tbOn = msaLookupOn(); $tbK = 'tb|' . (string)$asOf; $tbM = &msaLookupMemo();
     if ($tbOn && isset($tbM[$tbK])) $tbRows = $tbM[$tbK];
     else {
@@ -9590,6 +9592,30 @@ function cnssBracketLawEnsure(): void {
 function cnssBracketRetroRows(): array {
     cnssBracketLawEnsure();
     try { return getDB()->query("SELECT * FROM cnss_brackets WHERE apply_from IS NOT NULL AND apply_from < effective_from ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return []; }
+}
+/** ⏪ (13/12/2026 — قاعدة القوانين نفسها) عمودا تاريخ التطبيق والصدور لشطور الضريبة والتنزيل العائلي. */
+function taxBracketLawEnsure(): void {
+    static $done = false; if ($done) return; $done = true;
+    try {
+        $db = getDB();
+        foreach (['tax_brackets', 'family_tax_deductions'] as $t) {
+            $c = $db->query("SHOW COLUMNS FROM $t")->fetchAll(PDO::FETCH_COLUMN);
+            if (!in_array('apply_from', $c, true)) $db->exec("ALTER TABLE $t ADD COLUMN apply_from DATE NULL, ADD COLUMN issued_on DATE NULL");
+        }
+    } catch (Throwable $e) {}
+}
+/** قوانين الضريبة (شطور و/أو تنزيل عائلي) التي لها مفعول رجعي: [تاريخ دخول الحساب => ['apply','issued','br' => فيه شطور, 'fd' => فيه تنزيل]] — قراءة الجدولين تبقى هنا. */
+function taxLawRetroSets(): array {
+    taxBracketLawEnsure(); $out = [];
+    try {
+        $db = getDB();
+        foreach (['br' => 'tax_brackets', 'fd' => 'family_tax_deductions'] as $k => $t)
+            foreach ($db->query("SELECT effective_from, MIN(apply_from) ap, MAX(issued_on) iss FROM $t WHERE apply_from IS NOT NULL AND apply_from < effective_from GROUP BY effective_from")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $o = $out[$r['effective_from']] ?? ['apply' => $r['ap'], 'issued' => $r['iss'], 'br' => false, 'fd' => false];
+                $o['apply'] = min($o['apply'], $r['ap']); $o['issued'] = $o['issued'] ?: $r['iss']; $o[$k] = true; $out[$r['effective_from']] = $o;
+            }
+    } catch (Throwable $e) {}
+    krsort($out); return $out;
 }
 function scaleVersionLawEnsure(): void {
     static $done = false; if ($done) return; $done = true;

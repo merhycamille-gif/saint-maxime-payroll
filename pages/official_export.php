@@ -360,7 +360,7 @@ if ($form === 'cnss_contrib_monthly') {
     if ($retro190 !== '') {
         require_once __DIR__ . '/../includes/laws_hub.php'; require_once __DIR__ . '/../includes/law_retro.php';
         $rLaws = lawRetroLaws($db); $rYm = sprintf('%04d-%02d', $year, $month);
-        $rOk = isset($rLaws[$retro190]) && lawRetroIsSalary($rLaws[$retro190]); $rWg = $rOk && $rLaws[$retro190]['type'] === 'scale';   // قانون نسبة: الأجور لم تتغيّر ⇒ خانة الأجور فارغة، الاشتراك فقط
+        $rOk = isset($rLaws[$retro190]) && lawRetroIsSalary($rLaws[$retro190]); $rWg = $rOk && in_array($rLaws[$retro190]['type'], ['scale', 'ceil'], true);   // قانون نسبة: الأجور لم تتغيّر ⇒ خانة الأجور فارغة، الاشتراك فقط
         // 🗓️ (12/12 «كل شهر بشهر وبعدين إذا بدنا أي شهر مع غيرو يكون في خيار») &rm=2026-10,2026-11 ⇒ أشهر مختارة بورقة واحدة؛ بلا &rm = شهر الورقة وحده
         $rMs = array_values(array_filter(array_map('trim', explode(',', (string)($_GET['rm'] ?? ''))), fn($x) => $rOk && in_array($x, $rLaws[$retro190]['months'], true)));
         if (!$rMs && $rOk && in_array($rYm, $rLaws[$retro190]['months'], true)) $rMs = [$rYm];

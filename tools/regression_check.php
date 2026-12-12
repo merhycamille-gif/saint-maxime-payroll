@@ -8319,6 +8319,13 @@ $cLh('retro-ceil', (int)$cf1 === 777 && lawRetroIsSalary(['type' => 'ceil']) && 
     && in_array('apply_from', $db->query("SHOW COLUMNS FROM cnss_brackets")->fetchAll(PDO::FETCH_COLUMN), true)
     && strpos($ssSrcRt, '[$engFrom, $applyFrom] = scaleVersionLawDates($from);') !== false && strpos($ssSrcRt, '->execute([$branch, $max, $min, $engFrom, $to, $notes, $applyFrom, $issued]);') !== false
     && (int)$db->query("SELECT COUNT(*) FROM cnss_brackets WHERE apply_from IS NOT NULL AND apply_from >= effective_from")->fetchColumn() === 0);
+// 🧾⏪ شطور الضريبة والتنزيل العائلي بنفس قاعدة القوانين (تاريخ تطبيق + دخول الحساب من شهر الكتابة؛ المعاينة = جدول القانون بتاريخ مفروض، لا حفظ)
+$tbSrcRt = (string)file_get_contents($PROJ . '/pages/tax_brackets.php');
+$txA = lawIncomeTaxAnnual($db, 100000000, '2020-01-01'); $GLOBALS['msa_tax_asof_force'] = date('Y-m-d'); $txB = lawIncomeTaxAnnual($db, 100000000, '2020-01-01'); unset($GLOBALS['msa_tax_asof_force']);
+$cLh('retro-tax', $txB === lawIncomeTaxAnnual($db, 100000000, date('Y-m-d')) && $txA === lawIncomeTaxAnnual($db, 100000000, '2020-01-01') && lawRetroIsSalary(['type' => 'tax']) && function_exists('taxLawRetroSets')
+    && in_array('apply_from', $db->query("SHOW COLUMNS FROM family_tax_deductions")->fetchAll(PDO::FETCH_COLUMN), true)
+    && strpos($tbSrcRt, '[$from, $applyFrom] = scaleVersionLawDates($d[\'date_effet\']);') !== false && strpos($tbSrcRt, 'if (!$origFrom) { [$from, $applyFrom] = scaleVersionLawDates($from);') !== false
+    && strpos($tbSrcRt, '[$from, $applyFromD] = scaleVersionLawDates($from);') !== false);
 $hRt = renderPage('pages/law_retro.php', [], []);
 $cLh('retro-render', strpos($hRt, 'id="rtCard"') !== false && stripos($hRt, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت

@@ -22,6 +22,7 @@ function lawRetroEnsure(): void {
         if (function_exists('scaleVersionLawEnsure')) scaleVersionLawEnsure();
         if (function_exists('rateHistoryLawEnsure')) rateHistoryLawEnsure();
         if (function_exists('cnssBracketLawEnsure')) cnssBracketLawEnsure();
+        if (function_exists('taxBracketLawEnsure')) taxBracketLawEnsure();
         getDB()->exec("CREATE TABLE IF NOT EXISTS law_retro_paid (
             law_key VARCHAR(20) NOT NULL,
             employee_id INT NOT NULL,
@@ -78,10 +79,18 @@ function lawRetroLaws(PDO $db): array {
                 'name_ar' => 'حدّ الضمان — ' . ($brs[$v['branch']]['ar'] ?? $v['branch']) . ' ⇐ ' . $val, 'name_fr' => 'Plafond CNSS — ' . ($brs[$v['branch']]['fr'] ?? $v['branch']) . ' ⇒ ' . $val];
         }
     } catch (Throwable $e) {}
+    try {   // 🧾 قانون ضريبة (شطور و/أو تنزيل عائلي) بتاريخ تطبيق قبل شهر دخوله الحساب — المعاينة = جدول القانون كما بتاريخ دخوله
+        foreach (taxLawRetroSets() as $eff => $v) {
+            $ap = substr((string)$v['apply'], 0, 7); $en = substr((string)$eff, 0, 7);
+            $wa = implode(' + ', array_filter([$v['br'] ? 'شطور ضريبة الدخل' : '', $v['fd'] ? 'التنزيل العائلي' : ''])); $wf = implode(' + ', array_filter([$v['br'] ? 'Barème de l’impôt' : '', $v['fd'] ? 'Abattement familial' : '']));
+            $out['tx:' . $eff] = ['key' => 'tx:' . $eff, 'type' => 'tax', 'apply' => $ap, 'engine' => $en, 'issued' => $v['issued'] ? substr((string)$v['issued'], 0, 7) : '',
+                'months' => lawRetroMonths($ap, $en), 'force' => ['msa_tax_asof_force' => (string)$eff], 'name_ar' => $wa, 'name_fr' => $wf];
+        }
+    } catch (Throwable $e) {}
     return $out;
 }
-/** قانون يمسّ حساب الراتب نفسه (سلسلة أو نسبة أو حدّ ضمان) ⇒ فرقه بأجزاء الراتب وله كشوفات/أوراق تكميلية للدولة. */
-function lawRetroIsSalary(?array $law): bool { return $law && in_array($law['type'] ?? '', ['scale', 'rate', 'ceil'], true); }
+/** قانون يمسّ حساب الراتب نفسه (سلسلة أو نسبة أو حدّ ضمان أو ضريبة) ⇒ فرقه بأجزاء الراتب وله كشوفات/أوراق تكميلية للدولة. */
+function lawRetroIsSalary(?array $law): bool { return $law && in_array($law['type'] ?? '', ['scale', 'rate', 'ceil', 'tax'], true); }
 
 /** أجزاء الراتب التي يُحسب فرقها بقانون يمسّ الراتب نفسه: [مفتاح العرض => أعمدة الراتب]. */
 function lawRetroSalaryParts(): array {

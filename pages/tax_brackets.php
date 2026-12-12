@@ -51,7 +51,9 @@ function taxLawCurrentSet(PDO $db, string $asOf): array {
  */
 function taxLawApply(PDO $db, int $docId, array $d): array {
     $err = taxLawValidate($d); if ($err) return [false, implode(' · ', $err)];
-    $from = $d['date_effet'];
+    // ⏪ (13/12/2026 — قاعدة القوانين: «واللي قبلو بيضل متل ما هو») تاريخ الورقة بشهر مرّ ⇒ تدخل الحساب من شهر الاعتماد، وتاريخها = «تاريخ تطبيق»؛ فرق الأشهر التي مرّت بصفحة المفعول الرجعي
+    taxBracketLawEnsure();
+    [$from, $applyFrom] = scaleVersionLawDates($d['date_effet']);
     $q = $db->prepare("SELECT COUNT(*) FROM tax_brackets WHERE effective_from = ?"); $q->execute([$from]);
     if ((int)$q->fetchColumn() > 0) return [false, "توجد مجموعة شطور بتاريخ $from — عدّلها من الجدول تحت أو احذفها أوّلاً"];
     $withDed = $d['abattement_personnel'] > 0;
@@ -62,18 +64,18 @@ function taxLawApply(PDO $db, int $docId, array $d): array {
     try {
         $db->beginTransaction();
         msaLookupFlush();
-        $ins = $db->prepare("INSERT INTO tax_brackets (bracket_number, bracket_name, rate_percent, annual_from, annual_to, monthly_from, monthly_to, effective_from, effective_to) VALUES (?,?,?,?,?,?,?,?,NULL)");
+        $ins = $db->prepare("INSERT INTO tax_brackets (bracket_number, bracket_name, rate_percent, annual_from, annual_to, monthly_from, monthly_to, effective_from, effective_to, apply_from) VALUES (?,?,?,?,?,?,?,?,NULL,?)");
         foreach ($tiers as $i => $t) {
             $last = ($i === $cnt - 1);
             $ins->execute([$i + 1, $last ? 'ما زاد' : 'الشطر ' . ($ord[$i] ?? ('رقم ' . ($i + 1))), $t['taux'], $t['de'], $last ? null : $t['a'],
-                (int)round($t['de'] / 12), $last ? null : (int)round($t['a'] / 12), $from]);
+                (int)round($t['de'] / 12), $last ? null : (int)round($t['a'] / 12), $from, $applyFrom]);
         }
         if ($withDed) {
             $p = $d['abattement_personnel']; $c = $d['abattement_conjoint']; $k = $d['abattement_enfant'];
             $rows = ['celibataire' => $p, 'marie_sans_enfants' => $p + $c, 'marie_1_enfant' => $p + $c + $k, 'marie_2_enfants' => $p + $c + 2 * $k,
                 'marie_3_enfants' => $p + $c + 3 * $k, 'marie_4_enfants' => $p + $c + 4 * $k, 'marie_5_enfants' => $p + $c + 5 * $k];
-            $insD = $db->prepare("INSERT INTO family_tax_deductions (social_status, social_status_ar, social_status_fr, annual_deduction, effective_from) VALUES (?,?,?,?,?)");
-            foreach ($rows as $st => $amt) { $insD->execute([$st, socialStatusLabel($st, 'ar'), socialStatusLabel($st, 'fr'), $amt, $from]); $dedIds[] = (int)$db->lastInsertId(); }
+            $insD = $db->prepare("INSERT INTO family_tax_deductions (social_status, social_status_ar, social_status_fr, annual_deduction, effective_from, apply_from) VALUES (?,?,?,?,?,?)");
+            foreach ($rows as $st => $amt) { $insD->execute([$st, socialStatusLabel($st, 'ar'), socialStatusLabel($st, 'fr'), $amt, $from, $applyFrom]); $dedIds[] = (int)$db->lastInsertId(); }
         }
         $db->prepare("UPDATE tax_law_docs SET status = 'applique', lecture = ?, applied = ?, effective_from = ?, applied_at = NOW() WHERE id = ?")
            ->execute([json_encode($d, JSON_UNESCAPED_UNICODE), json_encode(['from' => $from, 'tiers' => $cnt, 'ded_ids' => $dedIds], JSON_UNESCAPED_UNICODE), $from, $docId]);
@@ -107,7 +109,7 @@ function taxLawCancel(PDO $db, array $doc): array {
 }
 
 // ===== 📎⚖️ ورقة وزارة المالية (11/12/2026): رفع ⇒ قراءة ⇒ مراجعة ⇒ «اعتماد» (عندها فقط تُكتب) ⇒ «تراجع» =====
-taxLawEnsure();
+taxLawEnsure(); taxBracketLawEnsure();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['loi_upload', 'loi_apply', 'loi_cancel', 'loi_reread'], true)) {
     $la = $_POST['action']; $back = BASE_URL . 'pages/tax_brackets.php';
     $getDoc = function (int $id) use ($db) { $q = $db->prepare("SELECT * FROM tax_law_docs WHERE id = ?"); $q->execute([$id]); return $q->fetch(PDO::FETCH_ASSOC) ?: null; };
@@ -145,7 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
             // (11/12/2026 «ليش هوي ما بيغير دغري» ⇒ «اوك») إعادة الحساب من تاريخ السريان واجبة قانوناً ⇒ بلا علامة ثانية؛ العدد يُعرض قبل وبعد.
             else {
                 [$ok, $r] = taxLawApply($db, (int)$doc['id'], $d); if (session_status() !== PHP_SESSION_ACTIVE) @session_start();   // إعادة الاحتساب الطويلة تقفل الجلسة ⇒ نفتحها لتظهر رسالة النتيجة
-                if ($ok) $_SESSION['flash_success'] = 'اعتُمدت الورقة: الشطور' . ($d['abattement_personnel'] > 0 ? ' والتنزيل العائلي' : '') . ' تسري من ' . $d['date_effet'] . ' — أُعيد حساب ضريبة ' . number_format((int)$r) . ' راتباً. ما قبل هذا التاريخ لم يتغيّر / Appliqué.';
+                if ($ok) $_SESSION['flash_success'] = 'اعتُمدت الورقة: الشطور' . ($d['abattement_personnel'] > 0 ? ' والتنزيل العائلي' : '') . ' تسري من ' . $d['date_effet'] . (substr($d['date_effet'], 0, 7) < date('Y-m') ? ' (تاريخ تطبيق): الأشهر اللي مرقت ما تغيّرت وفرقها بصفحة المفعول الرجعي، ودخلت الحساب من هالشهر' : '') . ' — أُعيد حساب ضريبة ' . number_format((int)$r) . ' راتباً. ما قبل هذا التاريخ لم يتغيّر / Appliqué.';
                 else $_SESSION['flash_error'] = 'لم يُعتمد شيء: ' . $r;
             }
         } elseif ($la === 'loi_cancel') {
@@ -182,26 +184,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tiers[] = ['rate' => (float)$r, 'from' => $mf, 'to' => $mt];
             }
             if (empty($tiers)) throw new Exception('أدخل شطراً واحداً على الأقل بنسبة صحيحة');
+            // ⏪ مجموعة **جديدة** بتاريخ بشهر مرّ ⇒ تدخل الحساب من شهر كتابتها وتاريخها = «تاريخ تطبيق» (تعديل مجموعة موجودة كما كان)
+            $applyFrom = null; if (!$origFrom) { [$from, $applyFrom] = scaleVersionLawDates($from); if ($applyFrom && $to && $to < $from) throw new Exception('تاريخ النهاية قبل اليوم — مجموعة لفترة مرّت كلّها لا تُضاف هنا'); }
+            else { $qa = $db->prepare("SELECT MIN(apply_from) FROM tax_brackets WHERE effective_from = ?"); $qa->execute([$origFrom]); $applyFrom = $qa->fetchColumn() ?: null; if ($applyFrom && $applyFrom >= $from) $applyFrom = null; }
 
             $db->beginTransaction();
             $delDate = $origFrom ?: $from;
             msaLookupFlush(); $db->prepare("DELETE FROM tax_brackets WHERE effective_from = ?")->execute([$delDate]);
 
             $ins = $db->prepare("INSERT INTO tax_brackets
-                (bracket_number, bracket_name, rate_percent, annual_from, annual_to, monthly_from, monthly_to, effective_from, effective_to)
-                VALUES (?,?,?,?,?,?,?,?,?)");
+                (bracket_number, bracket_name, rate_percent, annual_from, annual_to, monthly_from, monthly_to, effective_from, effective_to, apply_from)
+                VALUES (?,?,?,?,?,?,?,?,?,?)");
             $cnt = count($tiers);
             foreach ($tiers as $idx => $t) {
                 $isLast = ($idx === $cnt - 1);
                 $aFrom = $t['from'] * 12;
                 $aTo   = $t['to'] !== null ? $t['to'] * 12 : null;
                 $ins->execute([$idx + 1, bracketName($idx, $isLast), $t['rate'],
-                               $aFrom, $aTo, $t['from'], $t['to'], $from, $to]);
+                               $aFrom, $aTo, $t['from'], $t['to'], $from, $to, $applyFrom]);
             }
             $db->commit();
             // إعادة حساب تلقائية للأشهر المتأثّرة (من تاريخ السريان إلى نهايته أو حتى الآن)
             $nRec = tbRecalcRange($db, $from, $to);
-            $_SESSION['flash_success'] = "تم حفظ مجموعة الشطور ($cnt شطر) السارية من $from، وأُعيد حساب ضريبة $nRec راتب تلقائياً / Enregistré + $nRec recalculés";
+            $_SESSION['flash_success'] = "تم حفظ مجموعة الشطور ($cnt شطر) السارية من {$from}، وأُعيد حساب ضريبة $nRec راتب تلقائياً / Enregistré + $nRec recalculés" . ($applyFrom ? ' — ⏪ التطبيق من ' . substr($applyFrom, 5, 2) . '/' . substr($applyFrom, 0, 4) . ': الأشهر اللي مرقت ما تغيّرت، فرقها بصفحة المفعول الرجعي' : '');
         }
 
         // ===== حفظ تنزيل عائلي =====
@@ -217,12 +222,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 msaLookupFlush(); $db->prepare("UPDATE family_tax_deductions SET social_status=?, social_status_ar=?, social_status_fr=?, annual_deduction=?, effective_from=? WHERE id=?")
                    ->execute([$st, socialStatusLabel($st,'ar'), socialStatusLabel($st,'fr'), $amt, $from, $id]);
             } else {
-                msaLookupFlush(); $db->prepare("INSERT INTO family_tax_deductions (social_status, social_status_ar, social_status_fr, annual_deduction, effective_from) VALUES (?,?,?,?,?)")
-                   ->execute([$st, socialStatusLabel($st,'ar'), socialStatusLabel($st,'fr'), $amt, $from]);
+                [$from, $applyFromD] = scaleVersionLawDates($from);   // ⏪ تنزيل جديد بتاريخ بشهر مرّ ⇒ من شهر الكتابة + تاريخ تطبيق
+                msaLookupFlush(); $db->prepare("INSERT INTO family_tax_deductions (social_status, social_status_ar, social_status_fr, annual_deduction, effective_from, apply_from) VALUES (?,?,?,?,?,?)")
+                   ->execute([$st, socialStatusLabel($st,'ar'), socialStatusLabel($st,'fr'), $amt, $from, $applyFromD]);
             }
             // إعادة حساب تلقائية من تاريخ سريان التنزيل وطالع
             $nRec = tbRecalcRange($db, $from, null);
-            $_SESSION['flash_success'] = "تم حفظ التنزيل العائلي، وأُعيد حساب ضريبة $nRec راتب تلقائياً / Enregistré + $nRec recalculés";
+            $_SESSION['flash_success'] = "تم حفظ التنزيل العائلي، وأُعيد حساب ضريبة $nRec راتب تلقائياً / Enregistré + $nRec recalculés" . (!empty($applyFromD) ? ' — ⏪ التطبيق من ' . substr($applyFromD, 5, 2) . '/' . substr($applyFromD, 0, 4) . ': الأشهر اللي مرقت ما تغيّرت، فرقها بصفحة المفعول الرجعي' : '');
         }
     } catch (Exception $e) {
         if ($db->inTransaction()) $db->rollBack();
@@ -438,6 +444,9 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
                     <input type="date" name="effective_to" class="form-control" value="<?= e($editEffTo) ?>">
                 </div>
             </div>
+            <?php if (!$editSetFrom): ?><div id="txLaw" style="margin:0 0 12px;padding:10px 14px;border-radius:12px;background:#fef9c3;border:1px solid #fde047;font-weight:600">
+                <?= ($lang ?? 'fr') === 'ar' ? '«تاريخ السريان» = تاريخ التطبيق. إذا كان بشهر مرق: الأشهر اللي مرقت بتضلّ متل ما هي، والشطور الجديدة بتدخل الحساب من هالشهر، وفرق الأشهر اللي مرقت بيطلع بصفحة «المفعول الرجعي».'
+                    : '« Du » = date d’application. Si elle est dans un mois passé : les mois passés restent tels quels, le nouveau barème entre dans le calcul à partir de ce mois, et la différence des mois passés apparaît dans la page « Rétroactif ».' ?></div><?php endif; ?>
 
             <table class="table" id="tiersTable">
                 <thead><tr>
@@ -483,6 +492,7 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
             <div style="font-size:0.85em;font-weight:600;opacity:0.9">ضريبة الرواتب والأجور (الباب الثاني) — سارية من <?= formatDate($date) ?><?= $to ? (' — إلى ' . formatDate($to)) : ' <span class="badge badge-success">سارية</span>' ?></div>
         </h3>
         <div style="white-space:nowrap">
+            <?php $txR = taxLawRetroSets()[$date] ?? null; if ($txR): ?><a class="rh-retro btn btn-sm btn-light" href="<?= e(BASE_URL . 'pages/law_retro.php?law=tx:' . $date) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($txR['apply'], 5, 2) . '/' . substr($txR['apply'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?>
             <a href="?edit_set=<?= e($date) ?>" class="btn btn-sm btn-light"><i class="fas fa-edit"></i> Modifier / تعديل</a>
             <a href="?delete_set=<?= e($date) ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف كل شطور هذه المجموعة؟"><i class="fas fa-trash"></i></a>
         </div>
@@ -557,6 +567,7 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
         <h4 style="margin-top:20px">
             <span dir="ltr">Dès <?= formatDate($date) ?></span>
             <div style="font-size:0.85em;font-weight:600;opacity:0.9">سارية من <?= formatDate($date) ?></div>
+            <?php $txR = taxLawRetroSets()[$date] ?? null; if ($txR): ?><a class="rh-retro btn btn-sm btn-light" href="<?= e(BASE_URL . 'pages/law_retro.php?law=tx:' . $date) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($txR['apply'], 5, 2) . '/' . substr($txR['apply'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?>
         </h4>
         <table class="table">
             <thead><tr><th>Situation / الوضع العائلي</th><th>Déduction / التنزيل السنوي</th><th style="width:120px"></th></tr></thead>

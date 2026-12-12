@@ -40,7 +40,7 @@ $isSc = false;
 $kindLbl = ['salary' => $T('Salaire', 'الراتب'), 'children' => $T('Allocation enfants', 'تعويض الأولاد'), 'spouse' => $T('Allocation épouse', 'تعويض الزوجة'), 'transport' => $T('Transport', 'النقل')];
 $typeLbl = ['enseignant_titulaire' => $T('Titulaire', 'ملاك'), 'enseignant_contractuel' => $T('Contractuel', 'متعاقد'), 'employe' => $T('Employé', 'موظف')];
 $lawTitle = function (array $l) use ($T, $lang): string {
-    if ($l['type'] === 'rate' || $l['type'] === 'ceil') return $lang === 'ar' ? $l['name_ar'] : $l['name_fr'];
+    if (in_array($l['type'], ['rate', 'ceil', 'tax'], true)) return $lang === 'ar' ? $l['name_ar'] : $l['name_fr'];
     if ($l['type'] === 'scale') return $T('Grille des salaires : ', 'سلسلة الرواتب: ') . ($lang === 'ar' ? ($l['name_ar'] ?: $l['name_fr']) : ($l['name_fr'] ?: $l['name_ar']));
     if ($l['type'] === 'transport') return $T('Transport journalier : ', 'النقل اليومي: ') . formatLBP($l['amount']);
     $v = []; if ($l['child'] !== null) $v[] = formatLBP($l['child']) . ' ' . $T('par enfant', 'للولد'); if ($l['spouse'] !== null) $v[] = formatLBP($l['spouse']) . ' ' . $T('épouse', 'للزوجة');
