@@ -180,7 +180,9 @@ include __DIR__ . '/../includes/header.php';
 
 <?php /* ========== 🏛️ القوانين بمكان واحد (2026-12-12) ========== */
 $lhAr = ($lang === 'ar'); $T = fn($fr, $a) => $lhAr ? $a : $fr;
-$lhRows = lawsHubRows($db, $lang);
+$lhTax = null;   // الشطور السارية اليوم من $taxSets المحمَّلة فوق (المصدر الواحد)
+foreach ($taxSets as $lhPer => $lhSet) { [$lhPf, $lhPt] = explode('|', $lhPer); if ($lhPf <= date('Y-m-d') && ($lhPt === '' || $lhPt >= date('Y-m-d'))) { $lhR = array_map(fn($x) => (float)$x['rate_percent'], $lhSet); $lhTax = ['effective_from' => $lhPf, 'n' => count($lhSet), 'lo' => min($lhR), 'hi' => max($lhR)]; break; } }
+$lhRows = lawsHubRows($db, $lang, $lhTax);
 $lhTr = $_SESSION['lh_tr'] ?? null; $lhFa = $_SESSION['lh_fa'] ?? null;
 $lhDoc = null; $lhRead = null;
 $lhDocId = isset($_GET['paper']) ? (int)$_GET['paper'] : (int)(($lhTr['paper'] ?? 0) ?: ($lhFa['paper'] ?? 0));

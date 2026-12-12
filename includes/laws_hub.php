@@ -152,7 +152,7 @@ function lawsHubFamilyNow(PDO $db): array {
 }
 
 /** سطور الصفحة: قانون لكل سطر — الاسم، الرقم الساري، من تاريخ، لمَن، ومحلّ تعديله. (عرض فقط) */
-function lawsHubRows(PDO $db, string $lang): array {
+function lawsHubRows(PDO $db, string $lang, ?array $taxNow = null): array {
     $ar = ($lang === 'ar'); $T = fn($fr, $a) => $ar ? $a : $fr; $today = date('Y-m-d'); $m = (int)date('n'); $y = (int)date('Y');
     $all = $T('Tous', 'الكلّ'); $rows = [];
     $rate = function (string $k) use ($db, $today) {
@@ -182,8 +182,7 @@ function lawsHubRows(PDO $db, string $lang): array {
         'value' => formatLBP($u['personal']) . ' ' . $T('personnel', 'شخصي') . ' · ' . formatLBP($u['spouse']) . ' ' . $T('épouse', 'للزوجة') . ' · ' . formatLBP($u['child']) . ' ' . $T('par enfant', 'للولد'),
         'since' => $fdS, 'who' => $all, 'note' => $T('par an', 'بالسنة'), 'form' => null, 'link' => 'tax_brackets.php'];
 
-    try { $tb = $db->prepare("SELECT effective_from, COUNT(*) n, MIN(rate_percent) lo, MAX(rate_percent) hi FROM tax_brackets WHERE effective_from <= ? AND (effective_to IS NULL OR effective_to >= ?) GROUP BY effective_from ORDER BY effective_from DESC LIMIT 1");
-          $tb->execute([$today, $today]); $tb = $tb->fetch(PDO::FETCH_ASSOC) ?: null; } catch (Throwable $e) { $tb = null; }
+    $tb = $taxNow;   // الشطور تُقرأ بصفحتها (المصدر الواحد: لا قراءة للجدول هنا) وتُمرَّر جاهزة
     $rows[] = ['key' => 'tax', 'icon' => 'fa-file-invoice-dollar', 'name' => $T('Impôt sur le revenu (tranches)', 'ضريبة الدخل (الشطور)'),
         'value' => $tb ? (int)$tb['n'] . ' ' . $T('tranches', 'شطور') . ' · ' . nfc((float)$tb['lo'], 2, true) . '% → ' . nfc((float)$tb['hi'], 2, true) . '%' : '—',
         'since' => $tb['effective_from'] ?? null, 'who' => $all, 'note' => '', 'form' => null, 'link' => 'tax_brackets.php'];
