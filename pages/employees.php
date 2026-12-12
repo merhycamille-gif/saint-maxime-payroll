@@ -497,7 +497,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['new', 'edit']))
         'family_allowance_spouse_lbp' => (int)str_replace(',', '', $_POST['family_allowance_spouse_lbp'] ?? 0),
         // 🧒× (10/12/2026) مبلغ الولد الواحد × عدد الأولاد = تعويض الأولاد (الخادم هو المرجع؛ بلا مبلغ للولد يبقى المجموع المكتوب كما هو)
         'family_allowance_per_child_lbp' => (($pc0 = max(0, (int)str_replace(',', '', $_POST['family_allowance_per_child_lbp'] ?? 0))) > 0 ? $pc0 : null),
-        'family_allowance_children_lbp' => $pc0 > 0 ? $pc0 * max(0, (int)($_POST['number_of_children'] ?? 0)) : (int)str_replace(',', '', $_POST['family_allowance_children_lbp'] ?? 0),
+        'family_allowance_children_lbp' => $pc0 > 0 ? familyAllowanceChildrenTotal($pc0, (int)($_POST['number_of_children'] ?? 0), 0) : (int)str_replace(',', '', $_POST['family_allowance_children_lbp'] ?? 0),
         // 👨‍👩‍👧 مدّة التعويض العائلي «من شهر ← إلى شهر» (2026-09-20) — input type=month يرسل YYYY-MM ⇒ أوّل الشهر
         // 👫 مدّتان مستقلّتان: الزوجة / الأولاد (2026-09-20 مساءً)
         'family_allowance_spouse_from'   => (preg_match('/^(\d{4})-(\d{2})$/', (string)($_POST['family_allowance_spouse_from'] ?? ''), $mF1) ? $mF1[1] . '-' . $mF1[2] . '-01' : null),

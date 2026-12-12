@@ -1614,6 +1614,12 @@ function applyFamilyAllowanceDates($db, int $id, array $data): void {
  * المتعاقد (لا يستحقّ بقانون المعلمين) يُتخطّى. $idSql = قيد النطاق (مدرسة/فئة/سنة) بـalias e — الصفّ خارج النطاق يُتجاهل.
  * يرجع ['changed'=>عدد المحفوظين, 'recalc'=>عدد المُعاد حسابهم, 'skipped'=>المتخطَّون, 'names'=>[...]].
  */
+/** 🧒× (2026-12-12 «قديش بيطلع للولد ومنضربو بعدد الأولاد» — المصدر الواحد لملفّ الموظف والملفّ الجماعي):
+ *  مبلغ الولد الواحد × عدد الأولاد = تعويض الأولاد؛ بلا مبلغ للولد يبقى المجموع المكتوب كما هو. */
+function familyAllowanceChildrenTotal(int $perChild, int $nbChildren, int $typedTotal): int {
+    return $perChild > 0 ? $perChild * max(0, $nbChildren) : max(0, $typedTotal);
+}
+
 function familyAllowanceBulkApply(PDO $db, array $rows, string $schoolYear, string $idSql = '', array $idParams = [], string $who = ''): array {
     ensureFamilyAllowanceDateColumns();
     $out = ['changed' => 0, 'recalc' => 0, 'skipped' => 0, 'names' => []];
@@ -1630,6 +1636,15 @@ function familyAllowanceBulkApply(PDO $db, array $rows, string $schoolYear, stri
         $new = ['family_allowance_spouse_lbp' => $amt($r['sp'] ?? 0), 'family_allowance_children_lbp' => $amt($r['ch'] ?? 0),
                 'family_allowance_spouse_from' => $mon($r['spf'] ?? ''), 'family_allowance_spouse_to' => $mon($r['spt'] ?? ''),
                 'family_allowance_children_from' => $mon($r['chf'] ?? ''), 'family_allowance_children_to' => $mon($r['cht'] ?? '')];
+        // 🧒× (2026-12-12) «للولد الواحد» إن أُرسلت خانته (pc): الأولاد = المبلغ × عدد الأولاد بملفّه (familyAllowanceChildrenTotal، نفس ملفّ الموظف).
+        //    عدد الأولاد 0 بملفّه ⇒ الخانة تُهمَل ولا يُمسّ شيء (لا يُصفَّر تعويض قائم)؛ الخانة غير مُرسَلة ⇒ كل شيء كالسابق حرفياً.
+        $pcSent = array_key_exists('pc', $r); $pcOld = (int)($emp['family_allowance_per_child_lbp'] ?? 0); $pcNew = $pcOld;
+        if ($pcSent) {
+            $pcIn = $amt($r['pc']); $nbK = (int)($emp['number_of_children'] ?? 0);
+            if ($pcIn > 0 && $nbK <= 0) $pcSent = false;
+            else { $pcNew = $pcIn; $new['family_allowance_children_lbp'] = familyAllowanceChildrenTotal($pcNew, $nbK, $new['family_allowance_children_lbp']); }
+        }
+        $pcChanged = $pcSent && $pcNew !== $pcOld;
         $old = ['family_allowance_spouse_lbp' => (int)($emp['family_allowance_spouse_lbp'] ?? 0), 'family_allowance_children_lbp' => (int)($emp['family_allowance_children_lbp'] ?? 0)];
         foreach (['family_allowance_spouse_from', 'family_allowance_spouse_to', 'family_allowance_children_from', 'family_allowance_children_to'] as $k) {
             $v = (string)($emp[$k] ?? ''); $old[$k] = ($v === '' || $v === '0000-00-00') ? null : substr($v, 0, 7) . '-01';
@@ -1647,7 +1662,12 @@ function familyAllowanceBulkApply(PDO $db, array $rows, string $schoolYear, stri
         // 📅💱 التغييرات الشهرية (إن أُرسلت لائحتها مع الصفّ) — تُقارَن وتُحفَظ بالمصدر الواحد saveFamilyAllowanceChanges
         $chgChanged = false;
         if (!empty($r['chg_set']) || (isset($r['chg']) && is_array($r['chg']))) $chgChanged = saveFamilyAllowanceChanges($db, $id, is_array($r['chg'] ?? null) ? array_values($r['chg']) : []);
-        if ($same && !$chgChanged) continue;
+        if ($pcChanged) $db->prepare("UPDATE employees SET family_allowance_per_child_lbp = ? WHERE id = ?")->execute([$pcNew > 0 ? $pcNew : null, $id]);
+        if ($same && !$chgChanged) { // مبلغ الولد وحده تغيّر والمجموع نفسه ⇒ يُسجَّل بلا أيّ إعادة حساب (الرواتب لا تُمسّ)
+            if ($pcChanged) { try { logAudit('family_allowance_bulk', 'employees', $id, ['family_allowance_per_child_lbp' => $pcOld], ['family_allowance_per_child_lbp' => $pcNew, 'by' => $who]); } catch (Throwable $t) {}
+                $out['changed']++; $out['names'][] = trim(($emp['first_name_ar'] ?: $emp['first_name_fr']) . ' ' . ($emp['last_name_ar'] ?: $emp['last_name_fr'])); }
+            continue;
+        }
         $upd->execute([$new['family_allowance_spouse_lbp'], $new['family_allowance_children_lbp'], $id]);
         applyFamilyAllowanceDates($db, $id, $new);
         try { logAudit('family_allowance_bulk', 'employees', $id, array_intersect_key($emp, $new), $new + ['sy' => $schoolYear, 'by' => $who]); } catch (Throwable $t) {}
