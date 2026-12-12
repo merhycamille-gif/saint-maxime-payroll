@@ -111,6 +111,16 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
                 <?php endforeach; ?>
                 <br><small class="text-muted"><?= $T('La déclaration d’origine du mois n’est pas modifiée. La feuille suit les écoles choisies en haut (un numéro CNSS).', 'التصريح الأصلي للشهر ما بيتغيّر. الورقة بتتبع المدارس المختارة من فوق (رقم ضمان واحد).') ?></small></div>
             <?php endif; ?>
+            <?php if ($rtEtat === 'eoc' && $et): /* 🏛️🧾 ورقة البيان المالي الفصلي نفسها بأرقام الفرق — ورقة لكل فصل من فصول الصندوق */
+                $rtQ = []; foreach (($rtYm !== '' ? [$rtYm] : $cur['months']) as $m) { $qy = (int)substr($m, 0, 4); $qm = (int)substr($m, 5, 2); $rtQ[$qm >= 10 ? ($qy + 1) . '01' : $qy . '0' . (intdiv($qm - 1, 3) + 2)][] = $m; } ?>
+            <div class="rt-info no-print" id="rtEocSheet"><b><?= $T('État financier complémentaire de la Caisse (même feuille trimestrielle, remplie avec la différence) :', 'بيان الصندوق المالي التكميلي (نفس ورقة البيان المالي الفصلي، معبّاية بالفرق):') ?></b><br>
+                <?php foreach ($rtQ as $qc => $qms): $uE = BASE_URL . 'pages/eoc_portal.php?tab=financial&period=' . $qc . '&export=sheet&retro=' . urlencode($rtLaw); ?>
+                <span style="display:inline-flex;gap:6px;align-items:center;margin:6px 0 0 14px"><span style="font-weight:700"><?= $T('Trimestre ', 'الفصل ') ?><span dir="ltr"><?= e($qc) ?></span> (<span dir="ltr"><?= e(implode(' · ', array_map($my, $qms))) ?></span>)</span>
+                    <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($uE) ?>"><i class="fas fa-print"></i> <?= $T('Imprimer', 'طباعة') ?></a>
+                    <a class="btn btn-success btn-sm" href="<?= e($uE . '&fmt=pdf') ?>"><i class="fas fa-file-pdf"></i> PDF</a></span>
+                <?php endforeach; ?>
+                <br><small class="text-muted"><?= $T('L’état d’origine du trimestre n’est pas modifié. La feuille suit l’école choisie en haut.', 'البيان الأصلي للفصل ما بيتغيّر. الورقة بتتبع المدرسة المختارة من فوق.') ?></small></div>
+            <?php endif; ?>
             <?php if (!$et): ?><p style="font-weight:700"><?= $T('Rien à déclarer pour cet organisme.', 'ما في شي ينصرَّح لهالجهة.') ?></p><?php else: ?>
             <table class="rt-table">
                 <thead><tr><th class="n">#</th><th><?= $T('Nom', 'الاسم') ?></th><th><?= e($etL[1]) ?></th><th><?= $T('Mois', 'الشهر') ?></th><th class="n"><?= $T('Différence de salaire', 'فرق الراتب') ?></th><th class="n"><?= e($etL[2]) ?></th><?php if ($hasSch): ?><th class="n"><?= e($etL[3]) ?></th><th class="n"><?= $T('Total', 'المجموع') ?></th><?php endif; ?></tr></thead>

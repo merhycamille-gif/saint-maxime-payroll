@@ -8275,6 +8275,17 @@ $r190 = lawRetroCnss190($etR, '2026-10'); $r190b = lawRetroCnss190($etR, '2026-1
 $oeSrc = (string)file_get_contents($PROJ . '/pages/official_export.php');
 $cLh('retro-190', $r190 === ['n1' => 1, 'c1' => 110, 'n2' => 1, 'c2' => 2, 'n3' => 1, 'c3' => 5] && $r190b === ['n1' => 0, 'c1' => 0, 'n2' => 0, 'c2' => 0, 'n3' => 0, 'c3' => 0]
     && strpos($oeSrc, 'lawRetroCnss190(lawRetroRows($db, activeSchoolIds() ?: allActiveSchoolIdsCached(), $retro190), $rYm)') !== false);
+// 🏛️🧾 ورقة الصندوق المالية التكميلية = فرق أشهر الفصل من نفس السطور بحقول ورقة الصندوق (فصلي عنه وعلى المدرسة = مجموع الأشهر · درجة = فرق حسم الدرجة)
+$eqR = [['emp_id' => 5, 'name' => 'أ ب ج', 'eoc_name' => 'أ ج', 'ym' => '2026-11', 'was' => 1000, 'became' => 1100, 'caisse' => 'C5', 'd' => ['base' => 100, 'gross' => 140, 'eoc' => 8, 'eoc_m' => 8, 'eoc_g' => 0, 's_eoc' => 8]],
+        ['emp_id' => 5, 'name' => 'أ ب ج', 'eoc_name' => 'أ ج', 'ym' => '2026-10', 'was' => 900, 'became' => 990, 'caisse' => 'C5', 'd' => ['base' => 90, 'gross' => 120, 'eoc' => 57, 'eoc_m' => 7, 'eoc_g' => 50, 's_eoc' => 7]],
+        ['emp_id' => 5, 'name' => 'أ ب ج', 'eoc_name' => 'أ ج', 'ym' => '2027-01', 'was' => 1, 'became' => 2, 'caisse' => 'C5', 'd' => ['base' => 1, 'gross' => 1, 'eoc' => 9, 'eoc_m' => 9, 'eoc_g' => 0, 's_eoc' => 9]],
+        ['emp_id' => 6, 'name' => 'د', 'eoc_name' => 'د', 'ym' => '2026-10', 'was' => 1, 'became' => 2, 'caisse' => '', 'd' => ['base' => 1, 'gross' => 1, 'eoc' => 0, 'eoc_m' => 0, 'eoc_g' => 0, 's_eoc' => 0]]];
+$eqS = lawRetroEocSheetRows($eqR, ['2026-10', '2026-11', '2026-12']); $eq0 = $eqS[0] ?? [];
+$epSrc = (string)file_get_contents($PROJ . '/pages/eoc_portal.php');
+$cLh('retro-eoc-sheet', count($eqS) === 1 && ($eq0['teacher_no'] ?? '') === 'C5' && ($eq0['teacher_name'] ?? '') === 'أ ج' && $eq0['previous_salary'] === 900 && $eq0['current_salary'] === 990 && $eq0['add_salary'] === 30
+    && $eq0['teacher_m_disc'] === 7 && $eq0['teacher_q_disc'] === 15 && $eq0['school_q_disc'] === 15 && $eq0['training_degree'] === 50 && $eq0['extra_amount'] === 50 && $eq0['remarks'] === 'فرق 10/2026 + 11/2026'
+    && isset(lawRetroSalaryParts()['eoc_m'], lawRetroSalaryParts()['eoc_g'])
+    && strpos($epSrc, "lawRetroEocSheetRows(lawRetroRows(\$db, \$ids, \$shRetro)") !== false);
 $hRt = renderPage('pages/law_retro.php', [], []);
 $cLh('retro-render', strpos($hRt, 'id="rtCard"') !== false && stripos($hRt, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت

@@ -155,13 +155,22 @@ if (($_GET['export'] ?? '') === 'sheet' && $data && $validPeriod) {
         $shG = eocGeneralRows($db, $ids, $shSy, eocLoad($db, $ids, 'general', $shSy)); $shFa = []; $shSt = 0; $shCo = 0;
         foreach ($shG as $g) { if ($g['employment_type'] === 'staff') $shSt++; else $shCo++; if (!empty($g['emp_id'])) $shFa[(int)$g['emp_id']] = (string)$g['father_name']; }
         $shRows = eocFinancialRows($db, $ids, $period, $data);   // كل سطور البيان (بلا بحث الشاشة)
+        // ⏪🧾 (12/12/2026 «عمول للتنين»/«صح») البيان المالي **التكميلي**: نفس الورقة لنفس الفصل، والسطور = فرق أشهر الفصل بسبب القانون (&retro=sc:<id>) من نفس سطور
+        //    صفحة المفعول الرجعي؛ البيان الأصلي للفصل (بلا &retro) لا يتغيّر. قانون غير موجود ⇒ ورقة بلا سطور، لا أرقام الفصل الأصلية.
+        $shRetro = (string)($_GET['retro'] ?? '');
+        if ($shRetro !== '') {
+            require_once __DIR__ . '/../includes/laws_hub.php'; require_once __DIR__ . '/../includes/law_retro.php';
+            $shLaws = lawRetroLaws($db);
+            $shRows = (isset($shLaws[$shRetro]) && $shLaws[$shRetro]['type'] === 'scale')
+                ? lawRetroEocSheetRows(lawRetroRows($db, $ids, $shRetro), array_map(fn($ym) => sprintf('%04d-%02d', $ym[0], $ym[1]), $pi['months'])) : [];
+        }
         foreach ($shRows as &$shR) { $shR['father_name'] = $shFa[(int)($shR['emp_id'] ?? 0)] ?? ''; } unset($shR);
         // ترتيب ورقة الموقع: الاسم الأوّل ثمّ اسم الأب ثمّ الشهرة (الموقع يرتّب باسم الأستاذ الثلاثي المسجَّل عنده)
         $shKey = function ($r) { $w = preg_split('/\s+/u', trim((string)$r['teacher_name']), 2); return eocNorm(($w[0] ?? '') . ' ' . (string)$r['father_name'] . ' ' . ($w[1] ?? '')); };
         usort($shRows, fn($x, $y) => strcmp($shKey($x), $shKey($y)));
         $shHtml = eocSheetHtml('financial', $shC + ['sy' => $shSy, 'code' => $period, 'quarter' => $pi['label'], 'staff' => $shSt, 'contract' => $shCo, 'rows' => $shRows, 'tot' => eocFinancialTotals($shRows)]);
     }
-    $shBase = ($kind === 'general' ? 'Bilan general ' : 'Bilan financier ') . $period . ' ' . preg_replace('/[^A-Za-z0-9 _-]/', '', (string)($school['name_fr'] ?? 'school')) . ' (caisse)';
+    $shBase = ($kind === 'general' ? 'Bilan general ' : 'Bilan financier ' . (!empty($shRetro) ? 'complementaire ' : '')) . $period . ' ' . preg_replace('/[^A-Za-z0-9 _-]/', '', (string)($school['name_fr'] ?? 'school')) . ' (caisse)';
     if (($_GET['fmt'] ?? '') === 'doc') {   // 📝 وورد طبق ورقة الصندوق
         $shDoc = eocSheetWordDoc(isset($shDocs) ? $shDocs() : [$shHtml], ($kind === 'general' ? 'البيان العام ' : 'البيان المالي ') . $period);
         while (ob_get_level()) ob_end_clean(); header('Content-Type: application/msword; charset=utf-8'); header('Content-Disposition: attachment; filename="' . $shBase . '.doc"'); header('Content-Length: ' . strlen($shDoc)); header('Cache-Control: no-store'); echo $shDoc; exit;

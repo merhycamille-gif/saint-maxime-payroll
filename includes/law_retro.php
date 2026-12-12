@@ -64,7 +64,7 @@ function lawRetroLaws(PDO $db): array {
 /** أجزاء الراتب التي يُحسب فرقها بقانون يمسّ الراتب نفسه: [مفتاح العرض => أعمدة الراتب]. */
 function lawRetroSalaryParts(): array {
     return ['base' => ['base_plus_echelon_lbp'], 'gross' => ['base_plus_echelon_lbp', 'extra_lbp', 'prime_fixe_lbp', 'aide_complementaire_lbp'],
-            'cnss' => ['cnss_amount_lbp'], 'eoc' => ['caisse_amount_lbp', 'eoc_grade_lbp'], 'tax' => ['income_tax_lbp'], 'net' => ['net_salary_lbp'],
+            'cnss' => ['cnss_amount_lbp'], 'eoc' => ['caisse_amount_lbp', 'eoc_grade_lbp'], 'eoc_m' => ['caisse_amount_lbp'], 'eoc_g' => ['eoc_grade_lbp'], 'tax' => ['income_tax_lbp'], 'net' => ['net_salary_lbp'],
             's_cnss' => ['school_cnss_8_lbp'], 's_fam' => ['school_family_comp_6_lbp'], 's_eos' => ['school_end_of_service_8_5_lbp'], 's_eoc' => ['school_eoc_6_lbp']];
 }
 
@@ -130,7 +130,8 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
         $rows[] = ['law' => $law['key'], 'emp_id' => (int)$e['id'], 'name' => $ar, 'name_fr' => $fr, 'school_id' => (int)$e['school_id'], 'school' => (string)(($e['school_ar'] ?? '') ?: ($e['school_fr'] ?? '')),
             'type' => (string)$e['employee_type'], 'ym' => $ym, 'kind' => $kind, 'was' => $was, 'became' => $was + $diff, 'diff' => $diff,
             'paid' => isset($paid[$k]), 'paid_at' => $paid[$k]['paid_at'] ?? null, 'd' => $det,
-            'nssf' => trim((string)($e['nssf_number'] ?? '')), 'mof' => trim((string)($e['finance_ministry_number'] ?? '')), 'caisse' => trim((string)($e['caisse_number'] ?? ''))];
+            'nssf' => trim((string)($e['nssf_number'] ?? '')), 'mof' => trim((string)($e['finance_ministry_number'] ?? '')), 'caisse' => trim((string)($e['caisse_number'] ?? '')),
+            'eoc_name' => trim(trim((string)($e['first_name_ar'] ?? '')) . ' ' . trim((string)($e['last_name_ar'] ?? ''))) ?: trim(trim((string)($e['first_name_fr'] ?? '')) . ' ' . trim((string)($e['last_name_fr'] ?? '')))];
         if ($det) $rows[count($rows) - 1]['became'] = $was + (int)$det['base'];
     };
     foreach ($laws as $law) {
@@ -232,6 +233,31 @@ function lawRetroCnss190(array $rows, string $ym): array {
     }
     foreach ($e as $k => $ids) $o['n' . $k] = count($ids);
     return $o;
+}
+
+/**
+ * 🏛️🧾 سطور ورقة «البيان المالي الفصلي» لصندوق التعويضات **التكميلية** لفصل (بقوله 12/12 «عمول للتنين» ثمّ «صح»: نفس ورقة البيان المالي لنفس الفصل،
+ * معبّأة بالفرق فقط). $yms = أشهر الفصل ['YYYY-MM', …]. سطر لكل أستاذ له فرق للصندوق بهذه الأشهر: الراتب السابق = قبل القانون، الحالي = بعده،
+ * الأجر الإضافي = فرقه الشهري، المحسوم الشهري = فرقه بأوّل شهر، المحسوم الفصلي (عنه وعلى المدرسة) = مجموع فرق أشهر الفصل، «درجة» = فرق حسم الدرجة.
+ * نفس أرقام البطاقة والكشف الاسمي (lawRetroRows) بحقول ورقة الصندوق (eocSheetHtml 'financial').
+ */
+function lawRetroEocSheetRows(array $rows, array $yms): array {
+    $by = [];
+    foreach ($rows as $r) {
+        if (empty($r['d']) || !in_array($r['ym'], $yms, true)) continue;
+        $d = $r['d']; $m = (int)($d['eoc_m'] ?? 0); $g = (int)($d['eoc_g'] ?? 0); $s = (int)($d['s_eoc'] ?? 0);
+        if ($m === 0 && $g === 0 && $s === 0) continue;
+        $id = (int)$r['emp_id'];
+        if (!isset($by[$id])) $by[$id] = ['key' => (string)$id, 'src' => 'auto', 'emp_id' => $id, 'auto' => [], 'ov' => [], 'missing' => [], 'first_ym' => $r['ym'],
+            'teacher_no' => (string)$r['caisse'], 'teacher_name' => (string)($r['eoc_name'] ?? $r['name']), 'father_name' => '',
+            'previous_salary' => (int)$r['was'], 'current_salary' => (int)$r['became'], 'add_salary' => max(0, (int)$d['gross'] - (int)$d['base']),
+            'teacher_m_disc' => $m, 'teacher_q_disc' => 0, 'school_q_disc' => 0, 'discount_half_salary' => 0, 'training_degree' => 0, 'extra_amount' => 0,
+            'is_trainee' => 0, 'is_contribution' => 0, 'months' => []];
+        elseif (strcmp($r['ym'], $by[$id]['first_ym']) < 0) { $by[$id]['first_ym'] = $r['ym']; $by[$id]['previous_salary'] = (int)$r['was']; $by[$id]['current_salary'] = (int)$r['became']; $by[$id]['add_salary'] = max(0, (int)$d['gross'] - (int)$d['base']); $by[$id]['teacher_m_disc'] = $m; }
+        $by[$id]['teacher_q_disc'] += $m; $by[$id]['school_q_disc'] += $s; $by[$id]['training_degree'] += $g; $by[$id]['extra_amount'] += $g; $by[$id]['months'][$r['ym']] = 1;
+    }
+    foreach ($by as &$b) { ksort($b['months']); $b['remarks'] = 'فرق ' . implode(' + ', array_map(fn($ym) => substr($ym, 5, 2) . '/' . substr($ym, 0, 4), array_keys($b['months']))); unset($b['months'], $b['first_ym']); } unset($b);
+    return array_values($by);
 }
 
 /** تعليم سطور «مدفوع» أو رفع العلامة — لا يمسّ الرواتب. يُرجع عدد السطور. */
