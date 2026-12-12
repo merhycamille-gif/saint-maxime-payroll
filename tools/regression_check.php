@@ -8230,6 +8230,14 @@ $lhPl = lawsHubTransportPlan($db, '2031-03', 777000.0);
 $lhOkPl = is_array($lhPl) && ($lhPl['sy'] ?? '') === '2030-2031' && count($lhPl['months'] ?? []) >= 1 && count($lhPl['months']) <= 7;
 foreach (($lhPl['months'] ?? []) as $lhM) if ($lhM['ym'] < 203103 || (float)$lhM['new'] !== 777000.0) $lhOkPl = false;
 $cLh('plan', $lhOkPl && lawsHubTransportPlan($db, '2031-13', 5.0) === [] && lawsHubTransportPlan($db, '2031-03', 0.0) === [] && (int)$db->query("SELECT COUNT(*) FROM rate_history")->fetchColumn() === $lhN0);
+// 📅 (12/12 «واللي قبلو بيضل متل ما هو» + تاريخ الصدور/التطبيق) القانون بتاريخ تطبيق ماضٍ يدخل الراتب من شهر الكتابة فقط — الأشهر التي مرّت لا تُعاد كتابتها (فرقها = مفعول رجعي)
+$faPgD = (string)file_get_contents($PROJ . '/pages/family_allowances.php');
+$cLh('two-dates', function_exists('lawEngineFromYm') && lawEngineFromYm('2026-10', '2026-12-12') === '2026-12' && lawEngineFromYm('2026-12', '2026-12-12') === '2026-12' && lawEngineFromYm('2027-03', '2026-12-12') === '2027-03'
+    && lawRetroMonths('2026-10', '2026-12') === ['2026-10', '2026-11'] && lawRetroMonths('2026-11', '2027-02') === ['2026-11', '2026-12', '2027-01'] && lawRetroMonths('2027-03', '2027-03') === []
+    && strpos($lhSrc, '$applyYm = $fromYm; $fromYm = lawEngineFromYm($fromYm);') !== false
+    && strpos($lhPg, 'familyAllowanceDecisionApply($db, $plan, $keys, $eng,') !== false && strpos($lhPg, 'familyAllowanceDecisionPlan($db, $eng,') !== false
+    && strpos($faPgD, 'familyAllowanceDecisionApply($db, $dPlan, $dKeys, $dEng,') !== false && strpos($faPgD, 'familyAllowanceDecisionPlan($db, $dEng,') !== false
+    && msaHasCol($db, 'family_allowance_decisions', 'apply_from') && msaHasCol($db, 'law_changes', 'apply_from'));
 // القراءة تُنظَّف لشكل واحد (فئات معروفة فقط، تاريخ صالح أو فارغ)
 $lhNz = lawsHubNormalize(['type' => 'transport', 'date_effet' => '1 mars', 'transport_jour' => '550,000', 'categories' => ['employe', 'xx'], 'alloc_enfant' => -5]);
 $cLh('normalize', $lhNz['date_effet'] === '' && $lhNz['transport_jour'] === 550000 && $lhNz['categories'] === ['employe'] && $lhNz['alloc_enfant'] === 5);

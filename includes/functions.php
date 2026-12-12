@@ -1438,6 +1438,7 @@ function ensureFamilyAllowanceDateColumns(): void {
             undone_at DATETIME NULL,
             undone_by VARCHAR(100) NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        if (!msaHasCol($db, 'family_allowance_decisions', 'apply_from')) $db->exec("ALTER TABLE family_allowance_decisions ADD COLUMN apply_from DATE NULL COMMENT 'تاريخ التطبيق (أوّل الشهر) — قبل from_month = مفعول رجعي', ADD COLUMN issued_on DATE NULL COMMENT 'تاريخ الصدور'");
         // 📅💱 (2026-09-24 «أوقات خلال السنة بتتغيّر قيمة التعويض من شهر لشهر») جدول التغييرات الشهرية — يتركّب ذاتياً
         $db->exec("CREATE TABLE IF NOT EXISTS family_allowance_changes (
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -1703,6 +1704,24 @@ function familyAllowanceBulkApply(PDO $db, array $rows, string $schoolYear, stri
  * مَن يشمله: الملاك/الموظف = مَن له تعويض سارٍ من ذلك النوع عند التاريخ؛ المتعاقد (لا يستحقّ بقانون المعلّمين) = فقط إن اختيرت فئته بالقرار
  *   (عنده أولاد / متزوّج وزوجه لا يعمل) ويُعلَّم family_allowance_force. كل قرار سطر محفوظ بـfamily_allowance_decisions (ما كُتب عند كل موظف وما كان قبله) ⇒ «تراجع».
  */
+/**
+ * 📅 (12/12/2026 — «القانون بيقول من تاريخ اللي بحطو ببلش التطبيق» + «واللي قبلو بيضل متل ما هو» + «لازم يكون في بالبرنامج تاريخ الصدور وتاريخ التطبيق»):
+ * كل قانون له **تاريخ تطبيق** (من أيّ شهر الحقّ) و**تاريخ صدور**. الشهر الذي مرّ قبل شهر كتابة القانون بالبرنامج قُبض على القديم ⇒ **لا يُعاد كتابته**:
+ * سطر القانون يُكتب للمحرّك من شهر الكتابة (lawEngineFromYm)، وفرق الأشهر بين التطبيق وشهر الكتابة (lawRetroMonths) يطلع بصفحة «المفعول الرجعي».
+ * (علامة «مدفوع» غير مستعملة بالسنة الجارية، فلا يُعتمَد عليها.)
+ */
+function lawEngineFromYm(string $applyYm, ?string $today = null): string {
+    $now = substr($today ?: date('Y-m-d'), 0, 7);
+    return (preg_match('/^\d{4}-\d{2}$/', $applyYm) && strcmp($applyYm, $now) < 0) ? $now : $applyYm;
+}
+/** أشهر المفعول الرجعي: من شهر التطبيق حتى الشهر السابق لشهر الكتابة (فارغة إذا القانون غير رجعي). */
+function lawRetroMonths(string $applyYm, string $engineYm): array {
+    $out = [];
+    if (!preg_match('/^(\d{4})-(\d{2})$/', $applyYm, $a) || !preg_match('/^\d{4}-\d{2}$/', $engineYm)) return $out;
+    $y = (int)$a[1]; $m = (int)$a[2];
+    for ($i = 0; $i < 120; $i++) { $ym = sprintf('%04d-%02d', $y, $m); if (strcmp($ym, $engineYm) >= 0) break; $out[] = $ym; if (++$m > 12) { $m = 1; $y++; } }
+    return $out;
+}
 function familyAllowanceDecisionTypes(array $cats): array {
     $map = ['titulaire' => 'enseignant_titulaire', 'contractuel' => 'enseignant_contractuel', 'employe' => 'employe'];
     return array_values(array_intersect_key($map, array_flip(array_intersect(array_keys($map), $cats))));
@@ -1750,7 +1769,7 @@ function familyAllowanceDecisionYears(PDO $db, int $empId, int $key): array {
     return array_values(array_filter(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), fn($sy) => (bool)preg_match('/^\d{4}-\d{4}$/', $sy)));
 }
 /** اعتماد القرار: يكتب سطر التغيير عند كل (موظف، نوع) مختار من الخطّة، يعيد حساب سنواته من شهر القرار (المدفوع والسنة المقفلة لا يُمسّان)، ويسجّل القرار. */
-function familyAllowanceDecisionApply(PDO $db, array $plan, ?array $onlyKeys, string $fromYm, ?int $childRate, ?int $spouseRate, array $cats, string $scopeLabel, string $who): array {
+function familyAllowanceDecisionApply(PDO $db, array $plan, ?array $onlyKeys, string $fromYm, ?int $childRate, ?int $spouseRate, array $cats, string $scopeLabel, string $who, ?string $applyYm = null, ?string $issuedYm = null): array {
     if (!function_exists('recalcEmployeeYear')) require_once __DIR__ . '/payroll_calculator.php';   // 12/12: صفحة بلا الحاسبة كانت تكتب القرار ولا تعيد الحساب (بصمت)
     ensureFamilyAllowanceDateColumns();
     $out = ['applied' => 0, 'emps' => 0, 'recalc' => 0, 'locked' => 0, 'id' => 0];
@@ -1777,8 +1796,9 @@ function familyAllowanceDecisionApply(PDO $db, array $plan, ?array $onlyKeys, st
         }
     }
     if ($applied) {
-        $db->prepare("INSERT INTO family_allowance_decisions (from_month, child_lbp, spouse_lbp, cats, scope_label, applied_json, n_emps, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-           ->execute([$fromYm . '-01', $childRate, $spouseRate, implode(',', $cats), mb_substr($scopeLabel, 0, 250), json_encode($applied), $out['emps'], $who]);
+        $db->prepare("INSERT INTO family_allowance_decisions (from_month, child_lbp, spouse_lbp, cats, scope_label, applied_json, n_emps, created_by, apply_from, issued_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+           ->execute([$fromYm . '-01', $childRate, $spouseRate, implode(',', $cats), mb_substr($scopeLabel, 0, 250), json_encode($applied), $out['emps'], $who,
+                      (preg_match('/^\d{4}-\d{2}$/', (string)$applyYm) ? $applyYm : $fromYm) . '-01', preg_match('/^\d{4}-\d{2}$/', (string)$issuedYm) ? $issuedYm . '-01' : null]);
         $out['id'] = (int)$db->lastInsertId();
     }
     return $out;
@@ -1819,7 +1839,7 @@ function familyAllowanceDecisionUndo(PDO $db, int $decId, string $who): array {
 }
 function familyAllowanceDecisionsList(PDO $db, int $limit = 30): array {
     ensureFamilyAllowanceDateColumns();
-    try { return $db->query("SELECT id, from_month, child_lbp, spouse_lbp, cats, scope_label, n_emps, created_by, created_at, undone_at, undone_by FROM family_allowance_decisions ORDER BY id DESC LIMIT " . (int)$limit)->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $t) { return []; }
+    try { return $db->query("SELECT id, from_month, apply_from, issued_on, child_lbp, spouse_lbp, cats, scope_label, n_emps, created_by, created_at, undone_at, undone_by FROM family_allowance_decisions ORDER BY id DESC LIMIT " . (int)$limit)->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $t) { return []; }
 }
 
 /** شرط SQL «له إعداد راتب» (المصدر الواحد): ملاك أو أساس محدّد أو قانون العمل */

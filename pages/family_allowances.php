@@ -84,15 +84,16 @@ if (in_array($decAct, ['dec_preview', 'dec_apply', 'dec_cancel', 'dec_undo'], tr
     if ($decAct === 'dec_apply') {
         $dp = $_SESSION['fa_dec'] ?? null;
         if (!is_array($dp) || ($dp['scope'] ?? '') !== $schScope['query'] || ($dp['sy'] ?? '') !== $schoolYear) { unset($_SESSION['fa_dec']); $_SESSION['flash_error'] = 'La sélection a changé — refaites l’aperçu / تغيّر الاختيار — أعِد المعاينة.'; $decGo('#faDec'); }
-        $dSy = schoolYearOfMonth((int)substr($dp['from'], 0, 4), (int)substr($dp['from'], 5, 2));
+        $dEng = lawEngineFromYm((string)$dp['from']);   // 📅 الأشهر التي مرّت لا تُعاد كتابتها: القرار يدخل الراتب من شهر الكتابة، وفرق ما قبله = مفعول رجعي
+        $dSy = schoolYearOfMonth((int)substr($dEng, 0, 4), (int)substr($dEng, 5, 2));
         $lkHit = array_values(array_filter($scopeIds, fn($sid) => isSchoolYearLocked($sid, $dSy)));
         if ($lkHit) { $_SESSION['flash_error'] = yearLockedMsg($lkHit[0], $dSy); $decGo('&dec=1#faDec'); }
-        $dPlan = familyAllowanceDecisionPlan($db, $dp['from'], $dp['child'], $dp['spouse'], $dp['cats'], $scopeSql, $scopeParams);
+        $dPlan = familyAllowanceDecisionPlan($db, $dEng, $dp['child'], $dp['spouse'], $dp['cats'], $scopeSql, $scopeParams);
         $dKeys = array_map('strval', is_array($_POST['dk'] ?? null) ? $_POST['dk'] : []);
-        $res = familyAllowanceDecisionApply($db, $dPlan, $dKeys, $dp['from'], $dp['child'], $dp['spouse'], $dp['cats'], (string)$schScope['label'], $decWho);
+        $res = familyAllowanceDecisionApply($db, $dPlan, $dKeys, $dEng, $dp['child'], $dp['spouse'], $dp['cats'], (string)$schScope['label'], $decWho, (string)$dp['from'], date('Y-m'));
         unset($_SESSION['fa_dec']);
         if ($res['emps'] > 0) $_SESSION['flash_success'] = '✅ Décision appliquée à ' . $res['emps'] . ' employé(s) à partir de ' . $dp['from'] . ' — les mois précédents et les mois payés restent inchangés / طُبّق القرار على ' . $res['emps'] . ' موظف ابتداءً من ' . $dp['from']
-            . ' — الأشهر التي قبله والأشهر المدفوعة لم تُمسّ.' . ($res['locked'] ? ' (' . $res['locked'] . ' سنة مقفلة لم يُعَد حسابها)' : '');
+            . ' — الأشهر التي قبله والأشهر المدفوعة لم تُمسّ.' . ($dEng !== $dp['from'] ? ' ⏪ مفعول رجعي: الأشهر من ' . $dp['from'] . ' حتى قبل ' . $dEng . ' بقيت كما قُبضت — فرقها يطلع بصفحة المفعول الرجعي / Rétroactif : les mois passés ne sont pas modifiés.' : '') . ($res['locked'] ? ' (' . $res['locked'] . ' سنة مقفلة لم يُعَد حسابها)' : '');
         else $_SESSION['flash_error'] = 'Aucun employé sélectionné — rien n’a changé / لم يُختَر أيّ موظف — لم يتغيّر شيء.';
         $decGo('#faDec');
     }
@@ -271,7 +272,8 @@ table.fa-dec-t { border-collapse:collapse; font-size:13px; margin:6px 0; backgro
 <?php /* ⚖️📅 (2026-12-12 «اذا طلع تعويض عيلة جديد بتاريخ معين» + «لأيّ فئة» + «القديم ما ينمحى») قرار جديد ابتداءً من شهر: معاينة ⇒ اعتماد ⇒ تراجع — خارج ورقة الطباعة */
         $B = fn(string $fr, string $ar) => '<span class="rl-o-fr">' . $fr . '</span><span class="rl-o-sep"> / </span><span class="rl-o-ar">' . $ar . '</span>';
         $decP = (isset($_GET['dec']) && is_array($_SESSION['fa_dec'] ?? null) && ($_SESSION['fa_dec']['scope'] ?? '') === $schScope['query'] && ($_SESSION['fa_dec']['sy'] ?? '') === $schoolYear) ? $_SESSION['fa_dec'] : null;
-        $decPlan = $decP ? familyAllowanceDecisionPlan($db, $decP['from'], $decP['child'], $decP['spouse'], $decP['cats'], $scopeSql, $scopeParams) : [];
+        $decEng = $decP ? lawEngineFromYm((string)$decP['from']) : ''; $decRetro = $decP ? lawRetroMonths((string)$decP['from'], $decEng) : [];
+        $decPlan = $decP ? familyAllowanceDecisionPlan($db, $decEng, $decP['child'], $decP['spouse'], $decP['cats'], $scopeSql, $scopeParams) : [];
         $decList = familyAllowanceDecisionsList($db);
         $decCatFr = ['titulaire' => 'Titulaires', 'contractuel' => 'Contractuels', 'employe' => 'Employés'];
         $decKind = ['children' => ['Enfants', 'الأولاد'], 'spouse' => ['Épouse', 'الزوجة']];
@@ -298,6 +300,10 @@ table.fa-dec-t { border-collapse:collapse; font-size:13px; margin:6px 0; backgro
                 <button type="submit" class="btn btn-primary"><i class="fas fa-eye"></i> <?= $B('Aperçu', 'معاينة') ?></button>
             </form>
             <small class="fa-dec-n"><?= $B('Case vide = ce type n’est pas touché · 0 = arrêt à partir de ce mois · Contractuel : non éligible selon la loi des enseignants — il n’est concerné que si vous cochez sa catégorie.', 'خانة فارغة = هذا النوع لا يُمسّ · 0 = يوقف من هذا الشهر · المتعاقد لا يستحقّ بقانون المعلّمين — لا يشمله القرار إلا إذا اخترتَ فئته.') ?></small>
+<?php if ($decP && $decRetro): ?>
+            <div class="alert alert-warning" style="margin:8px 0;font-weight:700">⏪ <?= $B('Loi rétroactive : ' . count($decRetro) . ' mois déjà passés (' . substr($decRetro[0], 5, 2) . '/' . substr($decRetro[0], 0, 4) . ' → ' . substr(end($decRetro), 5, 2) . '/' . substr(end($decRetro), 0, 4) . ') ne sont pas modifiés — leur différence sort dans la page « Rétroactif ». Le salaire prend le nouveau montant à partir de ' . substr($decEng, 5, 2) . '/' . substr($decEng, 0, 4) . '.',
+                'قانون بمفعول رجعي: ' . count($decRetro) . ' أشهر مرقت (' . substr($decRetro[0], 5, 2) . '/' . substr($decRetro[0], 0, 4) . ' ← ' . substr(end($decRetro), 5, 2) . '/' . substr(end($decRetro), 0, 4) . ') ما بتتغيّر — فرقها بيطلع بصفحة «المفعول الرجعي». الراتب بياخد الرقم الجديد من ' . substr($decEng, 5, 2) . '/' . substr($decEng, 0, 4) . '.') ?></div>
+<?php endif; ?>
 <?php if ($decP): $decOk = array_filter($decPlan, fn($p) => $p['skip'] === null); $decNo = array_filter($decPlan, fn($p) => $p['skip'] !== null);
             $decSumO = array_sum(array_column($decOk, 'old')); $decSumN = array_sum(array_column($decOk, 'new')); $decContr = count(array_filter($decOk, fn($p) => $p['type'] === 'enseignant_contractuel')); ?>
             <form method="POST" class="fa-dec-p no-quicksave" id="faDecP">
@@ -343,7 +349,7 @@ table.fa-dec-t { border-collapse:collapse; font-size:13px; margin:6px 0; backgro
                 <table class="fa-dec-t">
                     <thead><tr><th><?= $B('À partir de', 'ابتداءً من') ?></th><th><?= $B('Par enfant', 'للولد الواحد') ?></th><th><?= $B('Épouse', 'الزوجة') ?></th><th><?= $B('Catégorie', 'الفئة') ?></th><th><?= $B('Écoles', 'المدارس') ?></th><th><?= $B('Employés', 'الموظفون') ?></th><th><?= $B('Par / le', 'مَن / متى') ?></th><th></th></tr></thead>
                     <tbody><?php foreach ($decList as $d): $dCs = array_filter(explode(',', (string)$d['cats'])); ?>
-                        <tr class="<?= $d['undone_at'] ? 'un' : '' ?>"><td dir="ltr"><b><?= e(substr((string)$d['from_month'], 5, 2) . '/' . substr((string)$d['from_month'], 0, 4)) ?></b></td>
+                        <tr class="<?= $d['undone_at'] ? 'un' : '' ?>"><td dir="ltr"><b><?php $dAf = (string)(($d['apply_from'] ?? '') ?: $d['from_month']); ?><?= e(substr($dAf, 5, 2) . '/' . substr($dAf, 0, 4)) ?></b><?= $dAf < (string)$d['from_month'] ? ' ⏪' : '' ?></td>
                             <td dir="ltr"><?= $d['child_lbp'] !== null ? number_format((int)$d['child_lbp']) : '—' ?></td><td dir="ltr"><?= $d['spouse_lbp'] !== null ? number_format((int)$d['spouse_lbp']) : '—' ?></td>
                             <td><?= $B(e(implode(' + ', array_map(fn($c) => $decCatFr[$c] ?? $c, $dCs))), e(implode(' + ', array_map(fn($c) => $catLbl[$c] ?? $c, $dCs)))) ?></td>
                             <td style="white-space:normal;font-size:12px"><?= e((string)$d['scope_label']) ?></td><td><?= (int)$d['n_emps'] ?></td>

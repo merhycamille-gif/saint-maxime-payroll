@@ -37,6 +37,7 @@ function lawsHubEnsure(): void {
             undone_at DATETIME NULL,
             undone_by VARCHAR(100) NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        if (!msaHasCol($db, 'law_changes', 'apply_from')) $db->exec("ALTER TABLE law_changes ADD COLUMN apply_from DATE NULL COMMENT 'تاريخ التطبيق — قبل from_month = مفعول رجعي', ADD COLUMN issued_on DATE NULL COMMENT 'تاريخ الصدور'");
     } catch (Throwable $e) {}
 }
 
@@ -103,8 +104,9 @@ function lawsHubTransportSave(PDO $db, string $sy, array $vals): array {
 }
 
 /** اعتماد قانون نقل جديد: يكتب سطر الشهر بالجدول العامّ عبر transportRatesSave (نفس مسار صفحة النظام) ⇒ الأشهر غير المدفوعة فقط تُعاد. */
-function lawsHubTransportApply(PDO $db, string $fromYm, float $amount, string $who, ?int $paperId = null): array {
+function lawsHubTransportApply(PDO $db, string $fromYm, float $amount, string $who, ?int $paperId = null, ?string $issuedYm = null): array {
     lawsHubEnsure();
+    $applyYm = $fromYm; $fromYm = lawEngineFromYm($fromYm);   // 📅 الأشهر التي مرّت لا تُعاد كتابتها — فرقها بصفحة المفعول الرجعي
     $plan = lawsHubTransportPlan($db, $fromYm, $amount); if (!$plan) return [false, 'قيمة أو شهر غير صالح / Valeur ou mois invalide.'];
     $sy = $plan['sy']; $yms = schoolYearYms($sy); $ymNew = (int)str_replace('-', '', $fromYm);
     $vals = []; $prev = [];
@@ -113,8 +115,9 @@ function lawsHubTransportApply(PDO $db, string $fromYm, float $amount, string $w
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) { $vals[(int)$r['ym']] = (float)$r['value']; $prev[(int)$r['ym']] = (float)$r['value']; }
     $vals[$ymNew] = round($amount);
     $res = lawsHubTransportSave($db, $sy, $vals);
-    $db->prepare("INSERT INTO law_changes (kind, from_month, new_json, prev_json, paper_id, created_by, created_at) VALUES ('transport', ?, ?, ?, ?, ?, NOW())")
-       ->execute([$fromYm . '-01', json_encode(['amount' => round($amount), 'sy' => $sy, 'res' => $res['res'] ?? null]), json_encode(['sy' => $sy, 'vals' => $prev]), $paperId, $who]);
+    $db->prepare("INSERT INTO law_changes (kind, from_month, new_json, prev_json, paper_id, created_by, created_at, apply_from, issued_on) VALUES ('transport', ?, ?, ?, ?, ?, NOW(), ?, ?)")
+       ->execute([$fromYm . '-01', json_encode(['amount' => round($amount), 'sy' => $sy, 'res' => $res['res'] ?? null]), json_encode(['sy' => $sy, 'vals' => $prev]), $paperId, $who,
+                  $applyYm . '-01', preg_match('/^\d{4}-\d{2}$/', (string)$issuedYm) ? $issuedYm . '-01' : null]);
     return [true, $res];
 }
 
@@ -145,7 +148,7 @@ function lawsHubFamilyNow(PDO $db): array {
         if (!empty($d['undone_at'])) continue;
         if (substr((string)$d['from_month'], 0, 7) > date('Y-m')) continue;
         foreach (['child' => 'child_lbp', 'spouse' => 'spouse_lbp'] as $k => $col)
-            if ($out[$k] === null && $d[$col] !== null) $out[$k] = ['value' => (int)$d[$col], 'since' => (string)$d['from_month'], 'cats' => array_filter(explode(',', (string)$d['cats']))];
+            if ($out[$k] === null && $d[$col] !== null) $out[$k] = ['value' => (int)$d[$col], 'since' => (string)(($d['apply_from'] ?? '') ?: $d['from_month']), 'cats' => array_filter(explode(',', (string)$d['cats']))];
         if ($out['child'] !== null && $out['spouse'] !== null) break;
     }
     return $out;
