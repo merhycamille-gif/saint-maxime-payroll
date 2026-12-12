@@ -8250,6 +8250,15 @@ $cLh('retro', function_exists('lawRetroRows') && function_exists('lawRetroLaws')
     && abs(lawRetroTransportUnits($rtE, [], 11, 2026) - 12.0) < 0.001 && lawRetroTransportUnits(['transport_daily_currency' => 'USD'] + $rtE, [], 11, 2026) === 0.0
     && abs(lawRetroTransportUnits(['transport_daily_amount' => 0] + $rtE, [['amount' => 450000, 'currency' => 'LBP', 'start_month' => null, 'end_month' => null, 'school_year' => '2026-2027']], 11, 2026) - 12.0) < 0.001
     && lawRetroRows($db, [], null) === [] && is_array(lawRetroLaws($db)));
+// 📈⏪ السلسلة مثل باقي القوانين: تاريخ ماضٍ ⇒ تدخل الراتب من شهر كتابتها والتاريخ يبقى «تاريخ تطبيق»؛ المعاينة بإصدار مفروض لا تترك أثراً؛ الصفحة تعيد حساب ما تغيّره السلسلة فقط
+$scSrc = (string)file_get_contents($PROJ . '/pages/salary_scales.php');
+$GLOBALS['msa_scale_force_vid'] = 77; $scF = scaleVersionIdAsOf('2026-10-01'); unset($GLOBALS['msa_scale_force_vid']);
+$scN = lawRetroScaleCalc(0, 10, 2026, 1);
+$cLh('retro-scale', scaleVersionLawDates('2026-10-01', '2026-12-12') === ['2026-12-01', '2026-10-01'] && scaleVersionLawDates('2027-03-01', '2026-12-12') === ['2027-03-01', null]
+    && scaleVersionLawDates('2026-12-05', '2026-12-12') === ['2026-12-05', null]
+    && $scF === 77 && scaleVersionIdAsOf('2026-10-01') !== 77 && $scN === null && !isset($GLOBALS['msa_scale_force_vid'])
+    && function_exists('recalcScaleChange') && substr_count($scSrc, 'recalcScaleChange(') >= 4 && substr_count($scSrc, 'scaleVersionLawDates(') >= 2
+    && isset(lawRetroSalaryParts()['cnss'], lawRetroSalaryParts()['eoc'], lawRetroSalaryParts()['tax'], lawRetroSalaryParts()['net'], lawRetroSalaryParts()['s_cnss'], lawRetroSalaryParts()['s_eoc']));
 $hRt = renderPage('pages/law_retro.php', [], []);
 $cLh('retro-render', strpos($hRt, 'id="rtCard"') !== false && stripos($hRt, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت

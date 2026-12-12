@@ -15,6 +15,7 @@ $currentPage = 'salary_scales';
 $pageTitle = 'Versions de la grille / إصدارات السلسلة';
 $db = getDB();
 $lang = $_SESSION['lang'] ?? 'fr';
+scaleVersionLawEnsure();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
@@ -29,9 +30,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$nameAr || !$nameFr) throw new Exception('الاسم مطلوب');
             if (!$from) throw new Exception('تاريخ البداية مطلوب');
 
+            // ⏪ تاريخ ماضٍ ⇒ يدخل الراتب من هذا الشهر، والأشهر الماضية تبقى كما قُبضت (فرقها بصفحة المفعول الرجعي)
+            [$from, $applyFrom] = scaleVersionLawDates((string)$from);
+            $issued = preg_match('/^\d{4}-\d{2}$/', (string)($_POST['issued'] ?? '')) ? $_POST['issued'] . '-01' : null;
+            $newId = 0;
+            $nRec = recalcScaleChange($db, $from, $to, function () use ($db, &$newId, $nameAr, $nameFr, $from, $to, $notes, $applyFrom, $issued, $copyFrom) {   // 🛡️ يُعاد حساب ما تغيّره السلسلة فقط
             $db->beginTransaction();
-            msaLookupFlush(); $db->prepare("INSERT INTO salary_scale_versions (name_ar, name_fr, effective_from, effective_to, notes) VALUES (?,?,?,?,?)")
-               ->execute([$nameAr, $nameFr, $from, $to, $notes]);
+            msaLookupFlush(); $db->prepare("INSERT INTO salary_scale_versions (name_ar, name_fr, effective_from, effective_to, notes, apply_from, issued_on, retro_derived) VALUES (?,?,?,?,?,?,?,?)")
+               ->execute([$nameAr, $nameFr, $from, $to, $notes, $applyFrom, $issued, isset($_POST['retro_derived']) ? 1 : 0]);
             $newId = (int)$db->lastInsertId();
             // نسخ صفوف السلسلة من إصدار مصدر (لتعديلها بعدها)
             if ($copyFrom > 0) {
@@ -45,21 +51,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             msaLookupFlush(); $db->prepare("UPDATE salary_scale_versions SET effective_to = ? WHERE id <> ? AND effective_to IS NULL AND effective_from < ?")
                ->execute([$prevDay, $newId, $from]);
             $db->commit();
-            $nRec = recalcSalariesInRange($db, $from, $to); // إعادة حساب مدى الإصدار الجديد
-            $_SESSION['flash_success'] = "تم إنشاء الإصدار، وأُعيد حساب $nRec راتب تلقائياً / Version créée";
+            });
+            $_SESSION['flash_success'] = "تم إنشاء الإصدار، وأُعيد حساب $nRec راتب تلقائياً / Version créée"
+                . ($applyFrom ? ' — ⏪ الأشهر من ' . substr($applyFrom, 5, 2) . '/' . substr($applyFrom, 0, 4) . ' لقبل هالشهر بقيت متل ما هي؛ فرقها بصفحة «المفعول الرجعي» / mois passés inchangés : différence dans « Rétroactif »' : '');
             header('Location: ' . BASE_URL . 'pages/salary_scales.php?edit=' . $newId);
             exit;
         }
 
         if ($action === 'save_meta') {
             $id = (int)$_POST['id'];
-            msaLookupFlush(); $db->prepare("UPDATE salary_scale_versions SET name_ar=?, name_fr=?, effective_from=?, effective_to=?, notes=?, is_active=? WHERE id=?")
+            // ⏪ غيّر التاريخ إلى شهر ماضٍ ⇒ نفس القاعدة: يدخل الراتب من هذا الشهر والتاريخ يُحفَظ «تاريخ تطبيق»؛ لم يتغيّر التاريخ ⇒ لا شيء يتغيّر
+            $oldV = $db->prepare("SELECT effective_from, apply_from FROM salary_scale_versions WHERE id = ?"); $oldV->execute([$id]); $oldV = $oldV->fetch(PDO::FETCH_ASSOC) ?: [];
+            $applyFrom = $oldV['apply_from'] ?? null;
+            if (!empty($_POST['effective_from']) && substr((string)$_POST['effective_from'], 0, 10) !== substr((string)($oldV['effective_from'] ?? ''), 0, 10))
+                [$_POST['effective_from'], $applyFrom] = scaleVersionLawDates((string)$_POST['effective_from']);
+            $rcFrom = min(array_filter([(string)($_POST['effective_from'] ?? ''), (string)($oldV['effective_from'] ?? '')])) ?: null;   // أقدم التاريخين: ما خرج من المدى يُعاد حسابه أيضاً
+            $nRec = recalcScaleChange($db, $rcFrom, null, function () use ($db, $id, $applyFrom) {   // 🛡️ يُعاد حساب ما تغيّره السلسلة فقط
+            msaLookupFlush(); $db->prepare("UPDATE salary_scale_versions SET name_ar=?, name_fr=?, effective_from=?, effective_to=?, notes=?, is_active=?, apply_from=? WHERE id=?")
                ->execute([
                    trim($_POST['name_ar']), trim($_POST['name_fr']),
                    $_POST['effective_from'] ?: null, $_POST['effective_to'] ?: null,
-                   trim($_POST['notes'] ?? ''), isset($_POST['is_active']) ? 1 : 0, $id
+                   trim($_POST['notes'] ?? ''), isset($_POST['is_active']) ? 1 : 0, $applyFrom, $id
                ]);
-            $nRec = recalcSalariesInRange($db, $_POST['effective_from'] ?: null, $_POST['effective_to'] ?: null);
+            });
             $_SESSION['flash_success'] = "تم الحفظ، وأُعيد حساب $nRec راتب تلقائياً / Enregistré";
             header('Location: ' . BASE_URL . 'pages/salary_scales.php?edit=' . $id);
             exit;
@@ -69,6 +83,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $vid = (int)$_POST['version_id'];
             $salaries = (array)($_POST['new_salary_2017'] ?? []);
             $gradeVals = $_POST['new_grade_value'] ?? [];
+            $vr = $db->prepare("SELECT effective_from, effective_to FROM salary_scale_versions WHERE id = ?");
+            $vr->execute([$vid]); $vrr = $vr->fetch();
+            $nRec = recalcScaleChange($db, $vrr ? $vrr['effective_from'] : null, $vrr ? $vrr['effective_to'] : null, function () use ($db, $vid, $salaries, $gradeVals) {   // 🛡️ يُعاد حساب ما تغيّره الشبكة فقط
             $db->beginTransaction();
             $up = $db->prepare("UPDATE salary_scale_2017 SET new_salary_2017=?, new_grade_value=? WHERE version_id=? AND grade=?");
             foreach ($salaries as $grade => $sal) {
@@ -78,10 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $up->execute([$s, $gv, $vid, $g]);
             }
             $db->commit();
-            // إعادة حساب مدى هذا الإصدار (التواريخ من جدول الإصدارات)
-            $vr = $db->prepare("SELECT effective_from, effective_to FROM salary_scale_versions WHERE id = ?");
-            $vr->execute([$vid]); $vrr = $vr->fetch();
-            $nRec = $vrr ? recalcSalariesInRange($db, $vrr['effective_from'], $vrr['effective_to']) : 0;
+            });
             $_SESSION['flash_success'] = "تم حفظ قيم السلسلة، وأُعيد حساب $nRec راتب تلقائياً / Grille enregistrée";
             header('Location: ' . BASE_URL . 'pages/salary_scales.php?edit=' . $vid);
             exit;
@@ -102,9 +116,12 @@ if (isset($_GET['delete_version'])) {
     } else {
         $vr = $db->prepare("SELECT effective_from, effective_to FROM salary_scale_versions WHERE id = ?");
         $vr->execute([$id]); $vrr = $vr->fetch();
+        $nRec = recalcScaleChange($db, $vrr ? $vrr['effective_from'] : null, null, function () use ($db, $id, $vrr) {   // 🛡️ يُعاد حساب ما كانت تغيّره هذه السلسلة فقط
         $db->prepare("DELETE FROM salary_scale_2017 WHERE version_id = ?")->execute([$id]);
         msaLookupFlush(); $db->prepare("DELETE FROM salary_scale_versions WHERE id = ?")->execute([$id]);
-        $nRec = $vrr ? recalcSalariesInRange($db, $vrr['effective_from'], $vrr['effective_to']) : 0;
+        // السلسلة التي أقفلها هذا الإصدار يوم إنشائه ترجع مفتوحة (وإلا تبقى أشهر بلا سلسلة سارية)
+        if ($vrr) $db->prepare("UPDATE salary_scale_versions SET effective_to = NULL WHERE effective_to = ? AND NOT EXISTS (SELECT 1 FROM (SELECT id FROM salary_scale_versions WHERE effective_from >= ?) x)")->execute([date('Y-m-d', strtotime($vrr['effective_from'] . ' -1 day')), $vrr['effective_from']]);
+        });
         $_SESSION['flash_success'] = "تم حذف الإصدار، وأُعيد حساب $nRec راتب تلقائياً / Version supprimée";
     }
     header('Location: ' . BASE_URL . 'pages/salary_scales.php');
@@ -147,7 +164,7 @@ include __DIR__ . '/../includes/header.php';
                 <tr>
                     <td><?= $v['id'] ?></td>
                     <td><strong><?= e($lang==='ar'?$v['name_ar']:$v['name_fr']) ?></strong><?php if($v['notes']):?><br><small class="text-muted"><?= e($v['notes']) ?></small><?php endif;?></td>
-                    <td><?= formatDate($v['effective_from']) ?></td>
+                    <td><?= formatDate($v['effective_from']) ?><?php if (!empty($v['apply_from'])): ?><br><small style="color:#b45309;font-weight:700">⏪ <?= $lang==='ar'?'التطبيق من ':'application dès ' ?><span dir="ltr"><?= e(substr((string)$v['apply_from'], 5, 2) . '/' . substr((string)$v['apply_from'], 0, 4)) ?></span> — <a href="<?= BASE_URL ?>pages/law_retro.php?law=sc:<?= (int)$v['id'] ?>"><?= $lang==='ar'?'المفعول الرجعي':'Rétroactif' ?></a></small><?php endif; ?></td>
                     <td><?= $v['effective_to'] ? formatDate($v['effective_to']) : '<span class="badge badge-success">En cours / حتى الآن</span>' ?></td>
                     <td><?= $v['rows_cnt'] ?></td>
                     <td><?= $v['is_active'] ? '✅' : '—' ?></td>
@@ -189,6 +206,15 @@ include __DIR__ . '/../includes/header.php';
             </div>
             <div class="form-group"><label class="form-label">Note / ملاحظة</label>
                 <input type="text" name="notes" class="form-control" placeholder="<?= $lang==='ar'?'مثال: مرسوم جديد رقم ...':'ex: nouveau décret ...' ?>"></div>
+            <div class="form-row cols-2">
+                <div class="form-group"><label class="form-label">Date de parution / تاريخ الصدور</label>
+                    <input type="month" name="issued" class="form-control" value="<?= date('Y-m') ?>"></div>
+                <div class="form-group"><label class="form-label" style="display:flex;gap:8px;align-items:center;margin-top:26px"><input type="checkbox" name="retro_derived" value="1" checked>
+                    <span><?= $lang==='ar'?'بالمفعول الرجعي: احسب كمان فرق الإضافات المحسوبة بنسبة من الراتب':'Rétroactif : compter aussi la différence des suppléments calculés en % du salaire' ?></span></label></div>
+            </div>
+            <p style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;font-weight:600"><?= $lang==='ar'
+                ? '⏪ إذا «من تاريخ» قبل هالشهر: الأشهر اللي مرقت بتبقى متل ما انقبضت، والسلسلة الجديدة بتدخل الراتب من هالشهر. فرق الأشهر الماضية (مع الضمان والصندوق والضريبة) بيطلع لحالو بصفحة «المفعول الرجعي».'
+                : '⏪ Si « Du » est avant ce mois : les mois passés restent comme payés et la nouvelle grille entre dans le salaire dès ce mois. La différence des mois passés (avec CNSS, Caisse et impôt) apparaît dans « Rétroactif ».' ?></p>
             <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Créer & copier / إنشاء ونسخ</button>
             <p class="text-muted" style="margin-top:8px"><small><?= $lang==='ar'?'سيتم نسخ كل الدرجات من الإصدار المختار لتعدّلها، وإقفال الإصدار السابق تلقائياً قبل بداية الجديد.':'Tous les grades seront copiés pour modification; l\'ancienne version sera clôturée automatiquement.' ?></small></p>
         </form>

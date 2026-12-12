@@ -1021,6 +1021,41 @@ function recalcRangeRowProtected(array $r, array &$cache = []): bool {
     if (!isset($cache[$sy])) $cache[$sy] = protectPaidMonths($sy);
     return (bool)$cache[$sy];
 }
+/**
+ * 📈🛡️ (12/12/2026 «اهم شي ما تخرب رواتب الموظفين اللي رتبناها وخلصنا») تغيير بالسلسلة (إنشاء/تعديل شبكة/تواريخ/حذف): يُعاد حساب **فقط** الشهر
+ * الذي يتغيّر حسابه بسبب هذا التغيير — لا كل رواتب المدى كما كان (recalcSalariesInRange كان يعيد 3,600 شهراً ويغيّر أرقاماً لا علاقة لها بالسلسلة).
+ * الطريقة: حسبة المحرّك (بلا حفظ) لكل شهر ملاك قبل التغيير، ثمّ $mutate()، ثمّ الحسبة بعده؛ اختلفتا ⇒ calculateAndSave، تطابقتا ⇒ الشهر لا يُمسّ.
+ * السلسلة لا يقرأها المحرّك إلا للأستاذ الملاك (calculateBaseAndEchelon + حسم الدرجة) ⇒ الملاك فقط. الأشهر المدفوعة المحمية كما بـrecalcSalariesInRange.
+ */
+function recalcScaleChange(PDO $db, ?string $fromDate, ?string $toDate, callable $mutate): int {
+    @set_time_limit(0); @ignore_user_abort(true);
+    if (!$fromDate) { $mutate(); return 0; }
+    $fromKey = (int)date('Y', strtotime($fromDate)) * 12 + ((int)date('n', strtotime($fromDate)) - 1);
+    $toKey = $toDate ? ((int)date('Y', strtotime($toDate)) * 12 + ((int)date('n', strtotime($toDate)) - 1)) : PHP_INT_MAX;
+    $rows = $db->query("SELECT ms.employee_id, ms.year, ms.month, ms.school_year, COALESCE(ms.is_paid, 0) is_paid
+        FROM monthly_salaries ms JOIN employees e ON e.id = ms.employee_id
+        WHERE e.is_deleted = 0 AND e.employee_type = 'enseignant_titulaire' AND COALESCE(ms.is_indemnity_month, 0) = 0 AND (ms.year * 12 + ms.month - 1) >= " . (int)$fromKey)->fetchAll(PDO::FETCH_ASSOC);
+    $sig = function (array $r): ?string {
+        try { $c = (new PayrollCalculator((int)$r['employee_id'], (int)$r['month'], (int)$r['year']))->calculate(); unset($c['calculated_at']); return md5(json_encode($c)); }
+        catch (Throwable $e) { return null; }
+    };
+    $todo = []; $protCache = [];
+    foreach ($rows as $i => $r) {
+        $key = (int)$r['year'] * 12 + ((int)$r['month'] - 1);
+        if ($key > $toKey || recalcRangeRowProtected($r, $protCache)) continue;
+        $todo[$i] = $sig($r);
+    }
+    $mutate();
+    if (function_exists('msaLookupFlush')) msaLookupFlush();
+    $n = 0;
+    foreach ($todo as $i => $before) {
+        $r = $rows[$i]; $after = $sig($r);
+        if ($after === null || $after === $before) continue;
+        try { (new PayrollCalculator((int)$r['employee_id'], (int)$r['month'], (int)$r['year']))->calculateAndSave(); $n++; } catch (Throwable $e) {}
+    }
+    return $n;
+}
+
 function recalcSalariesInRange($db, $fromDate, $toDate = null) {
     @set_time_limit(0);
     @ignore_user_abort(true);

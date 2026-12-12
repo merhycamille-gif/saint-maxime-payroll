@@ -34,15 +34,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'retro
 include __DIR__ . '/../includes/header.php';
 $rtAr = ($lang === 'ar'); $T = fn($fr, $a) => $rtAr ? $a : $fr;
 $my = fn(string $ym) => substr($ym, 5, 2) . '/' . substr($ym, 0, 4);
-$kindLbl = ['children' => $T('Allocation enfants', 'تعويض الأولاد'), 'spouse' => $T('Allocation épouse', 'تعويض الزوجة'), 'transport' => $T('Transport', 'النقل')];
+$isSc = false;
+$kindLbl = ['salary' => $T('Salaire', 'الراتب'), 'children' => $T('Allocation enfants', 'تعويض الأولاد'), 'spouse' => $T('Allocation épouse', 'تعويض الزوجة'), 'transport' => $T('Transport', 'النقل')];
 $typeLbl = ['enseignant_titulaire' => $T('Titulaire', 'ملاك'), 'enseignant_contractuel' => $T('Contractuel', 'متعاقد'), 'employe' => $T('Employé', 'موظف')];
 $lawTitle = function (array $l) use ($T, $lang): string {
+    if ($l['type'] === 'scale') return $T('Grille des salaires : ', 'سلسلة الرواتب: ') . ($lang === 'ar' ? ($l['name_ar'] ?: $l['name_fr']) : ($l['name_fr'] ?: $l['name_ar']));
     if ($l['type'] === 'transport') return $T('Transport journalier : ', 'النقل اليومي: ') . formatLBP($l['amount']);
     $v = []; if ($l['child'] !== null) $v[] = formatLBP($l['child']) . ' ' . $T('par enfant', 'للولد'); if ($l['spouse'] !== null) $v[] = formatLBP($l['spouse']) . ' ' . $T('épouse', 'للزوجة');
     return $T('Allocations familiales : ', 'التعويض العائلي: ') . implode(' · ', $v) . ' — ' . lawsHubCatsLabel($l['cats'], $lang);
 };
 $cur = $rtLaw !== '' ? $rtLaws[$rtLaw] : null;
 $rows = $cur ? lawRetroRows($db, $rtIds, $rtLaw, $rtEmp ?: null) : [];
+$isSc = $cur && $cur['type'] === 'scale';
+$sumD = function (array $rs, string $k): int { $t = 0; foreach ($rs as $r) $t += (int)($r['d'][$k] ?? 0); return $t; };
 ?>
 <style>
 .rt-card .card-body { padding: 14px 16px; }
@@ -79,30 +83,34 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
             <?php if ($cur['issued'] !== ''): ?> · <?= $T('Parution : ', 'الصدور: ') ?><b dir="ltr"><?= e($my($cur['issued'])) ?></b><?php endif; ?>
             · <?= $T('Dans le salaire à partir de : ', 'دخل الراتب من: ') ?><b dir="ltr"><?= e($my($cur['engine'])) ?></b><br>
             <?= $T('Mois de différence : ', 'أشهر الفرق: ') ?><b dir="ltr"><?= e(implode(' · ', array_map($my, $cur['months']))) ?></b><br>
-            <?= $T('Ces mois restent comme ils ont été payés. La différence ci-dessous se paie à part, quand l’école le veut. Elle est nette : les allocations familiales et le transport sont hors CNSS, Caisse et impôt.',
-                   'هالأشهر بتبقى متل ما انقبضت. الفرق تحت بيندفع لحالو، وقت ما المدرسة بدّها. والفرق كلّو صافي: التعويض العائلي والنقل خارج الضمان والصندوق والضريبة.') ?>
+            <?= $isSc
+                ? $T('Ces mois restent comme ils ont été payés. Pour chaque mois : la différence du salaire, ce qui en est retenu (CNSS, Caisse, impôt — aux taux et plafonds de ce mois-là) et le net à payer. Le tout se paie à part, quand l’école le veut.',
+                     'هالأشهر بتبقى متل ما انقبضت. لكل شهر: فرق الراتب، واللي بينحسم منّو (ضمان، صندوق، ضريبة — بنسب وسقوف هيداك الشهر)، والصافي اللي بيندفع للموظف. وبيندفع لحالو، وقت ما المدرسة بدّها.')
+                : $T('Ces mois restent comme ils ont été payés. La différence ci-dessous se paie à part, quand l’école le veut. Elle est nette : les allocations familiales et le transport sont hors CNSS, Caisse et impôt.',
+                     'هالأشهر بتبقى متل ما انقبضت. الفرق تحت بيندفع لحالو، وقت ما المدرسة بدّها. والفرق كلّو صافي: التعويض العائلي والنقل خارج الضمان والصندوق والضريبة.') ?>
         </div>
 
         <?php if ($rtEmp && $rows): $r0 = $rows[0]; /* ===== بطاقة موظف ===== */ ?>
             <h4 style="margin:0 0 8px"><?= $T('Fiche rétroactif — ', 'بطاقة مفعول رجعي — ') ?><?= e($rtAr ? $r0['name'] : $r0['name_fr']) ?> <small class="text-muted">(<?= e($typeLbl[$r0['type']] ?? $r0['type']) ?> — <?= e($r0['school']) ?>)</small></h4>
             <table class="rt-table">
-                <thead><tr><th><?= $T('Mois', 'الشهر') ?></th><th><?= $T('Pour', 'عن') ?></th><th class="n"><?= $T('Était', 'كان') ?></th><th class="n"><?= $T('Devient', 'صار') ?></th><th class="n"><?= $T('Différence à payer', 'الفرق اللي بدّو يندفع') ?></th><th><?= $T('Payé ?', 'مدفوع؟') ?></th></tr></thead>
+                <thead><tr><th><?= $T('Mois', 'الشهر') ?></th><th><?= $T('Pour', 'عن') ?></th><th class="n"><?= $T('Était', 'كان') ?></th><th class="n"><?= $T('Devient', 'صار') ?></th><?php if ($isSc): ?><th class="n"><?= $T('Différence brute', 'فرق الراتب') ?></th><th class="n"><?= $T('CNSS', 'الضمان') ?></th><th class="n"><?= $T('Caisse', 'الصندوق') ?></th><th class="n"><?= $T('Impôt', 'الضريبة') ?></th><?php endif; ?><th class="n"><?= $isSc ? $T('Net à payer', 'الصافي اللي بيندفع') : $T('Différence à payer', 'الفرق اللي بدّو يندفع') ?></th><th><?= $T('Payé ?', 'مدفوع؟') ?></th></tr></thead>
                 <tbody>
                 <?php $tw = $tb = $td = $tp = 0; foreach ($rows as $r): $tw += $r['was']; $tb += $r['became']; $td += $r['diff']; if ($r['paid']) $tp += $r['diff']; ?>
                     <tr><td dir="ltr"><?= e($my($r['ym'])) ?></td><td><?= e($kindLbl[$r['kind']] ?? $r['kind']) ?></td><td class="n"><?= formatLBP($r['was']) ?></td><td class="n"><?= formatLBP($r['became']) ?></td>
+                        <?php if ($isSc): ?><td class="n"><?= formatLBP($r['d']['gross']) ?></td><td class="n"><?= formatLBP($r['d']['cnss']) ?></td><td class="n"><?= formatLBP($r['d']['eoc']) ?></td><td class="n"><?= formatLBP($r['d']['tax']) ?></td><?php endif; ?>
                         <td class="n d<?= $r['diff'] < 0 ? ' neg' : '' ?>"><?= formatLBP($r['diff']) ?></td>
                         <td><?php if ($r['paid']): ?><span class="rt-ok">✓ <?= $T('payé le ', 'مدفوع ') ?><span dir="ltr"><?= e(substr((string)$r['paid_at'], 0, 10)) ?></span></span><?php else: ?><span class="rt-no"><?= $T('à payer', 'بعد ما اندفع') ?></span><?php endif; ?>
                             <?php if ($rtCan): ?><form method="POST" class="no-quicksave no-print" style="display:inline;margin:0 6px"><?= csrfField() ?><input type="hidden" name="action" value="retro_pay"><input type="hidden" name="law" value="<?= e($rtLaw) ?>"><input type="hidden" name="emp" value="<?= $rtEmp ?>"><input type="hidden" name="ym" value="<?= e($r['ym']) ?>"><input type="hidden" name="kind" value="<?= e($r['kind']) ?>"><input type="hidden" name="paid" value="<?= $r['paid'] ? '0' : '1' ?>">
                                 <button type="submit" class="btn btn-sm <?= $r['paid'] ? 'btn-secondary' : 'btn-success' ?>"><?= $r['paid'] ? $T('Annuler', 'تراجع') : $T('Marquer payé', 'علّمو مدفوع') ?></button></form><?php endif; ?></td></tr>
                 <?php endforeach; ?>
                 </tbody>
-                <tfoot><tr><td colspan="2"><?= $T('Total', 'المجموع') ?></td><td class="n"><?= formatLBP($tw) ?></td><td class="n"><?= formatLBP($tb) ?></td><td class="n"><?= formatLBP($td) ?></td><td><?= $T('Payé : ', 'المدفوع: ') ?><span dir="ltr"><?= formatLBP($tp) ?></span> · <?= $T('Reste : ', 'الباقي: ') ?><span dir="ltr"><?= formatLBP($td - $tp) ?></span></td></tr></tfoot>
+                <tfoot><tr><td colspan="2"><?= $T('Total', 'المجموع') ?></td><td class="n"><?= formatLBP($tw) ?></td><td class="n"><?= formatLBP($tb) ?></td><?php if ($isSc): foreach (['gross', 'cnss', 'eoc', 'tax'] as $k): ?><td class="n"><?= formatLBP($sumD($rows, $k)) ?></td><?php endforeach; endif; ?><td class="n"><?= formatLBP($td) ?></td><td><?= $T('Payé : ', 'المدفوع: ') ?><span dir="ltr"><?= formatLBP($tp) ?></span> · <?= $T('Reste : ', 'الباقي: ') ?><span dir="ltr"><?= formatLBP($td - $tp) ?></span></td></tr></tfoot>
             </table>
             <div class="rt-acts no-print"><a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw)) ?>"><i class="fas fa-users"></i> <?= $T('Tous les employés', 'كل الموظفين') ?></a></div>
         <?php elseif (!$rows): ?>
             <p style="font-weight:700"><?= $T('Aucune différence pour les écoles affichées.', 'ما في فرق للمدارس المعروضة.') ?></p>
         <?php else: /* ===== لائحة الموظفين ===== */
-            $by = []; foreach ($rows as $r) { $b = &$by[$r['emp_id']]; if (!$b) $b = ['r' => $r, 'months' => [], 'diff' => 0, 'paid' => 0]; $b['months'][$r['ym']] = 1; $b['diff'] += $r['diff']; if ($r['paid']) $b['paid'] += $r['diff']; unset($b); }
+            $by = []; foreach ($rows as $r) { $b = &$by[$r['emp_id']]; if (!$b) $b = ['r' => $r, 'months' => [], 'diff' => 0, 'paid' => 0, 'gross' => 0, 'ret' => 0]; $b['months'][$r['ym']] = 1; $b['gross'] += (int)($r['d']['gross'] ?? 0); $b['ret'] += (int)($r['d']['cnss'] ?? 0) + (int)($r['d']['eoc'] ?? 0) + (int)($r['d']['tax'] ?? 0); $b['diff'] += $r['diff']; if ($r['paid']) $b['paid'] += $r['diff']; unset($b); }
             $gd = array_sum(array_column($by, 'diff')); $gp = array_sum(array_column($by, 'paid')); ?>
             <?php if ($rtCan): ?><div class="rt-acts no-print">
                 <form method="POST" class="no-quicksave" onsubmit="return confirm('<?= $T('Marquer ce mois payé pour tous les employés affichés ?', 'تعلّم هالشهر مدفوع لكل الموظفين المعروضين؟') ?>')"><?= csrfField() ?><input type="hidden" name="action" value="retro_pay"><input type="hidden" name="law" value="<?= e($rtLaw) ?>"><input type="hidden" name="paid" value="1">
@@ -110,16 +118,28 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
                     <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> <?= $T('Payé pour tous', 'دفعناه للكل') ?></button></form>
             </div><?php endif; ?>
             <table class="rt-table">
-                <thead><tr><th><?= $T('Nom', 'الاسم') ?></th><th><?= $T('École', 'المدرسة') ?></th><th><?= $T('Catégorie', 'الفئة') ?></th><th class="n"><?= $T('Mois', 'عدد الأشهر') ?></th><th class="n"><?= $T('Différence', 'الفرق') ?></th><th class="n"><?= $T('Payé', 'المدفوع') ?></th><th class="n"><?= $T('Reste', 'الباقي') ?></th><th class="no-print"></th></tr></thead>
+                <thead><tr><th><?= $T('Nom', 'الاسم') ?></th><th><?= $T('École', 'المدرسة') ?></th><th><?= $T('Catégorie', 'الفئة') ?></th><th class="n"><?= $T('Mois', 'عدد الأشهر') ?></th><?php if ($isSc): ?><th class="n"><?= $T('Différence brute', 'فرق الراتب') ?></th><th class="n"><?= $T('Retenues', 'المحسومات') ?></th><?php endif; ?><th class="n"><?= $isSc ? $T('Net à payer', 'الصافي اللي بيندفع') : $T('Différence', 'الفرق') ?></th><th class="n"><?= $T('Payé', 'المدفوع') ?></th><th class="n"><?= $T('Reste', 'الباقي') ?></th><th class="no-print"></th></tr></thead>
                 <tbody>
                 <?php foreach ($by as $eid => $b): $r = $b['r']; ?>
-                    <tr><td><?= e($rtAr ? $r['name'] : $r['name_fr']) ?></td><td><?= e($r['school']) ?></td><td><?= e($typeLbl[$r['type']] ?? $r['type']) ?></td><td class="n"><?= count($b['months']) ?></td>
+                    <tr><td><?= e($rtAr ? $r['name'] : $r['name_fr']) ?></td><td><?= e($r['school']) ?></td><td><?= e($typeLbl[$r['type']] ?? $r['type']) ?></td><td class="n"><?= count($b['months']) ?></td><?php if ($isSc): ?><td class="n"><?= formatLBP($b['gross']) ?></td><td class="n"><?= formatLBP($b['ret']) ?></td><?php endif; ?>
                         <td class="n d<?= $b['diff'] < 0 ? ' neg' : '' ?>"><?= formatLBP($b['diff']) ?></td><td class="n"><?= formatLBP($b['paid']) ?></td><td class="n"><?= formatLBP($b['diff'] - $b['paid']) ?></td>
                         <td class="no-print"><a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw) . '&emp=' . (int)$eid) ?>"><i class="fas fa-id-card"></i> <?= $T('Fiche', 'البطاقة') ?></a></td></tr>
                 <?php endforeach; ?>
                 </tbody>
-                <tfoot><tr><td colspan="3"><?= $T('Total', 'المجموع') ?> (<?= count($by) ?>)</td><td></td><td class="n"><?= formatLBP($gd) ?></td><td class="n"><?= formatLBP($gp) ?></td><td class="n"><?= formatLBP($gd - $gp) ?></td><td class="no-print"></td></tr></tfoot>
+                <tfoot><tr><td colspan="3"><?= $T('Total', 'المجموع') ?> (<?= count($by) ?>)</td><td></td><?php if ($isSc): ?><td class="n"><?= formatLBP(array_sum(array_column($by, 'gross'))) ?></td><td class="n"><?= formatLBP(array_sum(array_column($by, 'ret'))) ?></td><?php endif; ?><td class="n"><?= formatLBP($gd) ?></td><td class="n"><?= formatLBP($gp) ?></td><td class="n"><?= formatLBP($gd - $gp) ?></td><td class="no-print"></td></tr></tfoot>
             </table>
+            <?php if ($isSc): $bm = []; foreach ($rows as $r) $bm[$r['ym']][] = $r; ksort($bm); ?>
+            <h4 style="margin:18px 0 8px" id="rtEtat"><?= $T('À déclarer et payer à l’État sur la différence (déclaration complémentaire) — mois par mois', 'اللي بينصرَّح وبيندفع للدولة عن الفرق (تصريح تكميلي) — شهر بشهر') ?></h4>
+            <table class="rt-table">
+                <thead><tr><th><?= $T('Mois', 'الشهر') ?></th><th class="n"><?= $T('Différence brute', 'فرق الرواتب') ?></th><th class="n"><?= $T('CNSS — employé', 'الضمان — عن الموظف') ?></th><th class="n"><?= $T('CNSS — école', 'الضمان — على المدرسة') ?></th><th class="n"><?= $T('Caisse — enseignant', 'الصندوق — عن الأستاذ') ?></th><th class="n"><?= $T('Caisse — école', 'الصندوق — على المدرسة') ?></th><th class="n"><?= $T('Impôt sur le revenu', 'ضريبة الدخل') ?></th></tr></thead>
+                <tbody>
+                <?php $tt = array_fill(0, 6, 0); foreach ($bm as $ym => $rs): $v = [$sumD($rs, 'gross'), $sumD($rs, 'cnss'), $sumD($rs, 's_cnss') + $sumD($rs, 's_fam') + $sumD($rs, 's_eos'), $sumD($rs, 'eoc'), $sumD($rs, 's_eoc'), $sumD($rs, 'tax')]; foreach ($v as $i => $x) $tt[$i] += $x; ?>
+                    <tr><td dir="ltr"><?= e($my($ym)) ?></td><?php foreach ($v as $x): ?><td class="n"><?= formatLBP($x) ?></td><?php endforeach; ?></tr>
+                <?php endforeach; ?>
+                </tbody>
+                <tfoot><tr><td><?= $T('Total', 'المجموع') ?></td><?php foreach ($tt as $x): ?><td class="n"><?= formatLBP($x) ?></td><?php endforeach; ?></tr></tfoot>
+            </table>
+            <?php endif; ?>
         <?php endif; ?>
     <?php endif; ?>
     </div>

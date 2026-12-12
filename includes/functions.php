@@ -9551,10 +9551,28 @@ function schoolYearToYears($schoolYear) {
  */
 /** 🚀 ذاكرة الطلب (GET فقط — msaLookupOn): إصدار السلسلة الساري بتاريخ */
 function scaleVersionIdAsOf($asOfDate = null) {
+    // ⏪ (12/12/2026) معاينة «صار» بصفحة المفعول الرجعي فقط: إصدار مفروض مؤقّتاً (lawRetroScaleCalc يرفعه وينزله) — لا يُحفَظ به شيء
+    if (!empty($GLOBALS['msa_scale_force_vid'])) return (int)$GLOBALS['msa_scale_force_vid'];
     if (!msaLookupOn()) return scaleVersionIdAsOf__raw($asOfDate);
     $m = &msaLookupMemo(); $k = 'sv|' . ($asOfDate === null ? date('Y-m-d') : (string)$asOfDate);
     if (!array_key_exists($k, $m)) $m[$k] = scaleVersionIdAsOf__raw($asOfDate);
     return $m[$k];
+}
+/** ⏪ السلسلة مثل باقي القوانين: تاريخ تطبيق + تاريخ صدور + خيار «الإضافات المشتقّة من الراتب» (تنصيب ذاتي). */
+function scaleVersionLawEnsure(): void {
+    static $done = false; if ($done) return; $done = true;
+    try {
+        $db = getDB(); $c = $db->query("SHOW COLUMNS FROM salary_scale_versions")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('apply_from', $c, true)) $db->exec("ALTER TABLE salary_scale_versions ADD COLUMN apply_from DATE NULL, ADD COLUMN issued_on DATE NULL, ADD COLUMN retro_derived TINYINT NOT NULL DEFAULT 1");
+    } catch (Throwable $e) {}
+}
+/**
+ * ⏪ «القانون بيقول من تاريخ اللي بحطو ببلش التطبيق… واللي قبلو بيضل متل ما هو»: سلسلة بتاريخ ماضٍ تدخل المحرّك من شهر كتابتها،
+ * وتاريخها الأصلي يُحفَظ «تاريخ تطبيق» ⇒ الأشهر بينهما تبقى كما قُبضت وفرقها بصفحة المفعول الرجعي. يُرجع [تاريخ المحرّك, تاريخ التطبيق|null].
+ */
+function scaleVersionLawDates(string $from, ?string $today = null): array {
+    $ym = substr($from, 0, 7); $eng = lawEngineFromYm($ym, $today);
+    return $eng !== $ym ? [$eng . '-01', substr($from, 0, 7) . '-01'] : [$from, null];
 }
 function scaleVersionIdAsOf__raw($asOfDate = null) {
     if ($asOfDate === null) $asOfDate = date('Y-m-d');
