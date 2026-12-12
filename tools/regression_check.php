@@ -8259,6 +8259,17 @@ $cLh('retro-scale', scaleVersionLawDates('2026-10-01', '2026-12-12') === ['2026-
     && $scF === 77 && scaleVersionIdAsOf('2026-10-01') !== 77 && $scN === null && !isset($GLOBALS['msa_scale_force_vid'])
     && function_exists('recalcScaleChange') && substr_count($scSrc, 'recalcScaleChange(') >= 4 && substr_count($scSrc, 'scaleVersionLawDates(') >= 2
     && isset(lawRetroSalaryParts()['cnss'], lawRetroSalaryParts()['eoc'], lawRetroSalaryParts()['tax'], lawRetroSalaryParts()['net'], lawRetroSalaryParts()['s_cnss'], lawRetroSalaryParts()['s_eoc']));
+// 🧾 الكشف الاسمي التكميلي = نفس أرقام البطاقة مقسومة على الجهة (ضمان: عن الموظف + على المدرسة بفروعها · صندوق · مالية)
+$etR = [['emp_id' => 1, 'name' => 'أ', 'name_fr' => 'A', 'school_id' => 2, 'school' => 'S', 'ym' => '2026-10', 'nssf' => 'N1', 'mof' => 'M1', 'caisse' => 'C1',
+         'd' => ['base' => 100, 'gross' => 1000, 'cnss' => 30, 'eoc' => 60, 'tax' => 7, 'net' => 903, 's_cnss' => 80, 's_fam' => 5, 's_eos' => 2, 's_eoc' => 60]],
+        ['emp_id' => 2, 'name' => 'ب', 'name_fr' => 'B', 'school_id' => 2, 'school' => 'S', 'ym' => '2026-11', 'nssf' => '', 'mof' => '', 'caisse' => '',
+         'd' => ['base' => 100, 'gross' => 500, 'cnss' => 0, 'eoc' => 0, 'tax' => 9, 'net' => 491, 's_cnss' => 0, 's_fam' => 0, 's_eos' => 0, 's_eoc' => 0]],
+        ['emp_id' => 3, 'name' => 'ج', 'name_fr' => 'C', 'school_id' => 2, 'school' => 'S', 'ym' => '2026-10', 'nssf' => '', 'mof' => '', 'caisse' => '', 'd' => null]];
+$etC = lawRetroEtat($etR, 'cnss'); $etE = lawRetroEtat($etR, 'eoc'); $etT = lawRetroEtat($etR, 'tax'); $etT1 = lawRetroEtat($etR, 'tax', '2026-11');
+$cLh('retro-etat', count($etC) === 1 && $etC[0]['emp'] === 30 && $etC[0]['sch'] === 87 && $etC[0]['total'] === 117 && $etC[0]['num'] === 'N1'
+    && count($etE) === 1 && $etE[0]['total'] === 120 && $etE[0]['num'] === 'C1'
+    && count($etT) === 2 && $etT[0]['emp'] === 7 && $etT[0]['sch'] === 0 && $etT[0]['num'] === 'M1' && count($etT1) === 1 && $etT1[0]['emp'] === 9
+    && lawRetroEtat($etR, 'autre') === []);
 $hRt = renderPage('pages/law_retro.php', [], []);
 $cLh('retro-render', strpos($hRt, 'id="rtCard"') !== false && stripos($hRt, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت

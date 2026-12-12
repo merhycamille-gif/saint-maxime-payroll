@@ -129,7 +129,8 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
         [$ar, $fr] = $nameOf($e); $k = $law['key'] . '|' . (int)$e['id'] . '|' . $ym . '|' . $kind;
         $rows[] = ['law' => $law['key'], 'emp_id' => (int)$e['id'], 'name' => $ar, 'name_fr' => $fr, 'school_id' => (int)$e['school_id'], 'school' => (string)(($e['school_ar'] ?? '') ?: ($e['school_fr'] ?? '')),
             'type' => (string)$e['employee_type'], 'ym' => $ym, 'kind' => $kind, 'was' => $was, 'became' => $was + $diff, 'diff' => $diff,
-            'paid' => isset($paid[$k]), 'paid_at' => $paid[$k]['paid_at'] ?? null, 'd' => $det];
+            'paid' => isset($paid[$k]), 'paid_at' => $paid[$k]['paid_at'] ?? null, 'd' => $det,
+            'nssf' => trim((string)($e['nssf_number'] ?? '')), 'mof' => trim((string)($e['finance_ministry_number'] ?? '')), 'caisse' => trim((string)($e['caisse_number'] ?? ''))];
         if ($det) $rows[count($rows) - 1]['became'] = $was + (int)$det['base'];
     };
     foreach ($laws as $law) {
@@ -197,6 +198,24 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
     }
     usort($rows, fn($a, $b) => [$a['school_id'], $a['name'], $a['ym'], $a['kind']] <=> [$b['school_id'], $b['name'], $b['ym'], $b['kind']]);
     return $rows;
+}
+
+/**
+ * 🧾 الكشف الاسمي التكميلي لجهة (cnss | eoc | tax) من سطور قانون يمسّ الراتب: سطر لكل (موظف، شهر) له مبلغ لهذه الجهة —
+ * [emp_id, name, name_fr, school_id, school, num, ym, gross, emp (ما يُحسم منه), sch (ما على المدرسة), total]. نفس أرقام البطاقة (مصدر واحد: lawRetroRows).
+ */
+function lawRetroEtat(array $rows, string $body, ?string $ym = null): array {
+    $map = ['cnss' => [['cnss'], ['s_cnss', 's_fam', 's_eos'], 'nssf'], 'eoc' => [['eoc'], ['s_eoc'], 'caisse'], 'tax' => [['tax'], [], 'mof']];
+    if (!isset($map[$body])) return [];
+    [$ek, $sk, $nk] = $map[$body]; $out = [];
+    foreach ($rows as $r) {
+        if (empty($r['d']) || ($ym !== null && $ym !== '' && $r['ym'] !== $ym)) continue;
+        $emp = 0; foreach ($ek as $k) $emp += (int)($r['d'][$k] ?? 0); $sch = 0; foreach ($sk as $k) $sch += (int)($r['d'][$k] ?? 0);
+        if ($emp === 0 && $sch === 0) continue;
+        $out[] = ['emp_id' => $r['emp_id'], 'name' => $r['name'], 'name_fr' => $r['name_fr'], 'school_id' => $r['school_id'], 'school' => $r['school'], 'num' => (string)$r[$nk],
+                  'ym' => $r['ym'], 'gross' => (int)$r['d']['gross'], 'emp' => $emp, 'sch' => $sch, 'total' => $emp + $sch];
+    }
+    return $out;
 }
 
 /** تعليم سطور «مدفوع» أو رفع العلامة — لا يمسّ الرواتب. يُرجع عدد السطور. */
