@@ -8312,6 +8312,13 @@ $cLh('retro-rate', $rf1 === 4.5 && getRateAsOf('cnss_employee_rate', 11, 2026, 3
     && function_exists('lawRetroRateCalc') && in_array('apply_from', $db->query("SHOW COLUMNS FROM rate_history")->fetchAll(PDO::FETCH_COLUMN), true)
     && strpos($rhSrcRt, '[$engFrom, $applyFrom] = scaleVersionLawDates($from);') !== false && strpos($rhSrcRt, '->execute([$key, $value, $engFrom, $to, $notes, $applyFrom, $issued]);') !== false
     && (int)$db->query("SELECT COUNT(*) FROM rate_history WHERE apply_from IS NOT NULL AND apply_from >= effective_from")->fetchColumn() === 0);
+// 🧱⏪ حدود الضمان بنفس قاعدة القوانين (تاريخ تطبيق + دخول الحساب من شهر الكتابة؛ المعاينة بحدّ مفروض لا يُحفَظ)
+$ssSrcRt = (string)file_get_contents($PROJ . '/pages/social_security.php'); $GLOBALS['msa_cnss_bracket_force'] = ['maladie_maternite' => ['max_salary_lbp' => 777, 'min_salary_lbp' => null]];
+$cf1 = clampCnssBase(1000, 'maladie_maternite', 11, 2026); unset($GLOBALS['msa_cnss_bracket_force']);
+$cLh('retro-ceil', (int)$cf1 === 777 && lawRetroIsSalary(['type' => 'ceil']) && function_exists('lawRetroForceCalc')
+    && in_array('apply_from', $db->query("SHOW COLUMNS FROM cnss_brackets")->fetchAll(PDO::FETCH_COLUMN), true)
+    && strpos($ssSrcRt, '[$engFrom, $applyFrom] = scaleVersionLawDates($from);') !== false && strpos($ssSrcRt, '->execute([$branch, $max, $min, $engFrom, $to, $notes, $applyFrom, $issued]);') !== false
+    && (int)$db->query("SELECT COUNT(*) FROM cnss_brackets WHERE apply_from IS NOT NULL AND apply_from >= effective_from")->fetchColumn() === 0);
 $hRt = renderPage('pages/law_retro.php', [], []);
 $cLh('retro-render', strpos($hRt, 'id="rtCard"') !== false && stripos($hRt, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت

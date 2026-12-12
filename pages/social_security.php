@@ -17,6 +17,7 @@ $db = getDB();
 // تركيب ذاتي (2026-08-26 «والحدود القصوى والحدود الادنى»): عمود الحد الأدنى المؤرّخ لكل فرع
 try { $db->query("SELECT min_salary_lbp FROM cnss_brackets LIMIT 1"); }
 catch (Exception $e) { try { $db->exec("ALTER TABLE cnss_brackets ADD COLUMN min_salary_lbp BIGINT NULL COMMENT 'الحد الأدنى للأجر الخاضع (فارغ = بلا حد أدنى)' AFTER max_salary_lbp"); } catch (Exception $e2) {} }
+cnssBracketLawEnsure();   // تركيب ذاتي (خارج أي transaction)
 $lang = $_SESSION['lang'] ?? 'fr';
 $message = ''; $messageType = 'success';
 
@@ -47,11 +48,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 msaLookupFlush(); $db->prepare("UPDATE cnss_brackets SET branch=?, max_salary_lbp=?, min_salary_lbp=?, effective_from=?, effective_to=?, notes=? WHERE id=?")
                    ->execute([$branch, $max, $min, $from, $to, $notes, $id]);
             } else {
-                msaLookupFlush(); $db->prepare("INSERT INTO cnss_brackets (branch, max_salary_lbp, min_salary_lbp, effective_from, effective_to, notes) VALUES (?,?,?,?,?,?)")
-                   ->execute([$branch, $max, $min, $from, $to, $notes]);
+                // ⏪ (13/12/2026 «اتفقنا كيف منطبق القوانين الصبح»): حدّ جديد بتاريخ بشهر مرّ ⇒ يدخل الحساب من شهر كتابته، وتاريخه يُحفَظ «تاريخ تطبيق»؛
+                //    الأشهر التي مرّت لا يُعاد حسابها وفرقها بصفحة المفعول الرجعي.
+                [$engFrom, $applyFrom] = scaleVersionLawDates($from);
+                $issued = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_POST['issued_on'] ?? '')) ? $_POST['issued_on'] : null;
+                if ($applyFrom && $to && $to < $engFrom) throw new Exception('تاريخ النهاية قبل اليوم — حدّ لفترة مرّت كلّها لا يُضاف هنا / Période entièrement passée');
+                msaLookupFlush(); $db->prepare("INSERT INTO cnss_brackets (branch, max_salary_lbp, min_salary_lbp, effective_from, effective_to, notes, apply_from, issued_on) VALUES (?,?,?,?,?,?,?,?)")
+                   ->execute([$branch, $max, $min, $engFrom, $to, $notes, $applyFrom, $issued]);
+                $retroNote = $applyFrom ? ' — ⏪ التطبيق من ' . substr($applyFrom, 5, 2) . '/' . substr($applyFrom, 0, 4) . ': الأشهر اللي مرقت ما تغيّرت، فرقها بصفحة المفعول الرجعي' : '';
+                $from = $engFrom;
             }
             $nRec = recalcSalariesInRange($db, $from, $to); // إعادة حساب تلقائية للمدى المتأثّر
-            $_SESSION['flash_success'] = "تم الحفظ، وأُعيد حساب $nRec راتب تلقائياً / Enregistré + $nRec recalculés";
+            $_SESSION['flash_success'] = "تم الحفظ، وأُعيد حساب $nRec راتب تلقائياً / Enregistré + $nRec recalculés" . ($retroNote ?? '');
         }
     } catch (Exception $e) {
         $_SESSION['flash_error'] = $e->getMessage();
@@ -138,6 +146,20 @@ include __DIR__ . '/../includes/header.php';
                     <button type="submit" class="btn btn-primary w-100"><i class="fas fa-save"></i> Enregistrer / حفظ</button>
                 </div>
             </div>
+            <?php if (!$editRow): ?>
+            <div class="form-row cols-3" id="ssLaw">
+                <div class="form-group">
+                    <label class="form-label">Date de parution / تاريخ الصدور <small>(اختياري)</small></label>
+                    <input type="date" name="issued_on" class="form-control" value="">
+                </div>
+                <div class="form-group" style="grid-column:span 2;align-self:end">
+                    <div style="padding:10px 14px;border-radius:12px;background:#fef9c3;border:1px solid #fde047;font-weight:600">
+                        <?= $lang === 'ar' ? '«من تاريخ» = تاريخ التطبيق. إذا كان بشهر مرق: الأشهر اللي مرقت بتضلّ متل ما هي، والحدّ الجديد بيدخل الحساب من هالشهر، وفرق الأشهر اللي مرقت بيطلع بصفحة «المفعول الرجعي».'
+                            : '« Du » = date d’application. Si elle est dans un mois passé : les mois passés restent tels quels, la nouvelle limite entre dans le calcul à partir de ce mois, et la différence des mois passés apparaît dans la page « Rétroactif ».' ?>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
             <div class="form-group">
                 <label class="form-label">Note / ملاحظة</label>
                 <input type="text" name="notes" class="form-control" value="<?= e($editRow['notes'] ?? '') ?>" placeholder="ex: circulaire CNSS n° ... / مثال: تعميم الضمان رقم ... بتاريخ ...">
@@ -172,7 +194,8 @@ include __DIR__ . '/../includes/header.php';
                         <td><?= $r['effective_to'] ? formatDate($r['effective_to']) : '<span class="badge badge-success">En cours / حتى الآن</span>' ?></td>
                         <td><?= $r['max_salary_lbp'] !== null ? '<strong>'.formatLBP($r['max_salary_lbp']).'</strong>' : '<span class="text-muted">sans plafond / بلا سقف</span>' ?></td>
                         <td><?= ($r['min_salary_lbp'] ?? null) !== null ? '<strong>'.formatLBP($r['min_salary_lbp']).'</strong>' : '<span class="text-muted">—</span>' ?></td>
-                        <td><small><?= e($r['notes']) ?></small></td>
+                        <td><small><?= e($r['notes']) ?></small>
+                            <?php if (!empty($r['apply_from']) && $r['apply_from'] < $r['effective_from']): ?><br><a class="rh-retro" href="<?= e(BASE_URL . 'pages/law_retro.php?law=cb:' . (int)$r['id']) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($r['apply_from'], 5, 2) . '/' . substr($r['apply_from'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?></td>
                         <td style="white-space:nowrap">
                             <a href="?edit=<?= $r['id'] ?>" class="btn btn-sm btn-light"><i class="fas fa-edit"></i></a>
                             <a href="?delete=<?= $r['id'] ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i></a>

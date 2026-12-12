@@ -21,6 +21,7 @@ function lawRetroEnsure(): void {
         if (function_exists('lawsHubEnsure')) lawsHubEnsure();
         if (function_exists('scaleVersionLawEnsure')) scaleVersionLawEnsure();
         if (function_exists('rateHistoryLawEnsure')) rateHistoryLawEnsure();
+        if (function_exists('cnssBracketLawEnsure')) cnssBracketLawEnsure();
         getDB()->exec("CREATE TABLE IF NOT EXISTS law_retro_paid (
             law_key VARCHAR(20) NOT NULL,
             employee_id INT NOT NULL,
@@ -63,14 +64,24 @@ function lawRetroLaws(PDO $db): array {
         foreach ($db->query("SELECT * FROM rate_history WHERE apply_from IS NOT NULL AND apply_from < effective_from ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC) as $v) {
             $ap = substr((string)$v['apply_from'], 0, 7); $en = substr((string)$v['effective_from'], 0, 7); $val = rtrim(rtrim(number_format((float)$v['value'], 4, ',', ' '), '0'), ',');
             $out['rt:' . (int)$v['id']] = ['key' => 'rt:' . (int)$v['id'], 'type' => 'rate', 'apply' => $ap, 'engine' => $en, 'issued' => $v['issued_on'] ? substr((string)$v['issued_on'], 0, 7) : '',
-                'months' => lawRetroMonths($ap, $en), 'pkey' => (string)$v['param_key'], 'value' => (float)$v['value'],
+                'months' => lawRetroMonths($ap, $en), 'pkey' => (string)$v['param_key'], 'value' => (float)$v['value'], 'force' => ['msa_rate_force' => [(string)$v['param_key'] => (float)$v['value']]],
                 'name_ar' => ratedParamLabel($v['param_key'], 'ar') . ' ⇐ ' . $val, 'name_fr' => ratedParamLabel($v['param_key'], 'fr') . ' ⇒ ' . $val];
+        }
+    } catch (Throwable $e) {}
+    try {   // 🧱 حدّ ضمان (سقف/حدّ أدنى لفرع) بتاريخ تطبيق قبل شهر دخوله الحساب (صفحة «حدود الضمان»)
+        $brs = cnssBranches();
+        foreach (cnssBracketRetroRows() as $v) {
+            $ap = substr((string)$v['apply_from'], 0, 7); $en = substr((string)$v['effective_from'], 0, 7);
+            $val = $v['max_salary_lbp'] !== null ? formatLBP($v['max_salary_lbp']) : '—'; if ($v['min_salary_lbp'] !== null) $val .= ' / ' . formatLBP($v['min_salary_lbp']);
+            $out['cb:' . (int)$v['id']] = ['key' => 'cb:' . (int)$v['id'], 'type' => 'ceil', 'apply' => $ap, 'engine' => $en, 'issued' => $v['issued_on'] ? substr((string)$v['issued_on'], 0, 7) : '',
+                'months' => lawRetroMonths($ap, $en), 'force' => ['msa_cnss_bracket_force' => [(string)$v['branch'] => $v]],
+                'name_ar' => 'حدّ الضمان — ' . ($brs[$v['branch']]['ar'] ?? $v['branch']) . ' ⇐ ' . $val, 'name_fr' => 'Plafond CNSS — ' . ($brs[$v['branch']]['fr'] ?? $v['branch']) . ' ⇒ ' . $val];
         }
     } catch (Throwable $e) {}
     return $out;
 }
-/** قانون يمسّ حساب الراتب نفسه (سلسلة أو نسبة) ⇒ فرقه بأجزاء الراتب وله كشوفات/أوراق تكميلية للدولة. */
-function lawRetroIsSalary(?array $law): bool { return $law && in_array($law['type'] ?? '', ['scale', 'rate'], true); }
+/** قانون يمسّ حساب الراتب نفسه (سلسلة أو نسبة أو حدّ ضمان) ⇒ فرقه بأجزاء الراتب وله كشوفات/أوراق تكميلية للدولة. */
+function lawRetroIsSalary(?array $law): bool { return $law && in_array($law['type'] ?? '', ['scale', 'rate', 'ceil'], true); }
 
 /** أجزاء الراتب التي يُحسب فرقها بقانون يمسّ الراتب نفسه: [مفتاح العرض => أعمدة الراتب]. */
 function lawRetroSalaryParts(): array {
@@ -104,15 +115,17 @@ function lawRetroScaleCalc(int $empId, int $m, int $y, int $vid, bool $derived =
 }
 
 /** ٪ فرق شهر واحد لموظف لو كانت النسبة الجديدة سارية بذلك الشهر — **معاينة فقط، لا حفظ**: المحرّك نفسه مرّتين، الثانية والنسبة مفروضة. null إن لا فرق. */
-function lawRetroRateCalc(int $empId, int $m, int $y, string $pkey, float $value): ?array {
+function lawRetroRateCalc(int $empId, int $m, int $y, string $pkey, float $value): ?array { return lawRetroForceCalc($empId, $m, $y, ['msa_rate_force' => [$pkey => $value]]); }
+/** المعاينة العامّة: $force = [اسم المتغيّر العامّ => قيمته المفروضة] (نسبة: msa_rate_force · حدّ ضمان: msa_cnss_bracket_force). */
+function lawRetroForceCalc(int $empId, int $m, int $y, array $force): ?array {
     if (!class_exists('PayrollCalculator')) require_once __DIR__ . '/payroll_calculator.php';
-    $had = $GLOBALS['msa_rate_force'] ?? null; unset($GLOBALS['msa_rate_force']);
+    $had = []; foreach ($force as $g => $_) { $had[$g] = $GLOBALS[$g] ?? null; unset($GLOBALS[$g]); }
     try {
         $old = (new PayrollCalculator($empId, $m, $y))->calculate();
-        $GLOBALS['msa_rate_force'] = [$pkey => $value];
+        foreach ($force as $g => $val) $GLOBALS[$g] = $val;
         $new = (new PayrollCalculator($empId, $m, $y))->calculate();
     } catch (Throwable $e) { return null; }
-    finally { if ($had === null) unset($GLOBALS['msa_rate_force']); else $GLOBALS['msa_rate_force'] = $had; }
+    finally { foreach ($had as $g => $val) { if ($val === null) unset($GLOBALS[$g]); else $GLOBALS[$g] = $val; } }
     $d = []; $any = false;
     foreach (lawRetroSalaryParts() as $k => $cols) { $v = 0; foreach ($cols as $col) $v += (int)round((float)($new[$col] ?? 0)) - (int)round((float)($old[$col] ?? 0)); $d[$k] = $v; if ($v !== 0) $any = true; }
     return $any ? $d + ['old_base' => (int)round((float)$old['base_plus_echelon_lbp'])] : null;
@@ -213,7 +226,7 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
                 $e = $emps[$eid] ?? null; if (!$e) continue;
                 foreach ($months as $ym => $stored) {
                     if (!in_array($ym, $law['months'], true)) continue;
-                    $d = $law['type'] === 'rate' ? lawRetroRateCalc($eid, (int)substr($ym, 5, 2), (int)substr($ym, 0, 4), $law['pkey'], (float)$law['value'])
+                    $d = !empty($law['force']) ? lawRetroForceCalc($eid, (int)substr($ym, 5, 2), (int)substr($ym, 0, 4), $law['force'])
                         : lawRetroScaleCalc($eid, (int)substr($ym, 5, 2), (int)substr($ym, 0, 4), (int)$law['vid'], (bool)$law['derived'], $oldVid); if (!$d) continue;
                     $ob = (int)$d['old_base']; unset($d['old_base']);
                     if ($fundExtra) { $nb = $ob + (int)$d['base']; if ($nb > 0 && $stored > 0 && $stored < $nb) { $f = $stored / $nb; foreach ($d as $k => $v) $d[$k] = (int)floor($v * $f); $ob = (int)floor($ob * $f); } $push($law, $e, $ym, 'salary', $ob, (int)$d['net'], $d); continue; }

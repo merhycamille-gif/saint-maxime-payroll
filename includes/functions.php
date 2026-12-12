@@ -9299,6 +9299,8 @@ function cnssBranchLabel($branch, $lang = 'fr') {
  */
 /** 🚀 ذاكرة الطلب (GET فقط — msaLookupOn): حدود الضمان المؤرّخة */
 function getCnssBracket($branch, $month = null, $year = null) {
+    // ⏪ معاينة المفعول الرجعي لقانون سقف (lawRetroForceCalc): سقف مفروض مؤقّتاً — لا يُحفَظ ولا يدخل الذاكرة المؤقّتة
+    if (isset($GLOBALS['msa_cnss_bracket_force'][$branch])) return $GLOBALS['msa_cnss_bracket_force'][$branch];
     if (!msaLookupOn()) return getCnssBracket__raw($branch, $month, $year);
     $m = &msaLookupMemo(); $k = 'cb|' . $branch . '|' . ($month === null ? date('n') : (int)$month) . '|' . ($year === null ? date('Y') : (int)$year);
     if (!array_key_exists($k, $m)) $m[$k] = getCnssBracket__raw($branch, $month, $year);
@@ -9575,6 +9577,19 @@ function rateHistoryLawEnsure(): void {
         $db = getDB(); $c = $db->query("SHOW COLUMNS FROM rate_history")->fetchAll(PDO::FETCH_COLUMN);
         if (!in_array('apply_from', $c, true)) $db->exec("ALTER TABLE rate_history ADD COLUMN apply_from DATE NULL, ADD COLUMN issued_on DATE NULL");
     } catch (Throwable $e) {}
+}
+/** ⏪ (13/12/2026 «اتفقنا كيف منطبق القوانين الصبح» — القاعدة نفسها لكل قانون) عمودا تاريخ التطبيق والصدور لسطور حدود الضمان. */
+function cnssBracketLawEnsure(): void {
+    static $done = false; if ($done) return; $done = true;
+    try {
+        $db = getDB(); $c = $db->query("SHOW COLUMNS FROM cnss_brackets")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('apply_from', $c, true)) $db->exec("ALTER TABLE cnss_brackets ADD COLUMN apply_from DATE NULL, ADD COLUMN issued_on DATE NULL");
+    } catch (Throwable $e) {}
+}
+/** حدود الضمان التي لها مفعول رجعي (تاريخ تطبيق قبل شهر دخولها الحساب) — قراءة جدول الحدود تبقى هنا (مصدر واحد). */
+function cnssBracketRetroRows(): array {
+    cnssBracketLawEnsure();
+    try { return getDB()->query("SELECT * FROM cnss_brackets WHERE apply_from IS NOT NULL AND apply_from < effective_from ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return []; }
 }
 function scaleVersionLawEnsure(): void {
     static $done = false; if ($done) return; $done = true;
