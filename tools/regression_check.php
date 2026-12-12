@@ -8168,7 +8168,7 @@ $cPc('fn', function_exists('familyAllowanceChildrenTotal') && familyAllowanceChi
 $cPc('one-source', strpos($emPc, 'familyAllowanceChildrenTotal($pc0, (int)($_POST[\'number_of_children\'] ?? 0), 0)') !== false && strpos($fnPc, "familyAllowanceChildrenTotal(\$pcNew, \$nbK, \$new['family_allowance_children_lbp'])") !== false);
 $cPc('bulk-rules', strpos($fnPc, "\$pcSent = array_key_exists('pc', \$r);") !== false && strpos($fnPc, 'if ($pcIn > 0 && $nbK <= 0) $pcSent = false;') !== false && strpos($fnPc, 'if ($same && !$chgChanged) { //') !== false);
 $cPc('page-col', strpos($faPc, 'class="amt pc" name="fa[<?= $id ?>][pc]"') !== false && strpos($faPc, 'data-n="<?= $nbK ?>"') !== false && strpos($faPc, 'Par enfant / للولد الواحد</th>') !== false && strpos($faPc, 'function syncPc(tr, calc)') !== false && strpos($faPc, '<th colspan="5" class="ch">') !== false);
-$cPc('page-look', strpos($faPc, 'table.fa-table::before, .fa-table .fa-badge::before') !== false && strpos($faPc, 'id="faForm" class="no-quicksave"') !== false && strpos($faPc, 'class="mon-t"') !== false && strpos($faPc, 'function fitTable()') !== false
+$cPc('page-look', strpos($faPc, 'table.fa-table::before, .fa-badge::before') !== false && strpos($faPc, 'id="faForm" class="no-quicksave"') !== false && strpos($faPc, 'class="mon-t"') !== false && strpos($faPc, 'function fitTable()') !== false
     && strpos($faPc, 'rl-o-fr') !== false && strpos((string)file_get_contents($PROJ . '/assets/css/app.css'), 'body.rl-fr .rl-o-ar, body.rl-ar .rl-o-fr') !== false
     && strpos((string)file_get_contents($PROJ . '/assets/js/doclang.js'), '/(\s*[:：(\[«]\s*)$/.exec(R)') !== false);
 $hPc = renderPage('pages/family_allowances.php', ['sch' => 'all', 'sy' => currentSchoolYear(), 'cat' => ['titulaire', 'contractuel', 'employe']], []);
@@ -8370,7 +8370,7 @@ if (count($two172) === 2) {
     $c172('fa-one-school', $noFatal($hA) && $rowsOf($hA) === (int)$two172[$sa172] && strpos($hA, 'École / المدرسة</th>') === false
         && preg_match('/name="sch\[\]" value="' . $sa172 . '" checked/', $hA) === 1 && strpos($hA, 'name="sch_all" value="1" checked') === false);
     $c172('fa-two-schools=sum', $noFatal($hAB) && $rowsOf($hAB) === (int)$two172[$sa172] + (int)$two172[$sb172] && strpos($hAB, 'École / المدرسة</th>') !== false
-        && substr_count($hAB, '<input type="hidden" name="sch[]" value="') === 2 && preg_match('/النطاق: [^·]+ \+ [^·]+ ·/u', $hAB) === 1);
+        && ($nH172 = substr_count($hAB, '<input type="hidden" name="sch[]" value="')) >= 2 && $nH172 % 2 === 0 /* 2026-12-12: كل فورم بالصفحة (طبّق + قرار جديد + تراجع) يحمل المدرستين */ && preg_match('/النطاق: [^·]+ \+ [^·]+ ·/u', $hAB) === 1);
     $c172('fa-all', $noFatal($hAll) && strpos($hAll, 'name="sch_all" value="1" checked') !== false && preg_match('/النطاق: (?:<\/span>)?كل المدارس/u', $hAll) === 1 /* 2026-12-12: «Portée / النطاق» صار بلغتين (rl-o-fr / rl-o-ar) */ && $rowsOf($hAll) >= $rowsOf($hAB));
     $hB1 = renderPage('pages/bulk_allowances.php', ['sch' => [$sa172], 'sy' => $sy172], []);
     $hB2 = renderPage('pages/bulk_allowances.php', ['sch' => [$sa172, $sb172], 'sy' => $sy172], []);
