@@ -65,46 +65,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $hasScope && ($_POST['action'] ?? '
     exit;
 }
 
-// ===== ⚖️📅 (2026-12-12) قرار تعويض عائلي جديد «ابتداءً من تاريخ»: معاينة ⇒ اعتماد ⇒ تراجع (familyAllowanceDecision*) =====
-$decAct = ($_SERVER['REQUEST_METHOD'] === 'POST') ? (string)($_POST['action'] ?? '') : '';
-if (in_array($decAct, ['dec_preview', 'dec_apply', 'dec_cancel', 'dec_undo'], true) && $hasScope) {
-    $decNum = function ($v): ?int { $v = trim((string)$v); if ($v === '') return null; return max(0, (int)round((float)str_replace([',', ' '], '', $v))); };
-    $decWho = (string)($_SESSION['username'] ?? '');
-    $decGo = function (string $extra = '') use ($backQ) { header('Location: ' . BASE_URL . 'pages/family_allowances.php?' . $backQ . $extra); exit; };
-    if ($decAct === 'dec_cancel') { unset($_SESSION['fa_dec']); $decGo(); }
-    if ($decAct === 'dec_preview') {
-        $dCats = array_values(array_intersect(is_array($_POST['dc'] ?? null) ? $_POST['dc'] : [], array_keys($validCats)));
-        $dFrom = trim((string)($_POST['dfrom'] ?? '')); $dCh = $decNum($_POST['dchild'] ?? ''); $dSp = $decNum($_POST['dspouse'] ?? '');
-        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $dFrom)) $_SESSION['flash_error'] = 'Choisissez le mois de début / اختَر «ابتداءً من» أيّ شهر.';
-        elseif ($dCh === null && $dSp === null) $_SESSION['flash_error'] = 'Saisissez le montant par enfant et/ou celui de l’épouse / اكتب تعويض الولد أو تعويض الزوجة (أو الاثنين).';
-        elseif (!$dCats) $_SESSION['flash_error'] = 'Cochez au moins une catégorie / اختَر فئة واحدة على الأقلّ.';
-        else { $_SESSION['fa_dec'] = ['from' => $dFrom, 'child' => $dCh, 'spouse' => $dSp, 'cats' => $dCats, 'scope' => $schScope['query'], 'sy' => $schoolYear]; $decGo('&dec=1#faDec'); }
-        $decGo('#faDec');
-    }
-    if ($decAct === 'dec_apply') {
-        $dp = $_SESSION['fa_dec'] ?? null;
-        if (!is_array($dp) || ($dp['scope'] ?? '') !== $schScope['query'] || ($dp['sy'] ?? '') !== $schoolYear) { unset($_SESSION['fa_dec']); $_SESSION['flash_error'] = 'La sélection a changé — refaites l’aperçu / تغيّر الاختيار — أعِد المعاينة.'; $decGo('#faDec'); }
-        $dSy = schoolYearOfMonth((int)substr($dp['from'], 0, 4), (int)substr($dp['from'], 5, 2));
-        $lkHit = array_values(array_filter($scopeIds, fn($sid) => isSchoolYearLocked($sid, $dSy)));
-        if ($lkHit) { $_SESSION['flash_error'] = yearLockedMsg($lkHit[0], $dSy); $decGo('&dec=1#faDec'); }
-        $dPlan = familyAllowanceDecisionPlan($db, $dp['from'], $dp['child'], $dp['spouse'], $dp['cats'], $scopeSql, $scopeParams);
-        $dKeys = array_map('strval', is_array($_POST['dk'] ?? null) ? $_POST['dk'] : []);
-        $res = familyAllowanceDecisionApply($db, $dPlan, $dKeys, $dp['from'], $dp['child'], $dp['spouse'], $dp['cats'], (string)$schScope['label'], $decWho);
-        unset($_SESSION['fa_dec']);
-        if ($res['emps'] > 0) $_SESSION['flash_success'] = '✅ Décision appliquée à ' . $res['emps'] . ' employé(s) à partir de ' . $dp['from'] . ' — les mois précédents et les mois payés restent inchangés / طُبّق القرار على ' . $res['emps'] . ' موظف ابتداءً من ' . $dp['from']
-            . ' — الأشهر التي قبله والأشهر المدفوعة لم تُمسّ.' . ($res['locked'] ? ' (' . $res['locked'] . ' سنة مقفلة لم يُعَد حسابها)' : '');
-        else $_SESSION['flash_error'] = 'Aucun employé sélectionné — rien n’a changé / لم يُختَر أيّ موظف — لم يتغيّر شيء.';
-        $decGo('#faDec');
-    }
-    if ($decAct === 'dec_undo') {
-        $res = familyAllowanceDecisionUndo($db, (int)($_POST['dec_id'] ?? 0), $decWho);
-        $_SESSION[$res['emps'] > 0 || $res['reverted'] > 0 ? 'flash_success' : 'flash_error'] = ($res['emps'] > 0 || $res['reverted'] > 0)
-            ? '↩️ Décision annulée : ' . $res['reverted'] . ' ligne(s) remise(s) comme avant / تراجع عن القرار: رجع ' . $res['reverted'] . ' سطراً كما كان قبله.' . ($res['kept'] ? ' (' . $res['kept'] . ' سطراً عُدّل بعد القرار فبقي كما هو)' : '')
-            : 'Décision introuvable ou déjà annulée / القرار غير موجود أو سبق التراجع عنه.';
-        $decGo('#faDec');
-    }
-}
-
 include __DIR__ . '/../includes/header.php';
 
 // ===== الصفوف =====
@@ -150,7 +110,7 @@ table.fa-table { width:100%; border-collapse:collapse; font-size:13px; }
 .fa-table td.nm a { color:#1F4E5F; text-decoration:none; } .fa-table td.nm a:hover { text-decoration:underline; }
 .fa-table td.nm small { display:block; color:#64748b; font-weight:400; font-size:11.5px; }
 /* 🧹 (2026-12-12 p1) أسماء أصناف هذه الصفحة تبدأ بـfa- فكانت Font Awesome تحقن أيقونة: سطر فارغ بمربّع تحت رأس الجدول (.fa-table) وحرف E/T/C قبل شارة الفئة (.fa-e/.fa-t/.fa-c) */
-table.fa-table::before, .fa-badge::before, .fa-kpi::before, .fa-bar::before, .fa-note::before, .fa-law::before, .fa-filters::before, .fa-wrap::before, .fa-tot::before, .fa-act::before { content:none !important; display:none !important; }
+table.fa-table::before, .fa-table .fa-badge::before, .fa-kpi::before, .fa-bar::before, .fa-note::before, .fa-law::before, .fa-filters::before, .fa-wrap::before, .fa-tot::before, .fa-act::before { content:none !important; display:none !important; }
 /* 📐 (2026-12-12 p1 «الجدول أعرض من الصفحة»): خانات أضيق + الشهر نصّاً «10/2026» خارج التعديل (خانة الشهر تظهر فقط بالصفّ المفتوح للتعديل) ⇒ الجدول ضمن الصفحة والقائمة مثبّتة */
 .fa-table input.amt { width:96px; text-align:center; font-weight:700; direction:ltr; }
 .fa-table input.amt.pc { width:92px; }
@@ -182,25 +142,6 @@ table.fa-table::before, .fa-badge::before, .fa-kpi::before, .fa-bar::before, .fa
 .fa-t { background:#dcfce7; color:#166534; } .fa-c { background:#fee2e2; color:#991b1b; } .fa-e { background:#e0e7ff; color:#3730a3; }
 .fa-tot { font-weight:800; color:#1F4E5F; }
 .fa-note { color:#b45309; font-size:11px; white-space:normal; max-width:120px; }
-/* ⚖️📅 (2026-12-12) بطاقة «قرار جديد ابتداءً من شهر» — خارج ورقة الطباعة */
-.fa-dec { border:1px solid #c7d2fe; background:#f8faff; border-radius:10px; padding:12px 14px; margin:0 0 12px; }
-.fa-dec::before, .fa-dec *[class^="fa-dec"]::before { content:none !important; }
-.fa-dec-h { font-weight:800; color:#1e3a8a; font-size:14.5px; margin-bottom:4px; }
-.fa-dec-x, .fa-dec-n { color:#475569; font-size:12.5px; line-height:1.7; display:block; }
-.fa-dec-f { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin:10px 0 6px; }
-.fa-dec-f > label, .fa-dec-c { display:flex; flex-direction:column; gap:3px; font-size:12.5px; font-weight:700; color:#334155; margin:0; }
-.fa-dec-f input.form-control { width:170px; } .fa-dec-f input.fd-amt { direction:ltr; text-align:center; font-weight:700; }
-.fa-dec-c .school-checks { display:flex; flex-direction:row; flex-wrap:wrap; gap:8px 10px; padding:5px 8px; } .fa-dec-c .school-checks .chk { display:inline-flex; width:auto; border:1px solid #cbd5e1; background:#fff; padding:4px 10px; font-weight:600; align-items:center; gap:6px; margin:0; }
-.fa-dec-c .school-checks .chk:has(input:checked), .fa-dec-c .school-checks .chk:has(input:checked) span { color:#fff !important; }
-.fa-dec-c .school-checks .chk input { width:16px; height:16px; margin:0; } .fa-dec-c .school-checks .chk:has(input:checked) { background:#dbeafe; border-color:#1d4ed8; color:#1e3a8a; }
-.fa-dec-p { border-top:1px dashed #c7d2fe; margin-top:10px; padding-top:10px; }
-.fa-dec-ph { font-weight:700; color:#1e3a8a; margin-bottom:6px; }
-table.fa-dec-t { border-collapse:collapse; font-size:13px; margin:6px 0; background:#fff; max-width:100%; }
-.fa-dec-t th, .fa-dec-t td { border:1px solid #e2e8f0; padding:5px 9px; text-align:center; vertical-align:middle; }
-.fa-dec-t thead th { background:#1F4E5F; color:#fff; } .fa-dec-t tfoot th { background:#eef2ff; }
-.fa-dec-t td.nm { text-align:start; font-weight:700; } .fa-dec-t td.nm small { display:block; font-weight:400; color:#64748b; font-size:11.5px; text-align:left; }
-.fa-dec-t td.rk { color:#b45309; font-size:11.5px; } .fa-dec-t tr.un td { color:#94a3b8; text-decoration:line-through; } .fa-dec-t tr.un td:last-child { text-decoration:none; }
-.fa-dec-b { display:flex; gap:10px; margin-top:8px; } .fa-dec-no { margin:6px 0; font-size:12.5px; color:#475569; } .fa-dec-l { margin-top:12px; } .fa-dec-u { font-size:12px; color:#64748b; }
 .fa-kpis { display:flex; gap:10px; flex-wrap:wrap; margin:0 0 12px; }
 .fa-kpi { flex:1; min-width:150px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:8px 12px; display:flex; gap:10px; align-items:center; }
 .fa-kpi .v { font-size:20px; font-weight:800; color:#1F4E5F; } .fa-kpi .l { font-size:11.5px; color:#64748b; }
@@ -268,105 +209,6 @@ table.fa-dec-t { border-collapse:collapse; font-size:13px; margin:6px 0; backgro
         </form>
 
 <?php if ($hasScope): ?>
-<?php /* ⚖️📅 (2026-12-12 «اذا طلع تعويض عيلة جديد بتاريخ معين» + «لأيّ فئة» + «القديم ما ينمحى») قرار جديد ابتداءً من شهر: معاينة ⇒ اعتماد ⇒ تراجع — خارج ورقة الطباعة */
-        $B = fn(string $fr, string $ar) => '<span class="rl-o-fr">' . $fr . '</span><span class="rl-o-sep"> / </span><span class="rl-o-ar">' . $ar . '</span>';
-        $decP = (isset($_GET['dec']) && is_array($_SESSION['fa_dec'] ?? null) && ($_SESSION['fa_dec']['scope'] ?? '') === $schScope['query'] && ($_SESSION['fa_dec']['sy'] ?? '') === $schoolYear) ? $_SESSION['fa_dec'] : null;
-        $decPlan = $decP ? familyAllowanceDecisionPlan($db, $decP['from'], $decP['child'], $decP['spouse'], $decP['cats'], $scopeSql, $scopeParams) : [];
-        $decList = familyAllowanceDecisionsList($db);
-        $decCatFr = ['titulaire' => 'Titulaires', 'contractuel' => 'Contractuels', 'employe' => 'Employés'];
-        $decKind = ['children' => ['Enfants', 'الأولاد'], 'spouse' => ['Épouse', 'الزوجة']];
-        $decSkip = ['n0' => ['Nombre d’enfants = 0 au dossier — à corriger dans sa fiche', 'عدد الأولاد 0 بملفّه — يُصحَّح من ملفّه'], 'same' => ['Déjà à ce montant', 'على هذا المبلغ أصلاً'],
-            'off' => ['Allocation désactivée dans sa fiche — non concerné', 'الاحتساب مطفأ بملفّه — لا يطلع له تعويض'], 'spw' => ['Conjoint travaille : pas d’allocation épouse', 'الزوج يعمل: لا تعويض زوجة']];
-        $decNote = ['off' => ['compte désactivé dans sa fiche', 'الاحتساب مطفأ بملفّه'], 'spw' => ['conjoint travaille : pas d’allocation épouse', 'الزوج يعمل: لا تعويض زوجة'], 'later' => ['a un changement ultérieur qui prendra le relais', 'عنده تغيير لاحق يسري من شهره']];
-        ?>
-        <div class="fa-dec no-print" id="faDec">
-            <div class="fa-dec-h"><i class="fas fa-scale-balanced"></i> <?= $B('Nouvelle décision d’allocation familiale — à partir d’un mois', 'قرار تعويض عائلي جديد — ابتداءً من شهر') ?></div>
-            <div class="fa-dec-x"><?= $B('Le programme applique le nouveau montant à partir du mois choisi. Les mois précédents gardent l’ancien montant, les mois payés ne changent pas, et chaque décision reste enregistrée ci-dessous.', 'البرنامج يطبّق المبلغ الجديد من الشهر المختار. الأشهر التي قبله تبقى على المبلغ القديم، والأشهر المدفوعة لا تتغيّر، وكل قرار يبقى مسجَّلاً تحت.') ?></div>
-            <form method="POST" class="fa-dec-f no-quicksave" autocomplete="off">
-                <?= csrfField() ?><input type="hidden" name="action" value="dec_preview">
-                <?= $schScope['hidden'] ?><input type="hidden" name="sy" value="<?= e($schoolYear) ?>"><input type="hidden" name="show" value="<?= e($show) ?>"><input type="hidden" name="q" value="<?= e($q) ?>"><input type="hidden" name="cat_set" value="1">
-                <?php foreach ($categories as $c): ?><input type="hidden" name="cat[]" value="<?= e($c) ?>"><?php endforeach; ?>
-                <label><span><?= $B('À partir de', 'ابتداءً من') ?></span><input type="month" name="dfrom" class="form-control" value="<?= e($decP['from'] ?? '') ?>" required></label>
-                <label><span><?= $B('Par enfant (L.L)', 'تعويض الولد الواحد (ل.ل)') ?></span><input type="text" inputmode="numeric" name="dchild" class="form-control fd-amt" value="<?= isset($decP['child']) ? number_format((int)$decP['child']) : '' ?>" placeholder="—"></label>
-                <label><span><?= $B('Épouse (L.L)', 'تعويض الزوجة (ل.ل)') ?></span><input type="text" inputmode="numeric" name="dspouse" class="form-control fd-amt" value="<?= isset($decP['spouse']) ? number_format((int)$decP['spouse']) : '' ?>" placeholder="—"></label>
-                <div class="fa-dec-c"><span><?= $B('Pour quelle catégorie', 'لأيّ فئة') ?></span>
-                    <div class="school-checks">
-                        <label class="chk"><input type="checkbox" id="fdAll" autocomplete="off"> <?= $B('Toutes', 'الكل') ?></label>
-                        <?php foreach ($catLbl as $k => $l): ?><label class="chk"><input type="checkbox" class="fd-cat" autocomplete="off" name="dc[]" value="<?= $k ?>" <?= in_array($k, $decP['cats'] ?? [], true) ? 'checked' : '' ?>> <?= $B($decCatFr[$k], $l) ?></label><?php endforeach; ?>
-                    </div>
-                </div>
-                <button type="submit" class="btn btn-primary"><i class="fas fa-eye"></i> <?= $B('Aperçu', 'معاينة') ?></button>
-            </form>
-            <small class="fa-dec-n"><?= $B('Case vide = ce type n’est pas touché · 0 = arrêt à partir de ce mois · Contractuel : non éligible selon la loi des enseignants — il n’est concerné que si vous cochez sa catégorie.', 'خانة فارغة = هذا النوع لا يُمسّ · 0 = يوقف من هذا الشهر · المتعاقد لا يستحقّ بقانون المعلّمين — لا يشمله القرار إلا إذا اخترتَ فئته.') ?></small>
-<?php if ($decP): $decOk = array_filter($decPlan, fn($p) => $p['skip'] === null); $decNo = array_filter($decPlan, fn($p) => $p['skip'] !== null);
-            $decSumO = array_sum(array_column($decOk, 'old')); $decSumN = array_sum(array_column($decOk, 'new')); $decContr = count(array_filter($decOk, fn($p) => $p['type'] === 'enseignant_contractuel')); ?>
-            <form method="POST" class="fa-dec-p no-quicksave" id="faDecP">
-                <?= csrfField() ?><input type="hidden" name="action" value="dec_apply" id="fdAct">
-                <?= $schScope['hidden'] ?><input type="hidden" name="sy" value="<?= e($schoolYear) ?>"><input type="hidden" name="show" value="<?= e($show) ?>"><input type="hidden" name="q" value="<?= e($q) ?>"><input type="hidden" name="cat_set" value="1">
-                <?php foreach ($categories as $c): ?><input type="hidden" name="cat[]" value="<?= e($c) ?>"><?php endforeach; ?>
-                <div class="fa-dec-ph"><?= $B('Aperçu — rien n’est encore appliqué', 'معاينة — لم يُطبَّق شيء بعد') ?> · <?= $B('à partir de', 'ابتداءً من') ?> <b dir="ltr"><?= e(substr($decP['from'], 5, 2) . '/' . substr($decP['from'], 0, 4)) ?></b>
-                    <?php if ($decP['child'] !== null): ?> · <?= $B('par enfant', 'للولد') ?> <b dir="ltr"><?= number_format((int)$decP['child']) ?></b><?php endif; ?>
-                    <?php if ($decP['spouse'] !== null): ?> · <?= $B('épouse', 'الزوجة') ?> <b dir="ltr"><?= number_format((int)$decP['spouse']) ?></b><?php endif; ?>
-                    · <?= e($schScope['label']) ?></div>
-<?php if ($decContr): ?><div class="alert alert-warning" style="margin:8px 0"><i class="fas fa-triangle-exclamation"></i> <?= $B($decContr . ' ligne(s) de contractuels : selon la loi des enseignants ils ne sont pas éligibles — ils recevront l’allocation parce que vous avez coché leur catégorie. Décochez ceux que vous ne voulez pas.', $decContr . ' سطراً لمتعاقدين: بقانون المعلّمين لا يستحقّون — سيأخذون التعويض لأنّك اخترتَ فئتهم. شيل التشك عمّن لا تريده.') ?></div><?php endif; ?>
-<?php if (!$decOk): ?><div class="alert alert-info" style="margin:8px 0"><?= $B('Personne à modifier avec ces choix.', 'لا أحد يتغيّر عنده شيء بهذا الاختيار.') ?></div><?php else: ?>
-                <table class="fa-dec-t">
-                    <thead><tr><th><input type="checkbox" id="fdChkAll" checked autocomplete="off"></th><th><?= $B('Nom', 'الاسم') ?></th><th><?= $B('Catégorie', 'الفئة') ?></th><?php if ($scopeMulti): ?><th><?= $B('École', 'المدرسة') ?></th><?php endif; ?><th><?= $B('Type', 'النوع') ?></th><th><?= $B('Enfants', 'الأولاد') ?></th><th><?= $B('Avant', 'قبل') ?></th><th><?= $B('Après', 'بعد') ?></th><th><?= $B('Différence / mois', 'الفرق بالشهر') ?></th><th><?= $B('Remarque', 'ملاحظة') ?></th></tr></thead>
-                    <tbody>
-                    <?php foreach ($decOk as $dk => $p): $df = $p['new'] - $p['old']; ?>
-                        <tr><td><input type="checkbox" class="fd-k" name="dk[]" value="<?= e($dk) ?>" checked autocomplete="off"></td>
-                            <td class="nm"><?= e($p['name']) ?><?php if ($p['name_fr'] && $p['name_fr'] !== $p['name']): ?><small dir="ltr"><?= e($p['name_fr']) ?></small><?php endif; ?></td>
-                            <td><span class="fa-badge <?= $typeCls[$p['type']] ?? '' ?>"><?= $B($typeLblFr[$p['type']] ?? '', $typeLbl[$p['type']] ?? '') ?></span></td>
-                            <?php if ($scopeMulti): ?><td style="white-space:normal;font-size:12px"><?= e($p['school']) ?></td><?php endif; ?>
-                            <td><?= $B($decKind[$p['kind']][0], $decKind[$p['kind']][1]) ?></td>
-                            <td dir="ltr"><?= $p['kind'] === 'children' ? '× ' . (int)$p['n'] : '' ?></td>
-                            <td dir="ltr"><?= number_format($p['old']) ?></td><td dir="ltr"><b><?= number_format($p['new']) ?></b></td>
-                            <td dir="ltr"><?= ($df > 0 ? '+' : '') . number_format($df) ?></td>
-                            <td class="rk"><?= implode(' · ', array_map(fn($nk) => $B($decNote[$nk][0], $decNote[$nk][1]), $p['notes'])) ?></td></tr>
-                    <?php endforeach; ?>
-                    </tbody>
-                    <tfoot><tr><th colspan="<?= $scopeMulti ? 6 : 5 ?>" style="text-align:end"><?= $B('Total', 'المجموع') ?> (<?= count($decOk) ?>)</th><th dir="ltr"><?= number_format($decSumO) ?></th><th dir="ltr"><?= number_format($decSumN) ?></th><th dir="ltr"><?= ($decSumN - $decSumO > 0 ? '+' : '') . number_format($decSumN - $decSumO) ?></th><th></th></tr></tfoot>
-                </table>
-<?php endif; ?>
-<?php if ($decNo): ?>
-                <details class="fa-dec-no"><summary><?= $B(count($decNo) . ' ligne(s) non concernée(s)', count($decNo) . ' سطراً لا يشمله القرار') ?></summary>
-                    <ul><?php foreach ($decNo as $p): ?><li><?= e($p['name']) ?> — <?= $B($decKind[$p['kind']][0], $decKind[$p['kind']][1]) ?> : <?= $B($decSkip[$p['skip']][0], $decSkip[$p['skip']][1]) ?></li><?php endforeach; ?></ul></details>
-<?php endif; ?>
-                <div class="fa-dec-b">
-                    <?php if ($decOk): ?><button type="submit" class="btn btn-success" onclick="return confirm('Appliquer la décision aux employés cochés ?\nاعتماد القرار للموظفين المشيَّكين؟')"><i class="fas fa-check"></i> <?= $B('Appliquer la décision', 'اعتماد القرار') ?></button><?php endif; ?>
-                    <button type="submit" class="btn btn-secondary" onclick="document.getElementById('fdAct').value='dec_cancel'"><i class="fas fa-xmark"></i> <?= $B('Annuler', 'إلغاء') ?></button>
-                </div>
-            </form>
-<?php endif; ?>
-<?php if ($decList): ?>
-            <div class="fa-dec-l"><b><i class="fas fa-clock-rotate-left"></i> <?= $B('Décisions enregistrées', 'القرارات المسجَّلة') ?></b>
-                <table class="fa-dec-t">
-                    <thead><tr><th><?= $B('À partir de', 'ابتداءً من') ?></th><th><?= $B('Par enfant', 'للولد الواحد') ?></th><th><?= $B('Épouse', 'الزوجة') ?></th><th><?= $B('Catégorie', 'الفئة') ?></th><th><?= $B('Écoles', 'المدارس') ?></th><th><?= $B('Employés', 'الموظفون') ?></th><th><?= $B('Par / le', 'مَن / متى') ?></th><th></th></tr></thead>
-                    <tbody><?php foreach ($decList as $d): $dCs = array_filter(explode(',', (string)$d['cats'])); ?>
-                        <tr class="<?= $d['undone_at'] ? 'un' : '' ?>"><td dir="ltr"><b><?= e(substr((string)$d['from_month'], 5, 2) . '/' . substr((string)$d['from_month'], 0, 4)) ?></b></td>
-                            <td dir="ltr"><?= $d['child_lbp'] !== null ? number_format((int)$d['child_lbp']) : '—' ?></td><td dir="ltr"><?= $d['spouse_lbp'] !== null ? number_format((int)$d['spouse_lbp']) : '—' ?></td>
-                            <td><?= $B(e(implode(' + ', array_map(fn($c) => $decCatFr[$c] ?? $c, $dCs))), e(implode(' + ', array_map(fn($c) => $catLbl[$c] ?? $c, $dCs)))) ?></td>
-                            <td style="white-space:normal;font-size:12px"><?= e((string)$d['scope_label']) ?></td><td><?= (int)$d['n_emps'] ?></td>
-                            <td style="font-size:12px"><?= e((string)$d['created_by']) ?> · <span dir="ltr"><?= e(date('d/m/Y H:i', strtotime((string)$d['created_at']))) ?></span></td>
-                            <td><?php if ($d['undone_at']): ?><span class="fa-dec-u"><?= $B('Annulée le', 'تُراجِع عنه في') ?> <span dir="ltr"><?= e(date('d/m/Y', strtotime((string)$d['undone_at']))) ?></span></span>
-                                <?php else: ?><form method="POST" class="no-quicksave" style="margin:0" onsubmit="return confirm('Annuler cette décision et remettre chaque employé comme avant ?\nالتراجع عن هذا القرار وإرجاع كل موظف كما كان قبله؟')"><?= csrfField() ?><input type="hidden" name="action" value="dec_undo"><input type="hidden" name="dec_id" value="<?= (int)$d['id'] ?>">
-                                    <?= $schScope['hidden'] ?><input type="hidden" name="sy" value="<?= e($schoolYear) ?>"><input type="hidden" name="show" value="<?= e($show) ?>"><input type="hidden" name="cat_set" value="1"><?php foreach ($categories as $c): ?><input type="hidden" name="cat[]" value="<?= e($c) ?>"><?php endforeach; ?>
-                                    <button type="submit" class="btn btn-sm btn-secondary"><i class="fas fa-rotate-left"></i> <?= $B('Annuler la décision', 'تراجع') ?></button></form><?php endif; ?></td></tr>
-                    <?php endforeach; ?></tbody>
-                </table>
-            </div>
-<?php endif; ?>
-        </div>
-        <script>
-        (function () { var all = document.getElementById('fdAll'), cats = [].slice.call(document.querySelectorAll('.fd-cat'));
-            function sync() { if (all) all.checked = cats.length > 0 && cats.every(function (c) { return c.checked; }); }
-            if (all) all.addEventListener('change', function () { cats.forEach(function (c) { c.checked = all.checked; }); });
-            cats.forEach(function (c) { c.addEventListener('change', sync); }); sync();
-            [].slice.call(document.querySelectorAll('.fd-amt')).forEach(function (i) { i.addEventListener('blur', function () { var v = i.value.replace(/[^\d]/g, ''); i.value = v === '' ? '' : Number(v).toLocaleString('en-US'); }); });
-            var ka = document.getElementById('fdChkAll'); if (ka) ka.addEventListener('change', function () { [].slice.call(document.querySelectorAll('.fd-k')).forEach(function (c) { c.checked = ka.checked; }); });
-        })();
-        </script>
-
         <div class="fa-kpis">
             <div class="fa-kpi"><span><div class="v" id="faShown"><?= count($rows) ?></div><div class="l"><span class="rl-o-fr">Employés affichés</span><span class="rl-o-sep"> / </span><span class="rl-o-ar">موظف ظاهر</span></div></span></div>
             <div class="fa-kpi"><span><div class="v" id="faNWith"><?= $nWith ?></div><div class="l"><span class="rl-o-fr">Avec allocation en vigueur (<?= monthName($refM, 'fr') . ' ' . $refY ?>)</span><span class="rl-o-sep"> / </span><span class="rl-o-ar">عندهم تعويض ساري (<?= monthName($refM, 'ar') . ' ' . $refY ?>)</span></div></span></div>

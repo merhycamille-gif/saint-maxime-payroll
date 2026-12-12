@@ -8174,36 +8174,6 @@ $cPc('page-look', strpos($faPc, 'table.fa-table::before, .fa-table .fa-badge::be
 $hPc = renderPage('pages/family_allowances.php', ['sch' => 'all', 'sy' => currentSchoolYear(), 'cat' => ['titulaire', 'contractuel', 'employe']], []);
 $cPc('render', $noFatal($hPc) && stripos($hPc, 'Warning:') === false && preg_match('/name="fa\[\d+\]\[pc\]"/', $hPc) === 1 && preg_match('/<td class="ch nb[^"]*">× \d+<\/td>/', $hPc) === 1);
 check('🧒× التعويض العائلي: مبلغ الولد الواحد × عدد الأولاد بالملفّ الجماعي كما بملفّ الموظف (مصدر واحد) + شكل الصفحة (2026-12-12 p1)', $okPc, implode(', ', $whyPc));
-// ⚖️📅 (2026-12-12 «اذا طلع تعويض عيلة جديد بتاريخ معين شو العمل» ⇒ «صح» + «لاي فئة: الموظف او الملاك او المتعاقد او الكل» + «التعويض القديم ما ينمحى» + «في بعض موظفين ما بيطلعلون تعويض»):
-//    قرار «ابتداءً من شهر» = سطر تغيير شهري عند كل معنيّ (نفس المصدر، لا مسار حساب جديد) + معاينة بتشك لكل اسم + سجلّ القرارات + تراجع؛
-//    يشمل فقط مَن له تعويض سارٍ؛ المطفأ احتسابه/الزوج العامل/عدد الأولاد 0 لا يشملهم؛ المتعاقد فقط إن اختيرت فئته (family_allowance_force)؛ الخطّة عرض بلا كتابة.
-$okDec = true; $whyDec = [];
-$cDec = function (string $n, bool $ok) use (&$okDec, &$whyDec) { if (!$ok) { $okDec = false; $whyDec[] = $n; } };
-ensureFamilyAllowanceDateColumns();
-$fnDec = (string)file_get_contents($PROJ . '/includes/functions.php'); $faDec = (string)file_get_contents($PROJ . '/pages/family_allowances.php');
-$cDec('install', msaHasCol($db, 'employees', 'family_allowance_force') && (bool)$db->query("SHOW TABLES LIKE 'family_allowance_decisions'")->fetch()
-    && function_exists('familyAllowanceDecisionPlan') && function_exists('familyAllowanceDecisionApply') && function_exists('familyAllowanceDecisionUndo') && function_exists('familyAllowanceDecisionsList'));
-$cDec('eligible', familyAllowanceEligible(['employee_type' => 'enseignant_contractuel']) === false && familyAllowanceEligible(['employee_type' => 'enseignant_contractuel', 'family_allowance_force' => 1]) === true
-    && familyAllowanceEligible(['employee_type' => 'employe']) === true && familyAllowanceEligible(['employee_type' => 'enseignant_titulaire']) === true);
-$cDec('one-source', strpos($fnDec, 'saveFamilyAllowanceChanges($db, $id, array_values($rows));') !== false && strpos($fnDec, "if (isSchoolYearLocked(\$school, \$sy)) { \$out['locked']++; continue; }") !== false
-    && strpos($fnDec, "if ((int)(\$e[\"count_{\$kind}_allowance\"] ?? 1) !== 1) { \$skip = 'off';") !== false && strpos($fnDec, "\$has = \$cur > 0 && !(\$toK !== null && \$toK < \$key) && (!\$contr || \$forced);") !== false);
-$sgDec = fn() => md5(json_encode($db->query("SELECT COUNT(*), COALESCE(SUM(amount_lbp),0), COALESCE(MAX(id),0) FROM family_allowance_changes")->fetch(PDO::FETCH_NUM)) . json_encode($db->query("SELECT COUNT(*), COALESCE(MAX(id),0) FROM family_allowance_decisions")->fetch(PDO::FETCH_NUM)) . $db->query("SELECT COALESCE(SUM(family_allowance_force),0) FROM employees")->fetchColumn());
-$s0Dec = $sgDec();
-$plDec = familyAllowanceDecisionPlan($db, '2027-01', 1234567, 765432, ['titulaire', 'employe']);
-$badDec = 0; foreach ($plDec as $kDec => $pDec) {
-    if ($pDec['type'] === 'enseignant_contractuel') $badDec++;                                                    // فئة غير مختارة لا تدخل
-    if ($pDec['skip'] === null && $pDec['old'] <= 0) $badDec++;                                                     // ملاك/موظف بلا تعويض سارٍ لا يأخذ لحاله
-    if ($pDec['skip'] === null && $pDec['kind'] === 'children' && $pDec['new'] !== 1234567 * $pDec['n']) $badDec++;   // الولد × العدد
-    if ($pDec['skip'] === null && $pDec['kind'] === 'spouse' && $pDec['new'] !== 765432) $badDec++;
-    if ($kDec !== $pDec['id'] . ':' . $pDec['kind']) $badDec++;
-}
-$cDec('plan-rules', $badDec === 0 && familyAllowanceDecisionPlan($db, '2027-01', null, null, ['employe']) === [] && familyAllowanceDecisionPlan($db, '2027-13', 1, 1, ['employe']) === [] && familyAllowanceDecisionPlan($db, '2027-01', 1, 1, []) === []);
-$cDec('plan-readonly', $sgDec() === $s0Dec);
-$cDec('page', strpos($faDec, 'name="action" value="dec_preview"') !== false && strpos($faDec, 'id="fdAct"') !== false && strpos($faDec, 'name="dk[]"') !== false && strpos($faDec, 'value="dec_undo"') !== false
-    && strpos($faDec, 'class="fd-cat"') !== false && strpos($faDec, 'id="fdAll"') !== false && strpos($faDec, "familyAllowanceDecisionApply(\$db, \$dPlan, \$dKeys,") !== false && strpos($faDec, 'class="fa-dec no-print" id="faDec"') !== false);
-$hDec = renderPage('pages/family_allowances.php', ['sch' => 'all', 'sy' => currentSchoolYear(), 'cat' => ['employe']], []);
-$cDec('render', $noFatal($hDec) && stripos($hDec, 'Warning:') === false && strpos($hDec, 'id="faDec"') !== false && strpos($hDec, 'name="dfrom"') !== false);
-check('⚖️📅 قرار تعويض عائلي جديد «ابتداءً من شهر» لفئة مختارة: معاينة ⇒ اعتماد ⇒ تراجع، القديم لا يُمسّ ومَن لا يطلع له تعويض لا يشمله (2026-12-12)', $okDec, implode(', ', $whyDec));
 check('📅💱 التعويض العائلي الشهري (2026-09-24): تغييرات المبلغ خلال السنة (النوع + من شهر + المبلغ الجديد، يبقى حتى التغيير التالي، 0 = يوقف) بملف الموظف وبالملف الجماعي — جدول ذاتي + المصدر الواحد + المنقول/المخالفات — تجربة فعلية مع ترجيع', $ok168, implode(' · ', $why168) ?: 'ok');
 
 /* =====================================================================
