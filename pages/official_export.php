@@ -354,6 +354,19 @@ if ($form === 'cnss_contrib_monthly') {
     $c1 = (int)$a['c']; $n1 = (int)$a['n']; $w1 = $c1 ? (int)round($c1 / cnssTotalFrac($month, $year)) : 0;
     $c2 = (int)$t['c']; $n2 = (int)$t['n']; $w2 = $c2 ? (int)round($c2 / rateFrac('end_of_service_rate', $month, $year, 8.5)) : 0;
     $c3 = (int)$fam['c']; $n3 = (int)$fam['n']; $w3 = $c3 ? (int)round($c3 / rateFrac('family_compensation_rate', $month, $year, 6)) : 0;
+    // ⏪🧾 (12/12/2026 «ورقة جديدة لنفس الشهر») التصريح التكميلي: نفس الورقة ونفس النطاق، والأرقام = فرق هذا الشهر بسبب القانون (&retro=sc:<id>) —
+    //    من نفس سطور صفحة المفعول الرجعي؛ التصريح الأصلي للشهر (بلا &retro) لا يتغيّر. قانون غير موجود/بلا فرق لهذا الشهر ⇒ ورقة بأصفار، لا أرقام الشهر الأصلية.
+    $retro190 = (string)($_GET['retro'] ?? '');
+    if ($retro190 !== '') {
+        require_once __DIR__ . '/../includes/laws_hub.php'; require_once __DIR__ . '/../includes/law_retro.php';
+        $rLaws = lawRetroLaws($db); $rYm = sprintf('%04d-%02d', $year, $month);
+        $r190 = (isset($rLaws[$retro190]) && $rLaws[$retro190]['type'] === 'scale' && in_array($rYm, $rLaws[$retro190]['months'], true))
+            ? lawRetroCnss190(lawRetroRows($db, activeSchoolIds() ?: allActiveSchoolIdsCached(), $retro190), $rYm) : lawRetroCnss190([], $rYm);
+        $c1 = $r190['c1']; $n1 = $r190['n1']; $w1 = $c1 ? (int)round($c1 / cnssTotalFrac($month, $year)) : 0;
+        $c2 = $r190['c2']; $n2 = $r190['n2']; $w2 = $c2 ? (int)round($c2 / rateFrac('end_of_service_rate', $month, $year, 8.5)) : 0;
+        $c3 = $r190['c3']; $n3 = $r190['n3']; $w3 = $c3 ? (int)round($c3 / rateFrac('family_compensation_rate', $month, $year, 6)) : 0;
+        $fpaid = 0;   // التعويضات العائلية المدفوعة لا تتغيّر بقانون السلسلة
+    }
 
     $cells190 = [
         'D8'  => $school['name_ar'] ?? '',
@@ -377,7 +390,7 @@ if ($form === 'cnss_contrib_monthly') {
             'C29' => $n2, 'D29' => $w2, 'P29' => $c2,
             'C37' => $n3, 'D37' => $w3, 'P37' => $c3,
             'P45' => $fpaid,
-        ], $format, 'CNSS_190A_' . $month . '_' . $year, !empty($_GET['inline']) ? 'inline' : 'attachment');
+        ], $format, 'CNSS_190A_' . $month . '_' . $year . ($retro190 !== '' ? '_complementaire' : ''), !empty($_GET['inline']) ? 'inline' : 'attachment');
     }
     // officialTemplateExport يبثّ ويخرج؛ لو رجع false (تحويل PDF غير متاح — أونلاين بلا
     // LibreOffice) → «هيدي PDF مش مظبوطة» (p1 ‏2026-08-21): نفس آلية النماذج الثلاثة —

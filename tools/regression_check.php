@@ -8270,6 +8270,11 @@ $cLh('retro-etat', count($etC) === 1 && $etC[0]['emp'] === 30 && $etC[0]['sch'] 
     && count($etE) === 1 && $etE[0]['total'] === 120 && $etE[0]['num'] === 'C1'
     && count($etT) === 2 && $etT[0]['emp'] === 7 && $etT[0]['sch'] === 0 && $etT[0]['num'] === 'M1' && count($etT1) === 1 && $etT1[0]['emp'] === 9
     && lawRetroEtat($etR, 'autre') === []);
+// 🧾 ورقة الضمان 190A التكميلية = فرق الشهر من نفس السطور (فرع 1 = عن الموظف + على المدرسة · فرع 2 نهاية الخدمة · فرع 3 عائلي)، وشهر آخر لا يدخل
+$r190 = lawRetroCnss190($etR, '2026-10'); $r190b = lawRetroCnss190($etR, '2026-11');
+$oeSrc = (string)file_get_contents($PROJ . '/pages/official_export.php');
+$cLh('retro-190', $r190 === ['n1' => 1, 'c1' => 110, 'n2' => 1, 'c2' => 2, 'n3' => 1, 'c3' => 5] && $r190b === ['n1' => 0, 'c1' => 0, 'n2' => 0, 'c2' => 0, 'n3' => 0, 'c3' => 0]
+    && strpos($oeSrc, 'lawRetroCnss190(lawRetroRows($db, activeSchoolIds() ?: allActiveSchoolIdsCached(), $retro190), $rYm)') !== false);
 $hRt = renderPage('pages/law_retro.php', [], []);
 $cLh('retro-render', strpos($hRt, 'id="rtCard"') !== false && stripos($hRt, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت

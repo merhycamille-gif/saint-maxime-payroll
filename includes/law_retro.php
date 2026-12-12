@@ -218,6 +218,22 @@ function lawRetroEtat(array $rows, string $body, ?string $ym = null): array {
     return $out;
 }
 
+/**
+ * 🧾 أرقام ورقة تصريح الضمان الشهري (CNSS 190A) **التكميلية** لشهر — بقوله 12/12: «ورقة جديدة لنفس الشهر»: نفس الورقة معبّأة بفرق الشهر.
+ * من نفس سطور البطاقة (lawRetroRows): الفرع 1 مرض وأمومة = عن الموظف + على المدرسة · الفرع 2 نهاية الخدمة · الفرع 3 التعويضات العائلية.
+ * يُرجع ['n1','c1','n2','c2','n3','c3'] (عدد الأجراء والاشتراك لكل فرع). الأجور المصرَّحة تُشتقّ بالنموذج كما بالتصريح الأصلي (الاشتراك ÷ النسبة).
+ */
+function lawRetroCnss190(array $rows, string $ym): array {
+    $o = ['n1' => 0, 'c1' => 0, 'n2' => 0, 'c2' => 0, 'n3' => 0, 'c3' => 0]; $e = [1 => [], 2 => [], 3 => []];
+    foreach ($rows as $r) {
+        if (empty($r['d']) || $r['ym'] !== $ym) continue;
+        $v = [1 => (int)($r['d']['cnss'] ?? 0) + (int)($r['d']['s_cnss'] ?? 0), 2 => (int)($r['d']['s_eos'] ?? 0), 3 => (int)($r['d']['s_fam'] ?? 0)];
+        foreach ($v as $k => $x) if ($x !== 0) { $o['c' . $k] += $x; $e[$k][$r['emp_id']] = 1; }
+    }
+    foreach ($e as $k => $ids) $o['n' . $k] = count($ids);
+    return $o;
+}
+
 /** تعليم سطور «مدفوع» أو رفع العلامة — لا يمسّ الرواتب. يُرجع عدد السطور. */
 function lawRetroMark(PDO $db, array $rows, bool $paid, string $who): int {
     lawRetroEnsure(); $n = 0;

@@ -102,6 +102,15 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
             <form method="GET" class="rt-acts no-print no-quicksave"><input type="hidden" name="law" value="<?= e($rtLaw) ?>"><input type="hidden" name="etat" value="<?= e($rtEtat) ?>">
                 <select name="ym"><option value=""><?= $T('Tous les mois', 'كل الأشهر') ?></option><?php foreach ($cur['months'] as $m): ?><option value="<?= e($m) ?>"<?= $m === $rtYm ? ' selected' : '' ?>><?= e($my($m)) ?></option><?php endforeach; ?></select> <button type="submit" class="btn btn-success btn-sm" id="rtEtatGo"><i class="fas fa-eye"></i> <?= $T('Afficher', 'عرض') ?></button>
                 <a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw)) ?>"><i class="fas fa-users"></i> <?= $T('Tous les employés', 'كل الموظفين') ?></a></form>
+            <?php if ($rtEtat === 'cnss' && $et): /* 🧾 ورقة التصريح الشهري نفسها (190A) بأرقام الفرق — ورقة لكل شهر */ ?>
+            <div class="rt-info no-print" id="rt190"><b><?= $T('Déclaration complémentaire CNSS (formulaire 190A du mois, rempli avec la différence) :', 'تصريح الضمان التكميلي (نفس ورقة التصريح الشهري 190A، معبّاية بالفرق):') ?></b><br>
+                <?php foreach (($rtYm !== '' ? [$rtYm] : $cur['months']) as $m): $u190 = BASE_URL . 'pages/official_export.php?form=cnss_contrib_monthly&month=' . (int)substr($m, 5, 2) . '&year=' . (int)substr($m, 0, 4) . '&retro=' . urlencode($rtLaw); ?>
+                <span style="display:inline-flex;gap:6px;align-items:center;margin:6px 0 0 14px"><span dir="ltr" style="font-weight:700"><?= e($my($m)) ?></span>
+                    <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($u190 . '&format=pdf') ?>"><i class="fas fa-print"></i> <?= $T('Imprimer', 'طباعة') ?></a>
+                    <a class="btn btn-success btn-sm" href="<?= e($u190 . '&format=xlsx') ?>"><i class="fas fa-file-excel"></i> Excel</a></span>
+                <?php endforeach; ?>
+                <br><small class="text-muted"><?= $T('La déclaration d’origine du mois n’est pas modifiée. La feuille suit les écoles choisies en haut (un numéro CNSS).', 'التصريح الأصلي للشهر ما بيتغيّر. الورقة بتتبع المدارس المختارة من فوق (رقم ضمان واحد).') ?></small></div>
+            <?php endif; ?>
             <?php if (!$et): ?><p style="font-weight:700"><?= $T('Rien à déclarer pour cet organisme.', 'ما في شي ينصرَّح لهالجهة.') ?></p><?php else: ?>
             <table class="rt-table">
                 <thead><tr><th class="n">#</th><th><?= $T('Nom', 'الاسم') ?></th><th><?= e($etL[1]) ?></th><th><?= $T('Mois', 'الشهر') ?></th><th class="n"><?= $T('Différence de salaire', 'فرق الراتب') ?></th><th class="n"><?= e($etL[2]) ?></th><?php if ($hasSch): ?><th class="n"><?= e($etL[3]) ?></th><th class="n"><?= $T('Total', 'المجموع') ?></th><?php endif; ?></tr></thead>
