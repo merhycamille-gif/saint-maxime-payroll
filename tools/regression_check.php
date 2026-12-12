@@ -8293,6 +8293,13 @@ $cLh('retro-mois', $r190c['c1'] === 110 && lawRetroCnss190($etR, ['2026-11'])['c
     && lawRetroFundExtraMonths(['type' => 'scale', 'engine' => '2027-01']) === [] && lawRetroFundExtraMonths(['type' => 'scale', 'engine' => '2026-10']) === [] && lawRetroFundExtraMonths(['type' => 'transport', 'engine' => '2026-12']) === []
     && count(lawRetroEocSheetRows($eqR, ['2026-11'])) === 1 && lawRetroEocSheetRows($eqR, ['2026-11'])[0]['teacher_q_disc'] === 8 && lawRetroEocSheetRows($eqR, ['2026-11'])[0]['remarks'] === 'فرق 11/2026'
     && strpos($oeSrc, "explode(',', (string)(\$_GET['rm'] ?? ''))") !== false && strpos($epSrc, "explode(',', (string)(\$_GET['rm'] ?? ''))") !== false);
+// 🧾 ر10 التكميلية = ضريبة فرق الأشهر المختارة من نفس السطور (المدفوع = فرق الرواتب · غير الخاضع = الفرق − الخاضع · الصافي = الخاضع · بلا تنزيل عائلي ثانٍ)
+$rxR = [['emp_id' => 1, 'ym' => '2026-10', 'd' => ['gross' => 1000, 'tax_base' => 940, 'tax' => 7]], ['emp_id' => 1, 'ym' => '2026-11', 'd' => ['gross' => 1000, 'tax_base' => 940, 'tax' => 8]],
+        ['emp_id' => 2, 'ym' => '2026-10', 'd' => ['gross' => 500, 'tax_base' => 0, 'tax' => 0]], ['emp_id' => 3, 'ym' => '2026-10', 'd' => null]];
+$rx1 = lawRetroR10($rxR, ['2026-10']); $rx2 = lawRetroR10($rxR, ['2026-10', '2026-11']);
+$cLh('retro-r10', $rx1 === ['paid' => 1000, 'trans' => 0, 'fam' => 0, 'other' => 60, 'tb' => 940, 'fd' => 0, 'net' => 940, 'tax' => 7, 'cnt' => 1]
+    && $rx2['paid'] === 2000 && $rx2['tb'] === 1880 && $rx2['tax'] === 15 && $rx2['cnt'] === 1 && lawRetroR10($rxR, [])['cnt'] === 0
+    && isset(lawRetroSalaryParts()['tax_base']) && strpos($oeSrc, '$Sq = lawRetroR10($rMs ? lawRetroRows($db, activeSchoolIds() ?: allActiveSchoolIdsCached(), $retroR10) : [], $rMs);') !== false);
 $hRt = renderPage('pages/law_retro.php', [], []);
 $cLh('retro-render', strpos($hRt, 'id="rtCard"') !== false && stripos($hRt, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت

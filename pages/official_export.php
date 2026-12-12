@@ -1360,6 +1360,23 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
         $qd = mofQuarterEmpData($db, $rq, $rqy, $empFilter);
         if ($r10Raw) $qd = mofQuarterEmpDataRaw($db, $rq, $rqy, $empFilter);
         $Sq = $qd['sum'];
+        // ⏪🧾 (12/12/2026 «اتفقنا نعمل شهري وبعدين منختار الأشهر») ر10 التكميلية: نفس الورقة والأرقام = ضريبة فرق الشهر/الأشهر المختارة (&retro=sc:<id>&rm=2026-10[,2026-11])
+        //    من نفس سطور صفحة المفعول الرجعي، والفترة على الورقة = من أوّل أوّل شهر مختار لآخر آخر شهر. ر10 الأصلية للفصل (بلا &retro) لا تتغيّر.
+        //    قانون غير موجود / لا شهر صالح ⇒ ورقة بأصفار، لا أرقام الفصل الأصلية.
+        $retroR10 = (string)($_GET['retro'] ?? ''); $retroR10Lbl = '';
+        if ($retroR10 !== '') {
+            require_once __DIR__ . '/../includes/laws_hub.php'; require_once __DIR__ . '/../includes/law_retro.php';
+            $rLaws = lawRetroLaws($db); $rOk = isset($rLaws[$retroR10]) && $rLaws[$retroR10]['type'] === 'scale';
+            $rMs = array_values(array_filter(array_map('trim', explode(',', (string)($_GET['rm'] ?? ''))), fn($x) => $rOk && in_array($x, $rLaws[$retroR10]['months'], true)));
+            sort($rMs);
+            $Sq = lawRetroR10($rMs ? lawRetroRows($db, activeSchoolIds() ?: allActiveSchoolIdsCached(), $retroR10) : [], $rMs);
+            if ($rMs) {
+                $rqy = (int)substr($rMs[0], 0, 4); $rmA = (int)substr($rMs[0], 5, 2); $rmZ = (int)substr(end($rMs), 5, 2); $rq = intdiv($rmA - 1, 3) + 1;
+                $rqM = [$rmA, $rmA, $rmZ]; $rqEndDay[$rq] = (int)date('t', strtotime(end($rMs) . '-01'));
+                $retroR10Lbl = ' — تكميلي (فرق ' . implode(' + ', array_map(fn($x) => substr($x, 5, 2) . '/' . substr($x, 0, 4), $rMs)) . ')';
+            }
+        }
+        $cnt = (int)$Sq['cnt'];
         $cnt = (int)$Sq['cnt'];
         $common = [
             'D5' => $sch['name_ar'] ?? '', 'C6' => $finNum, 'D9' => $prof['trade_name'],
@@ -1389,11 +1406,11 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
         if ($isXlsx) {
             $cells = array_filter($common, function ($v) { return $v !== '' && $v !== null; });
             foreach ($money as $k => $v) { if ($v !== '') $cells[$k] = (int)$v; }
-            mofXlsxServe('mof_r10', $cells, 'R10_' . preg_replace('/[^\p{L}\p{N}_-]+/u', '_', (string)($sch['name_ar'] ?? 'school')) . '_T' . $rq . '_' . $rqy . ($r10Raw ? '_AVANT_REGULARISATION' : ''));
+            mofXlsxServe('mof_r10', $cells, 'R10_' . preg_replace('/[^\p{L}\p{N}_-]+/u', '_', (string)($sch['name_ar'] ?? 'school')) . '_T' . $rq . '_' . $rqy . ($r10Raw ? '_AVANT_REGULARISATION' : '') . ($retroR10 !== '' ? '_COMPLEMENTAIRE' : ''));
         }
         $vals = $common;
         foreach ($money as $k => $v) $vals[$k] = ($v === '' ? '' : $fmt0($v));
-        mofOverlayServe('mof_r10', 'نموذج ر10 — بيان دوري بتأدية الضريبة — الفصل ' . $rq . ' / ' . $rqy . ($r10Raw ? ' — متل ما هي بالرواتب (للمقارنة فقط، ليست للتقديم)' : ''), $vals,
+        mofOverlayServe('mof_r10', 'نموذج ر10 — بيان دوري بتأدية الضريبة — الفصل ' . $rq . ' / ' . $rqy . ($r10Raw ? ' — متل ما هي بالرواتب (للمقارنة فقط، ليست للتقديم)' : '') . $retroR10Lbl, $vals,
             ['D5' => 14, 'E10' => 12, 'E18' => 10, 'J18' => 10, 'C52' => 10, 'K16' => 13, 'N15' => 8]);
     }
 }

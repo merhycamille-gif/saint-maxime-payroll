@@ -64,7 +64,7 @@ function lawRetroLaws(PDO $db): array {
 /** أجزاء الراتب التي يُحسب فرقها بقانون يمسّ الراتب نفسه: [مفتاح العرض => أعمدة الراتب]. */
 function lawRetroSalaryParts(): array {
     return ['base' => ['base_plus_echelon_lbp'], 'gross' => ['base_plus_echelon_lbp', 'extra_lbp', 'prime_fixe_lbp', 'aide_complementaire_lbp'],
-            'cnss' => ['cnss_amount_lbp'], 'eoc' => ['caisse_amount_lbp', 'eoc_grade_lbp'], 'eoc_m' => ['caisse_amount_lbp'], 'eoc_g' => ['eoc_grade_lbp'], 'tax' => ['income_tax_lbp'], 'net' => ['net_salary_lbp'],
+            'cnss' => ['cnss_amount_lbp'], 'eoc' => ['caisse_amount_lbp', 'eoc_grade_lbp'], 'eoc_m' => ['caisse_amount_lbp'], 'eoc_g' => ['eoc_grade_lbp'], 'tax' => ['income_tax_lbp'], 'tax_base' => ['taxable_base_lbp'], 'net' => ['net_salary_lbp'],
             's_cnss' => ['school_cnss_8_lbp'], 's_fam' => ['school_family_comp_6_lbp'], 's_eos' => ['school_end_of_service_8_5_lbp'], 's_eoc' => ['school_eoc_6_lbp']];
 }
 
@@ -278,6 +278,23 @@ function lawRetroEocSheetRows(array $rows, array $yms): array {
     }
     foreach ($by as &$b) { ksort($b['months']); $b['remarks'] = 'فرق ' . implode(' + ', array_map(fn($ym) => substr($ym, 5, 2) . '/' . substr($ym, 0, 4), array_keys($b['months']))); unset($b['months'], $b['first_ym']); } unset($b);
     return array_values($by);
+}
+
+/**
+ * 🧾 أرقام ورقة ر10 (بيان دوري بتأدية الضريبة) **التكميلية** لشهر أو أشهر مختارة — بقوله 12/12: «اتفقنا نعمل شهري وبعدين منختار الأشهر».
+ * نفس مفاتيح مجاميع ر10 الأصلية (mofQuarterEmpDataRaw): paid = فرق الرواتب · other = ما لا يخضع منه (حسم الصندوق) · tb = فرق الخاضع ·
+ * fd = 0 (التنزيل العائلي أُخذ كاملاً بالتصريح الأصلي) · net = tb · tax = فرق الضريبة · cnt = عدد من لهم فرق. من نفس سطور البطاقة (lawRetroRows).
+ */
+function lawRetroR10(array $rows, array $yms): array {
+    $S = ['paid' => 0, 'trans' => 0, 'fam' => 0, 'other' => 0, 'tb' => 0, 'fd' => 0, 'net' => 0, 'tax' => 0, 'cnt' => 0]; $ids = [];
+    foreach ($rows as $r) {
+        if (empty($r['d']) || !in_array($r['ym'], $yms, true)) continue;
+        $g = (int)($r['d']['gross'] ?? 0); $tb = (int)($r['d']['tax_base'] ?? 0); $tx = (int)($r['d']['tax'] ?? 0);
+        if ($tb === 0 && $tx === 0) continue;   // غير خاضع للضريبة بذلك الشهر ⇒ لا يدخل تصريح المالية
+        $S['paid'] += $g; $S['other'] += max(0, $g - $tb); $S['tb'] += $tb; $S['net'] += $tb; $S['tax'] += $tx; $ids[$r['emp_id']] = 1;
+    }
+    $S['cnt'] = count($ids);
+    return $S;
 }
 
 /** تعليم سطور «مدفوع» أو رفع العلامة — لا يمسّ الرواتب. يُرجع عدد السطور. */

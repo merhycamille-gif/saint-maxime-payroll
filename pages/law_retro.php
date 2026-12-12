@@ -120,6 +120,21 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
                 <?php endif; ?>
                 <small class="text-muted"><?= $T('La déclaration d’origine du mois n’est pas modifiée. La feuille suit les écoles choisies en haut (un numéro CNSS).', 'التصريح الأصلي للشهر ما بيتغيّر. الورقة بتتبع المدارس المختارة من فوق (رقم ضمان واحد).') ?></small></div>
             <?php endif; ?>
+            <?php if ($rtEtat === 'tax' && $et): /* 🧾 ورقة ر10 نفسها بضريبة الفرق — ورقة لكل شهر + خيار أشهر مع بعض */
+                $uR = BASE_URL . 'pages/official_export.php?form=mof_r10&retro=' . urlencode($rtLaw); ?>
+            <div class="rt-info no-print" id="rtR10"><b><?= $T('R10 complémentaire (même formulaire R10, rempli avec l’impôt sur la différence) — une feuille par mois :', 'ر10 التكميلية (نفس ورقة ر10، معبّاية بضريبة الفرق) — ورقة لكل شهر:') ?></b><br>
+                <?php foreach ($cur['months'] as $m): ?>
+                <span class="rt-m" style="display:inline-flex;gap:6px;align-items:center;margin:6px 0 0 14px"><span dir="ltr" style="font-weight:700"><?= e($my($m)) ?></span>
+                    <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($uR . '&rm=' . $m) ?>"><i class="fas fa-print"></i> <?= $T('Imprimer', 'طباعة') ?></a>
+                    <a class="btn btn-success btn-sm" href="<?= e($uR . '&rm=' . $m . '&format=xlsx') ?>"><i class="fas fa-file-excel"></i> Excel</a></span>
+                <?php endforeach; ?>
+                <?php if (count($cur['months']) > 1): ?>
+                <div class="rt-combo" data-base="<?= e($uR) ?>" data-fmt="" style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b><?= $T('Ou plusieurs mois sur une seule feuille :', 'أو أشهر مع بعض بورقة وحدة:') ?></b>
+                    <?php foreach ($cur['months'] as $m): ?><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" class="rt-cm" value="<?= e($m) ?>"> <span dir="ltr"><?= e($my($m)) ?></span></label><?php endforeach; ?>
+                    <a class="btn btn-primary btn-sm rt-combo-go" target="_blank" href="#"><i class="fas fa-layer-group"></i> <?= $T('Une feuille pour les mois cochés', 'ورقة وحدة للأشهر المشيَّكة') ?></a></div>
+                <?php endif; ?>
+                <small class="text-muted"><?= $T('Le R10 d’origine du trimestre n’est pas modifié. La feuille suit l’école choisie en haut.', 'ر10 الأصلية للفصل ما بتتغيّر. الورقة بتتبع المدرسة المختارة من فوق.') ?></small></div>
+            <?php endif; ?>
             <?php if ($rtEtat === 'eoc' && $et): /* 🏛️🧾 ورقة البيان المالي الفصلي نفسها بأرقام الفرق — ورقة لكل شهر + خيار أشهر الفصل مع بعض */
                 $rtQ = []; foreach ($rtMs as $m) { $qy = (int)substr($m, 0, 4); $qm = (int)substr($m, 5, 2); $rtQ[$qm >= 10 ? ($qy + 1) . '01' : $qy . '0' . (intdiv($qm - 1, 3) + 2)][] = $m; } ?>
             <div class="rt-info no-print" id="rtEocSheet"><b><?= $T('État financier complémentaire de la Caisse (même feuille trimestrielle, remplie avec la différence) — une feuille par mois :', 'بيان الصندوق المالي التكميلي (نفس ورقة البيان المالي الفصلي، معبّاية بالفرق) — ورقة لكل شهر:') ?></b>
