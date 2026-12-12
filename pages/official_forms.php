@@ -707,6 +707,16 @@ if ($form === 'tax_r6'):
                     <input type="number" name="fy" class="form-control" value="<?= $fy ?>" min="2000" max="2100" onchange="this.form.submit()">
                 </div>
             </form>
+            <?php /* 📅🧾 (12/12/2026 «الفرق او المفعول الرجعي بيضل انا خياري») خياره: مشيَّكة = الفرق ينضاف للورقة السنوية؛ بلا تشييك = كما هي. تظهر فقط إن وُجد قانون له مفعول رجعي */
+            require_once __DIR__ . '/../includes/laws_hub.php'; require_once __DIR__ . '/../includes/law_retro.php';
+            $mofRetroHas = false; try { foreach (lawRetroLaws($db) as $rl) foreach ($rl['months'] as $rm) if ((int)substr($rm, 0, 4) === (int)$fy) { $mofRetroHas = true; break 2; } } catch (Throwable $e) {}
+            if ($mofRetroHas): ?>
+            <label class="mof-retro-opt" style="display:flex;gap:8px;align-items:center;margin:0 0 12px;padding:10px 14px;border-radius:12px;background:#fff7ed;border:1px solid #fdba74;font-weight:700;cursor:pointer">
+                <input type="checkbox" id="mofRetroChk" style="width:20px;height:20px"> <span>Ajouter la différence rétroactive / <bdi>ضمّ فرق المفعول الرجعي (بخيارك)</bdi></span></label>
+            <script>document.addEventListener('DOMContentLoaded', function () { var c = document.getElementById('mofRetroChk'); if (!c) return;
+                c.addEventListener('change', function () { document.querySelectorAll('a[href*="form=mof_r5"], a[href*="form=mof_r6"]').forEach(function (a) {
+                    if (/[?&]check=1/.test(a.getAttribute('href'))) return; var h = a.getAttribute('href').replace(/&retro=1/, ''); a.setAttribute('href', c.checked ? h.replace(/(fy=\d+)/, '$1&retro=1') : h); }); }); });</script>
+            <?php endif; ?>
             <div style="display:flex;gap:12px;flex-wrap:wrap">
                 <a class="btn btn-danger btn-lg" href="<?= e($exp6) ?>" target="_blank"><i class="fas fa-print"></i> Formulaire officiel R6 (PDF) / <bdi>النموذج الرسمي ر6</bdi></a>
                 <a class="btn btn-success btn-lg" href="<?= e($exp6) ?>&format=xlsx"><i class="fas fa-file-excel"></i> Excel officiel rempli / <bdi>Excel رسمي (معبّى)</bdi></a>
@@ -921,6 +931,16 @@ elseif ($form === 'tax_r5'):
                     <input type="number" name="fy" class="form-control" value="<?= $fy ?>" min="2000" max="2100" onchange="this.form.submit()"></div>
             </form>
             <?= mofProfileBox($school) ?>
+            <?php /* 📅🧾 (12/12/2026 «الفرق او المفعول الرجعي بيضل انا خياري») خياره: مشيَّكة = الفرق ينضاف للورقة السنوية؛ بلا تشييك = كما هي. تظهر فقط إن وُجد قانون له مفعول رجعي */
+            require_once __DIR__ . '/../includes/laws_hub.php'; require_once __DIR__ . '/../includes/law_retro.php';
+            $mofRetroHas = false; try { foreach (lawRetroLaws($db) as $rl) foreach ($rl['months'] as $rm) if ((int)substr($rm, 0, 4) === (int)$fy) { $mofRetroHas = true; break 2; } } catch (Throwable $e) {}
+            if ($mofRetroHas): ?>
+            <label class="mof-retro-opt" style="display:flex;gap:8px;align-items:center;margin:0 0 12px;padding:10px 14px;border-radius:12px;background:#fff7ed;border:1px solid #fdba74;font-weight:700;cursor:pointer">
+                <input type="checkbox" id="mofRetroChk" style="width:20px;height:20px"> <span>Ajouter la différence rétroactive / <bdi>ضمّ فرق المفعول الرجعي (بخيارك)</bdi></span></label>
+            <script>document.addEventListener('DOMContentLoaded', function () { var c = document.getElementById('mofRetroChk'); if (!c) return;
+                c.addEventListener('change', function () { document.querySelectorAll('a[href*="form=mof_r5"], a[href*="form=mof_r6"]').forEach(function (a) {
+                    if (/[?&]check=1/.test(a.getAttribute('href'))) return; var h = a.getAttribute('href').replace(/&retro=1/, ''); a.setAttribute('href', c.checked ? h.replace(/(fy=\d+)/, '$1&retro=1') : h); }); }); });</script>
+            <?php endif; ?>
             <div class="btn-grid"><?php /* 📐 (2026-10-01 «رتّب الكبسات بكل البرنامج»): شبكة أزرار متساوية بدل رصّ على 3 أسطر */ ?>
                 <a class="btn btn-danger btn-lg" href="<?= e($exp5) ?>" target="_blank"><i class="fas fa-print"></i> Formulaire officiel R5 (PDF) / <bdi>النموذج الرسمي ر5</bdi></a>
                 <a class="btn btn-success btn-lg" href="<?= e($exp5) ?>&format=xlsx"><i class="fas fa-file-excel"></i> Excel officiel rempli / <bdi>Excel رسمي (معبّى)</bdi></a>

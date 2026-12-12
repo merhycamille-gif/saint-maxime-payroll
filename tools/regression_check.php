@@ -8300,6 +8300,12 @@ $rx1 = lawRetroR10($rxR, ['2026-10']); $rx2 = lawRetroR10($rxR, ['2026-10', '202
 $cLh('retro-r10', $rx1 === ['paid' => 1000, 'trans' => 0, 'fam' => 0, 'other' => 60, 'tb' => 940, 'fd' => 0, 'net' => 940, 'tax' => 7, 'cnt' => 1]
     && $rx2['paid'] === 2000 && $rx2['tb'] === 1880 && $rx2['tax'] === 15 && $rx2['cnt'] === 1 && lawRetroR10($rxR, [])['cnt'] === 0
     && isset(lawRetroSalaryParts()['tax_base']) && strpos($oeSrc, '$Sq = lawRetroR10($rMs ? lawRetroRows($db, activeSchoolIds() ?: allActiveSchoolIdsCached(), $retroR10) : [], $rMs);') !== false);
+// 📅🧾 «الفرق او المفعول الرجعي بيضل انا خياري»: التصريح السنوي يضمّ الفرق فقط بـ&retro=1 (خيار)، من مصدر واحد (lawRetroYearAdd)، وبلا الخيار لا يتغيّر
+$fnSrcRt = (string)file_get_contents($PROJ . '/includes/functions.php'); $ofSrcRt = (string)file_get_contents($PROJ . '/pages/official_forms.php');
+$cLh('retro-annuel', function_exists('lawRetroYearAdd') && empty($GLOBALS['msa_mof_retro'])
+    && strpos($fnSrcRt, "if (!empty(\$GLOBALS['msa_mof_retro'])) {") !== false && substr_count($fnSrcRt, 'lawRetroYearAdd(') === 1
+    && strpos($oeSrc, "\$mofRetroOn = \$form !== 'mof_r10' && ((\$_GET['retro'] ?? '') === '1');") !== false
+    && substr_count($ofSrcRt, 'id="mofRetroChk"') === 2 && strpos($ofSrcRt, 'if ($mofRetroHas): ?>') !== false);
 $hRt = renderPage('pages/law_retro.php', [], []);
 $cLh('retro-render', strpos($hRt, 'id="rtCard"') !== false && stripos($hRt, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت

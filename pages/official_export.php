@@ -813,6 +813,7 @@ function mofXlsxServe($tplKey, array $cells, $fname, $checkbox = 0) {
 }
 
 if ($form === 'mof_r567') {
+    if (($_GET['retro'] ?? '') === '1') $GLOBALS['msa_mof_retro'] = 1;   // 📅🧾 خياره: ضمّ فرق المفعول الرجعي للتصريح السنوي
     /* 📤 ملف الوزارة السنوي R567 («منبعت للدولة نهاية كل سنة ملف فيه ر5 ور6 ور7» —
      * 2026-08-23): قالب الوزارة الرسمي بالماكرو (ملف المستخدم R567.xlsm نفسه مفرَّغاً،
      * assets/templates/mof_r567.xlsm) يُعبَّأ بثلاث أوراقه — R5 إجمالي السنة، R6 صف لكل
@@ -1179,6 +1180,10 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
     $fy = (int)($_GET['fy'] ?? 0);
     if ($fy < 2000 || $fy > 2100) $fy = mofDefaultFy();   // 📅 السنة المختارة من فوق
     $isXlsx = (($_GET['format'] ?? '') === 'xlsx');
+    // 📅🧾 (12/12/2026 «بيضل انا خياري») ر5/ر6 السنويان: &retro=1 = ضمّ فرق المفعول الرجعي لسنة استحقاقه؛ بلا الخيار الورقة كما هي. (ر10 له &retro=sc:… الخاصّ به)
+    $mofRetroOn = $form !== 'mof_r10' && (($_GET['retro'] ?? '') === '1');
+    if ($mofRetroOn) $GLOBALS['msa_mof_retro'] = 1;
+    $mofRetroLbl = $mofRetroOn ? ' — مع فرق المفعول الرجعي' : '';
 
     if ($form === 'mof_r6') {
         // ===== ر6: كشف سنوي إفرادي لموظف واحد عن سنة ميلادية =====
@@ -1202,6 +1207,12 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
               AND (base_plus_echelon_lbp > 0 OR net_salary_lbp > 0 OR total_due_lbp > 0)");
         $ag->execute([$empId, $fy]);
         $a = $ag->fetch() ?: [];
+        if ($mofRetroOn && (int)($a['mcnt'] ?? 0)) {   // نفس المصدر (lawRetroYearAdd) كصفّه بر5/ملف الوزارة
+            require_once __DIR__ . '/../includes/laws_hub.php'; require_once __DIR__ . '/../includes/law_retro.php';
+            $old6 = $GLOBALS['msa_school_override'] ?? null; $GLOBALS['msa_school_override'] = [(int)$emp['school_id']];
+            try { $rx6 = lawRetroYearAdd($db, (int)$fy, $empId)[$empId] ?? null; } finally { if ($old6 === null) unset($GLOBALS['msa_school_override']); else $GLOBALS['msa_school_override'] = $old6; }
+            if ($rx6) { $a['base'] += $rx6['base']; $a['extraw'] += $rx6['extraw']; $a['family'] += $rx6['fam']; $a['transport'] += $rx6['trans']; $a['other'] += $rx6['other']; $a['taxable'] += $rx6['tb']; $a['tax'] += $rx6['tax']; }
+        }
         $base = (int)($a['base'] ?? 0); $extraW = (int)($a['extraw'] ?? 0); $aide = (int)($a['aide'] ?? 0);
         $family = (int)($a['family'] ?? 0); $trans = (int)($a['transport'] ?? 0); $other = (int)($a['other'] ?? 0);
         $tbSum = (int)($a['taxable'] ?? 0); $tax = (int)($a['tax'] ?? 0); $mcnt = (int)($a['mcnt'] ?? 0);
@@ -1268,14 +1279,14 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
             $cells['E13'] = $to ? $serial($to) : '';
             foreach ($money as $k => $v) $cells[$k] = ($v === '' ? '' : (int)$v);
             $cells = array_filter($cells, function ($v) { return $v !== '' && $v !== null; });
-            mofXlsxServe('mof_r6', $cells, 'R6_' . preg_replace('/[^\p{L}\p{N}_-]+/u', '_', $nm) . '_' . $fy, $marBox);
+            mofXlsxServe('mof_r6', $cells, 'R6_' . preg_replace('/[^\p{L}\p{N}_-]+/u', '_', $nm) . '_' . $fy . ($mofRetroOn ? '_AVEC_RETROACTIF' : ''), $marBox);
         }
         $vals = $common;
         $vals[['CB_single', 'CB_married', 'CB_widow', 'CB_divorced'][$marBox - 1]] = '×';
         $vals['C13'] = $from ? date('d/m/Y', strtotime($from)) : '';
         $vals['E13'] = $to ? date('d/m/Y', strtotime($to)) : '';
         foreach ($money as $k => $v) $vals[$k] = ($v === '' ? '' : $fmt2($v));
-        mofOverlayServe('mof_r6', 'نموذج ر6 — كشف سنوي إفرادي ' . $fy, $vals, ['D5' => 24, 'G10' => 7]);
+        mofOverlayServe('mof_r6', 'نموذج ر6 — كشف سنوي إفرادي ' . $fy . $mofRetroLbl, $vals, ['D5' => 24, 'G10' => 7]);
     }
 
     // ===== ر5 (سنوي) / ر10 (فصلي) — مستوى المؤسسة =====
@@ -1331,13 +1342,13 @@ if (in_array($form, ['mof_r5', 'mof_r10', 'mof_r6'], true)) {
             $cells['H6'] = $serial($fy . '-01-01'); $cells['H8'] = $serial($fy . '-01-01');
             foreach ($money as $k => $v) { if ($v !== '') $cells[$k] = (int)$v; }
             foreach ($perDates5 as $k => $v) $cells[$k] = date('d/m/Y', strtotime($v));
-            mofXlsxServe('mof_r5', $cells, 'R5_' . preg_replace('/[^\p{L}\p{N}_-]+/u', '_', (string)($sch['name_ar'] ?? 'school')) . '_' . $fy);
+            mofXlsxServe('mof_r5', $cells, 'R5_' . preg_replace('/[^\p{L}\p{N}_-]+/u', '_', (string)($sch['name_ar'] ?? 'school')) . '_' . $fy . ($mofRetroOn ? '_AVEC_RETROACTIF' : ''));
         }
         $vals = $common;
         $vals['H6'] = '01/01/' . $fy; $vals['H8'] = '01/01/' . $fy;
         foreach ($money as $k => $v) $vals[$k] = ($v === '' ? '' : $fmt2($v));
         foreach ($perDates5 as $k => $v) $vals[$k] = date('d/m/Y', strtotime($v));
-        mofOverlayServe('mof_r5', 'نموذج ر5 — تصريح سنوي عن ضريبة الرواتب ' . $fy, $vals,
+        mofOverlayServe('mof_r5', 'نموذج ر5 — تصريح سنوي عن ضريبة الرواتب ' . $fy . $mofRetroLbl, $vals,
             ['D6' => 19, 'C22' => 12, 'H22' => 12, 'C53' => 12, 'E20' => 13, 'K20' => 10, 'C24' => 9, 'E24' => 9, 'H24' => 9, 'J24' => 8]);
     }
 

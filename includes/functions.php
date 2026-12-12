@@ -6644,6 +6644,13 @@ function mofYearEmpData($db, $fy, $empFilter) {
             $agQ->execute([(int)$emp2['id'], $fy]);
             $a2 = $agQ->fetch() ?: [];
             if (!(int)($a2['mcnt'] ?? 0)) continue;
+            // 📅🧾 (12/12/2026 «الفرق او المفعول الرجعي بيضل انا خياري») بخياره فقط (&retro=1 ⇒ $GLOBALS['msa_mof_retro']): فرق المفعول الرجعي لسنة استحقاقه ينضاف لمجاميع الموظف
+            //    قبل التنزيل والضريبة السنوية ⇒ ر5 = مجموع صفوف ر6 يبقى صحيحاً. بلا الخيار لا يتغيّر حرف.
+            if (!empty($GLOBALS['msa_mof_retro'])) {
+                require_once __DIR__ . '/laws_hub.php'; require_once __DIR__ . '/law_retro.php';
+                $rx2 = lawRetroYearAdd($db, (int)$fy)[(int)$emp2['id']] ?? null;
+                if ($rx2) { $a2['base'] += $rx2['base']; $a2['extraw'] += $rx2['extraw']; $a2['family'] += $rx2['fam']; $a2['trans'] += $rx2['trans']; $a2['other'] += $rx2['other']; $a2['tb'] += $rx2['tb']; $a2['tax'] += $rx2['tax']; }
+            }
             $isMar2 = strpos((string)($emp2['social_status'] ?? ''), 'marie') === 0;
             $fda2 = familyDeductionAnnual($emp2['social_status'] ?? '', $emp2['spouse_works'] ?? 0,
                 $emp2['apply_family_deduction'] ?? 1, $fy . '-01-01',

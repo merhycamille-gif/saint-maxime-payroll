@@ -297,6 +297,30 @@ function lawRetroR10(array $rows, array $yms): array {
     return $S;
 }
 
+/**
+ * 📅🧾 فرق المفعول الرجعي لكل موظف عن سنة ميلادية — للتصريح السنوي (ر5/ر6/ملف R567) **بخياره فقط**
+ * (12/12/2026: «الفرق او المفعول الرجعي بيضل انا خياري» ⇒ كبسة على الورقة السنوية: مشيَّكة = الفرق ينضاف، بلا تشييك = الورقة كما هي).
+ * الفرق يُحسب على سنة استحقاقه («بيندفع عن 2026»). من نفس سطور صفحة المفعول الرجعي (lawRetroRows) — لا يكتب شيئاً.
+ * يعيد [emp_id => ['base','extraw','fam','trans','other','tb','tax']] بنفس أعمدة المصدر السنوي (mofYearEmpData).
+ */
+function lawRetroYearAdd(PDO $db, int $fy, ?int $empId = null): array {
+    static $memo = []; $ids = activeSchoolIds() ?: allActiveSchoolIdsCached();
+    $mk = $fy . '|' . (int)$empId . '|' . implode('-', (array)$ids);
+    if (isset($memo[$mk])) return $memo[$mk];
+    $out = [];
+    foreach (lawRetroRows($db, (array)$ids, null, $empId) as $r) {
+        if ((int)substr($r['ym'], 0, 4) !== $fy) continue;
+        $o = $out[$r['emp_id']] ?? ['base' => 0, 'extraw' => 0, 'fam' => 0, 'trans' => 0, 'other' => 0, 'tb' => 0, 'tax' => 0];
+        if ($r['kind'] === 'salary') {
+            $d = $r['d'] ?? []; if (!$d) continue;
+            $o['base'] += (int)$d['base']; $o['extraw'] += (int)$d['gross'] - (int)$d['base']; $o['other'] += (int)$d['eoc']; $o['tb'] += (int)($d['tax_base'] ?? 0); $o['tax'] += (int)$d['tax'];
+        } elseif ($r['kind'] === 'transport') $o['trans'] += (int)$r['diff'];
+        else $o['fam'] += (int)$r['diff'];
+        $out[$r['emp_id']] = $o;
+    }
+    return $memo[$mk] = $out;
+}
+
 /** تعليم سطور «مدفوع» أو رفع العلامة — لا يمسّ الرواتب. يُرجع عدد السطور. */
 function lawRetroMark(PDO $db, array $rows, bool $paid, string $who): int {
     lawRetroEnsure(); $n = 0;
