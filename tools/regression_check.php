@@ -8341,7 +8341,7 @@ if (count($two172) === 2) {
         && preg_match('/name="sch\[\]" value="' . $sa172 . '" checked/', $hA) === 1 && strpos($hA, 'name="sch_all" value="1" checked') === false);
     $c172('fa-two-schools=sum', $noFatal($hAB) && $rowsOf($hAB) === (int)$two172[$sa172] + (int)$two172[$sb172] && strpos($hAB, 'École / المدرسة</th>') !== false
         && substr_count($hAB, '<input type="hidden" name="sch[]" value="') === 2 && preg_match('/النطاق: [^·]+ \+ [^·]+ ·/u', $hAB) === 1);
-    $c172('fa-all', $noFatal($hAll) && strpos($hAll, 'name="sch_all" value="1" checked') !== false && strpos($hAll, 'النطاق: كل المدارس') !== false && $rowsOf($hAll) >= $rowsOf($hAB));
+    $c172('fa-all', $noFatal($hAll) && strpos($hAll, 'name="sch_all" value="1" checked') !== false && preg_match('/النطاق: (?:<\/span>)?كل المدارس/u', $hAll) === 1 /* 2026-12-12: «Portée / النطاق» صار بلغتين (rl-o-fr / rl-o-ar) */ && $rowsOf($hAll) >= $rowsOf($hAB));
     $hB1 = renderPage('pages/bulk_allowances.php', ['sch' => [$sa172], 'sy' => $sy172], []);
     $hB2 = renderPage('pages/bulk_allowances.php', ['sch' => [$sa172, $sb172], 'sy' => $sy172], []);
     $c172('ba-one-school', $noFatal($hB1) && strpos($hB1, 'excel_salaries.php?sch=' . $sa172) !== false && strpos($hB1, 'id="baOnePct"') !== false
