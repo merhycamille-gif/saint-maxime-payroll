@@ -46,7 +46,7 @@
     DICT['كلفة المؤسسة الإجمالية'] = 'Coût total de l’établissement'; DICT['للعام الدراسي'] = 'année scolaire'; DICT['كشف الفروقات'] = 'État des différences'; DICT['مقابل'] = 'vs';
     DICT['إحصاءات الموظفين'] = 'Statistiques des employés'; DICT['معلومات عامة عن الموظفين'] = 'Informations générales sur les employés'; DICT['كل السنين'] = 'Toutes les années';
     DICT['درجة عادية واستثنائية'] = 'Échelon ordinaire et exceptionnel'; DICT['الضمان الاجتماعي'] = 'Sécurité sociale'; DICT['تعويض عائلي'] = 'Allocation familiale'; DICT['مجموع المدفوعات'] = 'Total des paiements'; DICT['توقيع الموظف'] = 'Signature de l’employé';
-    DICT['الساري'] = 'En vigueur'; DICT['إلى صندوق التعويضات'] = 'à la Caisse des indemnités'; DICT['إلى'] = 'à'; DICT['من'] = 'de';
+    DICT['إلى صندوق التعويضات'] = 'à la Caisse des indemnités'; DICT['إلى'] = 'à'; DICT['من'] = 'de';
     DICT['ر.الضمان'] = 'N° CNSS'; DICT['ر.المالية'] = 'N° Finances'; DICT['ر.الصندوق'] = 'N° Caisse'; DICT['المجاميع السنوية'] = 'Totaux annuels'; DICT['لكل مدرسة ولكل بند'] = 'par école et par rubrique';
     DICT['صدر بتاريخ'] = 'Émis le'; DICT['الراتب يشمل'] = 'Salaire inclut'; DICT['سعر الصرف المعتمد'] = 'Taux de change adopté'; DICT['الراتب بعد التدرّج لأصحاب النسبة بالسعر الرسمي'] = 'Salaire après échelon (pourcentage) au taux officiel';
     function kind(s) { s = s.trim(); if (!s) return null; if (AR.test(s)) return 'ar'; if (LA.test(s)) return 'fr'; return null; }
@@ -60,7 +60,7 @@
                 if (!kl || !kr || kl === kr) continue;
                 var strict = (kl === 'fr' ? !AR.test(L) && !LA.test(R) : !AR.test(R) && !LA.test(L));
                 if (pass === 0 && !strict) continue;
-                var suf = ''; var mm = /(\s*[:：(\[«]\s*)$/.exec(R); if (mm) { suf = mm[1]; R = R.slice(0, -mm[1].length); } // (2026-12-12) قوس فتح بآخر النصّ «Total / المجموع (» يبقى ظاهراً باللغتين (كان يطلع «Total1 employé)»)
+                var suf = ''; var mm = /([:：]\s*)$/.exec(R); if (mm) { suf = mm[1]; R = R.slice(0, -mm[1].length); }
                 return kl === 'fr' ? { fr: L, ar: R, suf: suf } : { fr: R, ar: L, suf: suf };
             }
         }
