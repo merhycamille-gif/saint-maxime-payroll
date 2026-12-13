@@ -5658,9 +5658,22 @@ check('صفحة فتح السنة مرتّبة (2026-09-12 «واضحة ومش �
  *      (lawshift لغير المعدَّلين فقط + grades2 + transport_restore) عبر heal_tick.
  * =================================================================== */
 $pc109 = (string)file_get_contents($PROJ . '/includes/payroll_calculator.php'); $fn109 = (string)file_get_contents($PROJ . '/includes/functions.php');
-check('4+4+2: نصف تقديم التدرّج عند mAY+1 بالمصدر (لا mAY+3)',
-      strpos($pc109, "\$compYear = \$mAY + 1;") !== false && strpos($pc109, "\$compYear . '-10-01', 'type' => 'ordinary', 'delta' => 0.5, 'comp' => true") !== false
+// ⚖️ (قراره 2026-12-13): القانون = بعد انتهاء العشرة (mAY+3) ابتداءً من 1/10/2027؛ ما أُعطي قبل (دخول الملاك حتى 2025، mAY+1) يبقى ويكمل منه.
+check('4+4+2: تقديم التدرّج من المصدر الواحد legalAdvanceYear — دخول حتى 2025 = +1 (يبقى)، دخول 2026 وطالع = +3 (القانون من 1/10/2027)',
+      function_exists('legalAdvanceYear') && legalAdvanceYear(2023) === 2024 && legalAdvanceYear(2024) === 2025 && legalAdvanceYear(2025) === 2026
+      && legalAdvanceYear(2026) === 2029 && legalAdvanceYear(2027) === 2030
+      && strpos($pc109, "\$compYear = legalAdvanceYear(\$mAY);") !== false && strpos($pc109, "\$compYear . '-10-01', 'type' => 'ordinary', 'delta' => 0.5, 'comp' => true") !== false
       && strpos($pc109, "\$lastBatchYear") === false);
+// حساب حيّ (dryRun) على أيّ ملاك دخل 1/10/2026: بنهاية 2027-2028 العادي = الفورية + 0.5 (بلا تقديم)، وبنهاية 2029-2030 = الفورية + 2 (التقديم نزل 1/10/2029)
+$n109 = $db->query("SELECT e.id, COALESCE(d.gets_immediate_grade, 1) gi FROM employees e LEFT JOIN diploma_starting_grades d ON d.diploma_code = e.diploma
+                    WHERE e.employee_type = 'enseignant_titulaire' AND e.is_deleted = 0 AND e.titularization_date = '2026-10-01' ORDER BY e.id LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+if ($n109) {
+    try { $e1 = buildLegalGradeHistory((int)$n109['id'], '2028-09-30', true); $e2 = buildLegalGradeHistory((int)$n109['id'], '2030-09-30', true); $why109b = '#' . $n109['id'] . ' ord2728=' . $e1['ordinary'] . ' ord2930=' . $e2['ordinary']; }
+    catch (Throwable $e) { $e1 = $e2 = null; $why109b = $e->getMessage(); }
+    $i109 = ((int)$n109['gi'] === 0) ? 0.0 : 1.0;
+    check('4+4+2 (حساب حيّ): ملاك 1/10/2026 — التقديم بعد العشرة (1/10/2029) لا قبلها',
+          $e1 && $e2 && abs((float)$e1['ordinary'] - ($i109 + 0.5)) < 0.01 && abs((float)$e2['ordinary'] - ($i109 + 2.0)) < 0.01, $why109b);
+} else check('4+4+2 (حساب حيّ): ملاك 1/10/2026', true, 'لا عيّنة محلياً — تخطٍّ');
 // حساب حيّ (dryRun) على ماريا الياس حليحل 1651 إن وُجدت محلياً بنفس معطياتها (إجازة جامعية، درجة دخول 6، ملاك 1/10/2024):
 // تشرين 2024 +1 → 7، كانون 2025 +4 → 11، تشرين 2025 +0.5+0.5 → 12، كانون 2026 +4 → 16 (كشفه: 16 لا 15.5)؛ بنهاية 2026-2027: تشرين 2026 +0.5 → 16.5، كانون 2027 +2 → 18.5
 $m109 = $db->query("SELECT id, diploma, starting_grade, titularization_date, employee_type FROM employees WHERE id = 1651 AND is_deleted = 0")->fetch(PDO::FETCH_ASSOC);
