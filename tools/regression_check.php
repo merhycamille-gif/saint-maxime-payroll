@@ -8254,6 +8254,8 @@ $cLh('two-dates', function_exists('lawEngineFromYm') && lawEngineFromYm('2026-10
 // القراءة تُنظَّف لشكل واحد (فئات معروفة فقط، تاريخ صالح أو فارغ)
 $lhNz = lawsHubNormalize(['type' => 'transport', 'date_effet' => '1 mars', 'transport_jour' => '550,000', 'categories' => ['employe', 'xx'], 'alloc_enfant' => -5]);
 $cLh('normalize', $lhNz['date_effet'] === '' && $lhNz['transport_jour'] === 550000 && $lhNz['categories'] === ['employe'] && $lhNz['alloc_enfant'] === 5);
+// 📅 14/12/2026 تاريخ الصدور يُقرأ من الورقة: تاريخ حقيقي غير مستقبلي فقط، وإلا فارغ
+$cLh('normalize-parution', ($lhNz['date_parution'] ?? null) === '' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2026-11-18'])['date_parution'] === '2026-11-18' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2026-02-31'])['date_parution'] === '' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2999-01-01'])['date_parution'] === '');
 // ⏪ (12/12 «صفحة مستقلة للمفعول الرجعي… قديش كان وقديش صار وقديش الفرق») قراءة فقط للرواتب؛ الكتابة الوحيدة = علامة «دُفع الفرق»
 require_once $PROJ . '/includes/law_retro.php';
 $rtSrc = (string)file_get_contents($PROJ . '/includes/law_retro.php'); $rtPg = (string)file_get_contents($PROJ . '/pages/law_retro.php');

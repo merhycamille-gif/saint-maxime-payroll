@@ -232,7 +232,8 @@ Transcribe only what is printed. Never complete a figure from memory, from earli
 
 What to return:
 - type: what the page sets. "transport" = the daily transport allowance (بدل النقل اليومي). "allocations_familiales" = the family allowance paid per child and/or for the spouse (التعويض العائلي / التعويضات العائلية). "bareme_impot" = the income-tax brackets on salaries or the family tax deductions (التنزيل العائلي). "cnss" = social-security rates or ceilings. "caisse_indemnites" = the teachers' indemnity fund rates. "salaire_minimum" = the minimum wage. "grille_salaires" = a salary scale (سلسلة الرتب والرواتب). "autre" = anything else, or a page that sets several of these at once (describe it in "resume").
-- date_effet: the date from which the page says its figures apply, as YYYY-MM-DD (first day of the period if only a month or a year is given). Empty string if the page states no effective date; do not substitute the signature or publication date, mention those in "remarques".
+- date_effet: the date from which the page says its figures apply, as YYYY-MM-DD (first day of the period if only a month or a year is given). Empty string if the page states no effective date; do not substitute the signature or publication date.
+- date_parution: the date the page itself was issued — the date printed with its number, its signature, or its publication in the Official Gazette (الجريدة الرسمية) — as YYYY-MM-DD. It is a different thing from date_effet: a page signed in December can apply from October. Empty string if the page prints no such date or the date is incomplete or illegible; when the page prints several (signature and publication), return the signature date and name the other in "remarques".
 - transport_jour: the daily transport amount, when type is "transport"; otherwise 0.
 - alloc_enfant, alloc_epouse: the monthly family allowance for one child and for the spouse, when type is "allocations_familiales"; 0 for the one the page does not state.
 - categories: who the page says it applies to, among "titulaire" (teachers in the permanent cadre — الملاك), "contractuel" (contract teachers — المتعاقدون), "employe" (non-teaching employees — الموظفون / الأجراء). Empty list when the page does not say.
@@ -242,10 +243,10 @@ What to return:
 TXT;
     $num = ['type' => 'integer'];
     $schema = ['type' => 'object', 'additionalProperties' => false,
-        'required' => ['type', 'date_effet', 'transport_jour', 'alloc_enfant', 'alloc_epouse', 'categories', 'reference', 'resume', 'remarques'],
+        'required' => ['type', 'date_effet', 'date_parution', 'transport_jour', 'alloc_enfant', 'alloc_epouse', 'categories', 'reference', 'resume', 'remarques'],
         'properties' => [
             'type' => ['type' => 'string', 'enum' => ['transport', 'allocations_familiales', 'bareme_impot', 'cnss', 'caisse_indemnites', 'salaire_minimum', 'grille_salaires', 'autre']],
-            'date_effet' => ['type' => 'string'], 'transport_jour' => $num, 'alloc_enfant' => $num, 'alloc_epouse' => $num,
+            'date_effet' => ['type' => 'string'], 'date_parution' => ['type' => 'string'], 'transport_jour' => $num, 'alloc_enfant' => $num, 'alloc_epouse' => $num,
             'categories' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['titulaire', 'contractuel', 'employe']]],
             'reference' => ['type' => 'string'], 'resume' => ['type' => 'string'], 'remarques' => ['type' => 'string'],
         ]];
@@ -264,7 +265,9 @@ TXT;
 function lawsHubNormalize(array $d): array {
     $int = fn($v) => max(0, (int)preg_replace('/[^\d]/', '', (string)$v));
     $date = (string)($d['date_effet'] ?? ''); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) $date = '';
-    return ['type' => (string)($d['type'] ?? 'autre'), 'date_effet' => $date, 'transport_jour' => $int($d['transport_jour'] ?? 0),
+    /* 📅 14/12/2026 تاريخ الصدور من الورقة نفسها: تاريخ حقيقي غير مستقبلي فقط، وإلا فارغ (يبقى للمدير أن يكتبه) */
+    $iss = (string)($d['date_parution'] ?? ''); if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $iss, $mi) || !checkdate((int)$mi[2], (int)$mi[3], (int)$mi[1]) || $iss > date('Y-m-d') || (int)$mi[1] < 1990) $iss = '';
+    return ['type' => (string)($d['type'] ?? 'autre'), 'date_effet' => $date, 'date_parution' => $iss, 'transport_jour' => $int($d['transport_jour'] ?? 0),
         'alloc_enfant' => $int($d['alloc_enfant'] ?? 0), 'alloc_epouse' => $int($d['alloc_epouse'] ?? 0),
         'categories' => array_values(array_intersect(array_keys(lawsHubCats()), (array)($d['categories'] ?? []))),
         'reference' => mb_substr((string)($d['reference'] ?? ''), 0, 300), 'resume' => mb_substr((string)($d['resume'] ?? ''), 0, 600), 'remarques' => mb_substr((string)($d['remarques'] ?? ''), 0, 600)];

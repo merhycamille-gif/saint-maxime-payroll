@@ -194,6 +194,7 @@ $lhOpen = $lhTr ? 'transport' : ($lhFa ? 'family' : ($lhReadOk ? (['transport' =
 $lhPre = ['tfrom' => $lhTr['from'] ?? '', 'tamount' => $lhTr['amount'] ?? '', 'dfrom' => $lhFa['from'] ?? '', 'dchild' => $lhFa['child'] ?? '', 'dspouse' => $lhFa['spouse'] ?? '', 'cats' => $lhFa['cats'] ?? array_keys(lawsHubCats()), 'issued' => ($lhTr['issued'] ?? null) ?: (($lhFa['issued'] ?? null) ?: date('Y-m'))];
 if ($lhReadOk && !$lhTr && !$lhFa) {
     $ym = $lhRead['date_effet'] ? substr($lhRead['date_effet'], 0, 7) : '';
+    if (!empty($lhRead['date_parution'])) $lhPre['issued'] = substr((string)$lhRead['date_parution'], 0, 7);   /* 📅 تاريخ الصدور مقروء من الورقة — يُراجَع قبل الاعتماد */
     if ($lhRead['type'] === 'transport') { $lhPre['tfrom'] = $ym; $lhPre['tamount'] = $lhRead['transport_jour'] ?: ''; }
     if ($lhRead['type'] === 'allocations_familiales') { $lhPre['dfrom'] = $ym; $lhPre['dchild'] = $lhRead['alloc_enfant'] ?: ''; $lhPre['dspouse'] = $lhRead['alloc_epouse'] ?: ''; if ($lhRead['categories']) $lhPre['cats'] = $lhRead['categories']; }
 }
@@ -293,6 +294,8 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                     <div style="margin-top:6px;color:#b91c1c;font-weight:700"><?= e((string)($lhRead['erreur'] ?? '')) ?></div>
                 <?php else: ?>
                     <div style="margin-top:6px"><b><?= $T('Type :', 'النوع:') ?></b> <?= e($lhTypeLbl[$lhRead['type']] ?? $lhRead['type']) ?><?php if ($lhRead['reference'] !== ''): ?> — <?= e($lhRead['reference']) ?><?php endif; ?></div>
+                    <?php $lhDmy = fn($d) => $d ? substr($d, 8, 2) . '/' . substr($d, 5, 2) . '/' . substr($d, 0, 4) : '—'; /* 📅 التاريخان المقروءان ظاهران للمراجعة */ ?>
+                    <div style="margin-top:4px" id="lhReadDates"><b><?= $T('Date de parution :', 'تاريخ الصدور:') ?></b> <span dir="ltr"><?= e($lhDmy((string)($lhRead['date_parution'] ?? ''))) ?></span> · <b><?= $T('Date d’application :', 'تاريخ التطبيق:') ?></b> <span dir="ltr"><?= e($lhDmy((string)($lhRead['date_effet'] ?? ''))) ?></span></div>
                     <?php if ($lhRead['resume'] !== ''): ?><div style="margin-top:4px"><?= e($lhRead['resume']) ?></div><?php endif; ?>
                     <?php if ($lhRead['remarques'] !== ''): ?><div style="margin-top:4px;color:#b45309"><b><?= $T('À vérifier :', 'للتحقّق بالعين:') ?></b> <?= e($lhRead['remarques']) ?></div><?php endif; ?>
                     <?php if (isset($lhTypeLink[$lhRead['type']])): ?>
