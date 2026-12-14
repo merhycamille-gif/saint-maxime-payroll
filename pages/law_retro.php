@@ -33,6 +33,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'retro
     header('Location: ' . $back); exit;
 }
 
+/* 📤 14/12/2026 «ليش دايما بتسالني عن الطبع»: ورقة المفعول الرجعي متل كل ورقة بالبرنامج — شريط الصفحة نفسه (طباعة · PDF · واتساب · إيميل)؛
+   على بطاقة موظف: اسم الملف باسمه ورقمه/إيميله جاهزان بالكبسة (يبقى له أن يغيّر لمن يرسل). لا إرسال تلقائي. */
+$exportTitle = 'Retroactif';
+if ($rtEmp && $rtIds) {
+    $rtE = $db->prepare("SELECT first_name_fr, last_name_fr, phone1, email FROM employees WHERE id = ? AND is_deleted = 0 AND school_id IN (" . implode(',', $rtIds) . ")"); $rtE->execute([$rtEmp]);
+    if ($rtE = $rtE->fetch(PDO::FETCH_ASSOC)) { $exportTitle = 'Retroactif_' . trim($rtE['first_name_fr'] . '_' . $rtE['last_name_fr'], '_'); $exportOpts = ['phone' => (string)($rtE['phone1'] ?? ''), 'email' => (string)($rtE['email'] ?? '')]; }
+}
 include __DIR__ . '/../includes/header.php';
 $rtAr = ($lang === 'ar'); $T = fn($fr, $a) => $rtAr ? $a : $fr;
 $my = fn(string $ym) => substr($ym, 5, 2) . '/' . substr($ym, 0, 4);
