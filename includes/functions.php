@@ -9672,6 +9672,29 @@ function scaleVersionLawEnsure(): void {
  * ⏪ «القانون بيقول من تاريخ اللي بحطو ببلش التطبيق… واللي قبلو بيضل متل ما هو»: سلسلة بتاريخ ماضٍ تدخل المحرّك من شهر كتابتها،
  * وتاريخها الأصلي يُحفَظ «تاريخ تطبيق» ⇒ الأشهر بينهما تبقى كما قُبضت وفرقها بصفحة المفعول الرجعي. يُرجع [تاريخ المحرّك, تاريخ التطبيق|null].
  */
+/** 📅 (14/12/2026 «إلى» تتعبّى لحالها — «الاصول»): نهاية قانون = اليوم قبل بداية القانون التالي لنفس البند؛ بلا تالٍ = null (لحدّ قانون جديد).
+ *  نهاية مكتوبة قديماً تبقى إن كانت أبكر. عرض فقط — نفس ما يفعله المحرّك أصلاً (الأحدث «من» ≤ الشهر هو الساري). */
+function lawAutoTo(?string $storedTo, ?string $nextFrom): ?string {
+    $auto = $nextFrom ? date('Y-m-d', strtotime($nextFrom . ' -1 day')) : null;
+    if ($storedTo && $auto) return min($storedTo, $auto);
+    return $storedTo ?: $auto;
+}
+/** لكل «من» بمجموعة بند واحد: «من» القانون التالي (أصغر تاريخ أكبر منه) أو null */
+function lawNextFromMap(array $froms): array {
+    $u = array_values(array_unique(array_filter(array_map('strval', $froms)))); sort($u); $m = [];
+    foreach ($u as $i => $d) $m[$d] = $u[$i + 1] ?? null;
+    return $m;
+}
+/** خانة «إلى» بالجدول: التاريخ المحسوب أو شارة «لحدّ قانون جديد» */
+function lawAutoToCell(?string $storedTo, ?string $nextFrom): string {
+    $t = lawAutoTo($storedTo, $nextFrom);
+    return $t ? formatDate($t) : '<span class="badge badge-success">Jusqu\'à nouvelle loi / لحدّ قانون جديد</span>';
+}
+/** سطر الشرح مكان خانة «إلى» بالنموذج */
+function lawAutoToNote(): string {
+    return '<div class="form-group law-auto-to"><label class="form-label">Au / إلى</label><div class="form-control" style="background:#f1f5f9;color:#475569;height:auto">Automatique : jusqu\'à la prochaine loi / بتتعبّى لحالها: لحدّ قانون جديد</div></div>';
+}
+
 function scaleVersionLawDates(string $from, ?string $today = null): array {
     $ym = substr($from, 0, 7); $eng = lawEngineFromYm($ym, $today);
     return $eng !== $ym ? [$eng . '-01', substr($from, 0, 7) . '-01'] : [$from, null];
