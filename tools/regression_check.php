@@ -8254,6 +8254,13 @@ $cLh('two-dates', function_exists('lawEngineFromYm') && lawEngineFromYm('2026-10
 // القراءة تُنظَّف لشكل واحد (فئات معروفة فقط، تاريخ صالح أو فارغ)
 $lhNz = lawsHubNormalize(['type' => 'transport', 'date_effet' => '1 mars', 'transport_jour' => '550,000', 'categories' => ['employe', 'xx'], 'alloc_enfant' => -5]);
 $cLh('normalize', $lhNz['date_effet'] === '' && $lhNz['transport_jour'] === 550000 && $lhNz['categories'] === ['employe'] && $lhNz['alloc_enfant'] === 5);
+// 🚌👥 14/12/2026 «لا مش دايما نفس الرقم… بدو يكون في خيار لكل فئة»: النقل لكل فئة (مفتاح :C<فئة>) — بلا قانون لفئة = القيمة العامّة بالحرف؛ الثلاث فئات = الكلّ (القانون العامّ)
+$cLh('transport-cat', function_exists('transportDailyLawForCat') && function_exists('transportCatRatesSave') && function_exists('lawsHubTransportCats')
+    && transportCatOfType('enseignant_titulaire') === 'titulaire' && transportCatOfType('enseignant_contractuel') === 'contractuel' && transportCatOfType('employe') === 'employe' && transportCatOfType('x') === ''
+    && transportDailyLawForCat(11, 2026, 0, '') === transportDailyLawForMonth(11, 2026) && transportDailyLawForCat(11, 2026, 0, 'zz') === transportDailyLawForMonth(11, 2026) && transportDailyLawForCat(1, 2001, 0, 'employe') === transportLawDailyLbp()
+    && lawsHubTransportCats(['employe', 'titulaire', 'contractuel']) === [] && lawsHubTransportCats([]) === [] && lawsHubTransportCats(['titulaire', 'xx']) === ['titulaire']
+    && substr_count((string)file_get_contents($PROJ . '/includes/payroll_calculator.php'), "transportCatOfType((string)(") === 2
+    && strpos((string)file_get_contents($PROJ . '/pages/state_laws.php'), 'name="tc[]"') !== false);
 // 📅 14/12/2026 تاريخ الصدور يُقرأ من الورقة: تاريخ حقيقي غير مستقبلي فقط، وإلا فارغ
 $cLh('normalize-parution', ($lhNz['date_parution'] ?? null) === '' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2026-11-18'])['date_parution'] === '2026-11-18' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2026-02-31'])['date_parution'] === '' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2999-01-01'])['date_parution'] === '');
 // ⏪ (12/12 «صفحة مستقلة للمفعول الرجعي… قديش كان وقديش صار وقديش الفرق») قراءة فقط للرواتب؛ الكتابة الوحيدة = علامة «دُفع الفرق»

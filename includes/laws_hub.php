@@ -63,27 +63,36 @@ function lawsHubTransportNow(PDO $db): array {
         $q->execute([sprintf('%04d-%02d-01', $y, $m)]); $next = $q->fetch(PDO::FETCH_ASSOC) ?: null;
         $nSch = (int)$db->query("SELECT COUNT(DISTINCT param_key) FROM rate_history WHERE param_key LIKE 'transport\\_daily\\_lbp:S%'")->fetchColumn();
     } catch (Throwable $e) { $nSch = 0; }
-    return ['value' => (float)$val, 'since' => $since, 'next' => $next, 'schools_own' => $nSch];
+    $byCat = []; foreach (array_keys(lawsHubCats()) as $ck) $byCat[$ck] = transportDailyLawForCat($m, $y, 0, $ck);   // 👥 قيمة كل فئة اليوم (تختلف فقط إن جاء قانون لفئة)
+    return ['value' => (float)$val, 'since' => $since, 'next' => $next, 'schools_own' => $nSch, 'by_cat' => $byCat];
 }
 
 /** معاينة قانون نقل جديد (قراءة فقط): القيمة قبل/بعد لكل شهر من شهر البداية حتى آخر سنة فيها رواتب مخزَّنة. */
-function lawsHubTransportPlan(PDO $db, string $fromYm, float $amount): array {
+function lawsHubTransportPlan(PDO $db, string $fromYm, float $amount, array $cats = []): array {
     if (!preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $fromYm, $m) || $amount <= 0) return [];
     $y = (int)$m[1]; $mo = (int)$m[2]; $key = $y * 100 + $mo;
     $sy = schoolYearOfMonth($y, $mo); $yms = schoolYearYms($sy);
+    $cats = lawsHubTransportCats($cats);                       // [] = الكلّ (القانون العامّ)؛ وإلا الفئات التي جاء لها القانون
     $later = [];
     try {
-        $q = $db->prepare("SELECT DATE_FORMAT(effective_from, '%Y%m') ym, value FROM rate_history WHERE param_key = 'transport_daily_lbp' AND effective_from > ? ORDER BY effective_from");
-        $q->execute([sprintf('%04d-%02d-01', $y, $mo)]); foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $later[(int)$r['ym']] = (float)$r['value'];
+        $keys = ['transport_daily_lbp']; foreach ($cats as $ck) $keys[] = 'transport_daily_lbp:C' . $ck;
+        $q = $db->prepare("SELECT DATE_FORMAT(effective_from, '%Y%m') ym, value FROM rate_history WHERE param_key IN (" . implode(',', array_fill(0, count($keys), '?')) . ") AND effective_from > ? ORDER BY effective_from");
+        $q->execute(array_merge($keys, [sprintf('%04d-%02d-01', $y, $mo)])); foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $later[(int)$r['ym']] = (float)$r['value'];
     } catch (Throwable $e) {}
     $until = $later ? min(array_keys($later)) : null;          // القانون الجديد يسري حتى أوّل قيمة مكتوبة بعده
     $months = [];
     foreach ($yms as $ym) {
         if ($ym < $key) continue;
         if ($until !== null && $ym >= $until) break;
-        $months[] = ['ym' => $ym, 'old' => transportDailyLawForMonth($ym % 100, intdiv($ym, 100), false, 0), 'new' => round($amount)];
+        $olds = []; foreach (($cats ?: array_keys(lawsHubCats())) as $ck) $olds[$ck] = transportDailyLawForCat($ym % 100, intdiv($ym, 100), 0, $ck);
+        $months[] = ['ym' => $ym, 'old' => $cats ? reset($olds) : transportDailyLawForMonth($ym % 100, intdiv($ym, 100), false, 0), 'olds' => $olds, 'new' => round($amount)];
     }
-    return ['from' => $fromYm, 'sy' => $sy, 'amount' => round($amount), 'months' => $months, 'until' => $until];
+    return ['from' => $fromYm, 'sy' => $sy, 'amount' => round($amount), 'months' => $months, 'until' => $until, 'cats' => $cats];
+}
+/** فئات قانون نقل: مفاتيح صالحة فقط؛ الثلاث كلّها أو لا شيء ⇒ [] = «الكلّ» (القانون العامّ، كما كان دائماً). */
+function lawsHubTransportCats(array $cats): array {
+    $all = array_keys(lawsHubCats()); $cats = array_values(array_intersect($all, array_map('strval', $cats)));
+    return (!$cats || count($cats) === count($all)) ? [] : $cats;
 }
 
 /** أشهر السنين الدراسية **التالية** لسنة القانون التي فيها رواتب مخزَّنة (قيمتها ترث القانون الجديد ⇒ يلزم إعادة نقلها أيضاً). */
@@ -94,29 +103,35 @@ function lawsHubLaterYms(PDO $db, string $sy): array {
     return $yms;
 }
 /** يحفظ قيم سنة عبر transportRatesSave ثمّ يعيد نقل أشهر السنين التالية التي تغيّرت قيمتها (نفس transportResyncMonths: غير المدفوع فقط). */
-function lawsHubTransportSave(PDO $db, string $sy, array $vals): array {
+function lawsHubTransportSave(PDO $db, string $sy, array $vals, string $cat = ''): array {
     $later = lawsHubLaterYms($db, $sy); $before = [];
-    foreach ($later as $ym) $before[$ym] = transportDailyLawForMonth($ym % 100, intdiv($ym, 100), false, 0);
-    $res = transportRatesSave($db, $sy, $vals, 0);
-    $chg = []; foreach ($later as $ym) if (abs(transportDailyLawForMonth($ym % 100, intdiv($ym, 100), false, 0) - $before[$ym]) > 0.001) $chg[] = $ym;
+    foreach ($later as $ym) $before[$ym] = transportDailyLawForCat($ym % 100, intdiv($ym, 100), 0, $cat);
+    $res = $cat !== '' ? transportCatRatesSave($db, $sy, $vals, $cat) : transportRatesSave($db, $sy, $vals, 0);
+    $chg = []; foreach ($later as $ym) if (abs(transportDailyLawForCat($ym % 100, intdiv($ym, 100), 0, $cat) - $before[$ym]) > 0.001) $chg[] = $ym;
     if ($chg) { $r2 = transportResyncMonths($db, $chg, 0); foreach (['changed', 'paid', 'locked'] as $k) $res['res'][$k] = (int)($res['res'][$k] ?? 0) + (int)($r2[$k] ?? 0); }
     return $res;
 }
 
 /** اعتماد قانون نقل جديد: يكتب سطر الشهر بالجدول العامّ عبر transportRatesSave (نفس مسار صفحة النظام) ⇒ الأشهر غير المدفوعة فقط تُعاد. */
-function lawsHubTransportApply(PDO $db, string $fromYm, float $amount, string $who, ?int $paperId = null, ?string $issuedYm = null): array {
+function lawsHubTransportApply(PDO $db, string $fromYm, float $amount, string $who, ?int $paperId = null, ?string $issuedYm = null, array $cats = []): array {
     lawsHubEnsure();
     $applyYm = $fromYm; $fromYm = lawEngineFromYm($fromYm);   // 📅 الأشهر التي مرّت لا تُعاد كتابتها — فرقها بصفحة المفعول الرجعي
-    $plan = lawsHubTransportPlan($db, $fromYm, $amount); if (!$plan) return [false, 'قيمة أو شهر غير صالح / Valeur ou mois invalide.'];
+    $cats = lawsHubTransportCats($cats);
+    $plan = lawsHubTransportPlan($db, $fromYm, $amount, $cats); if (!$plan) return [false, 'قيمة أو شهر غير صالح / Valeur ou mois invalide.'];
     $sy = $plan['sy']; $yms = schoolYearYms($sy); $ymNew = (int)str_replace('-', '', $fromYm);
-    $vals = []; $prev = [];
-    $q = $db->prepare("SELECT DATE_FORMAT(effective_from, '%Y%m') ym, value FROM rate_history WHERE param_key = 'transport_daily_lbp' AND effective_from BETWEEN ? AND ? ORDER BY effective_from, id");
-    $q->execute([sprintf('%04d-10-01', intdiv($yms[0], 100)), sprintf('%04d-09-30', intdiv($yms[11], 100))]);
-    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) { $vals[(int)$r['ym']] = (float)$r['value']; $prev[(int)$r['ym']] = (float)$r['value']; }
-    $vals[$ymNew] = round($amount);
-    $res = lawsHubTransportSave($db, $sy, $vals);
+    $q = $db->prepare("SELECT DATE_FORMAT(effective_from, '%Y%m') ym, value FROM rate_history WHERE param_key = ? AND effective_from BETWEEN ? AND ? ORDER BY effective_from, id");
+    $res = ['changed' => [], 'res' => ['changed' => 0, 'paid' => 0, 'locked' => 0, 'people' => 0]]; $prev = []; $prevCat = [];
+    foreach (($cats ?: ['']) as $ck) {                          // '' = القانون العامّ (الكلّ) · وإلا سطر لكل فئة جاء لها القانون
+        $vals = []; $pv = [];
+        $q->execute(['transport_daily_lbp' . ($ck !== '' ? ':C' . $ck : ''), sprintf('%04d-10-01', intdiv($yms[0], 100)), sprintf('%04d-09-30', intdiv($yms[11], 100))]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) { $vals[(int)$r['ym']] = (float)$r['value']; $pv[(int)$r['ym']] = (float)$r['value']; }
+        $vals[$ymNew] = round($amount);
+        $r1 = lawsHubTransportSave($db, $sy, $vals, $ck);
+        foreach (['changed', 'paid', 'locked', 'people'] as $k) $res['res'][$k] += (int)($r1['res'][$k] ?? 0);
+        if ($ck === '') $prev = $pv; else $prevCat[$ck] = $pv;
+    }
     $db->prepare("INSERT INTO law_changes (kind, from_month, new_json, prev_json, paper_id, created_by, created_at, apply_from, issued_on) VALUES ('transport', ?, ?, ?, ?, ?, NOW(), ?, ?)")
-       ->execute([$fromYm . '-01', json_encode(['amount' => round($amount), 'sy' => $sy, 'res' => $res['res'] ?? null]), json_encode(['sy' => $sy, 'vals' => $prev]), $paperId, $who,
+       ->execute([$fromYm . '-01', json_encode(['amount' => round($amount), 'sy' => $sy, 'cats' => $cats, 'res' => $res['res'] ?? null]), json_encode(['sy' => $sy, 'vals' => $prev] + ($cats ? ['cat_vals' => $prevCat] : [])), $paperId, $who,
                   $applyYm . '-01', preg_match('/^\d{4}-\d{2}$/', (string)$issuedYm) ? $issuedYm . '-01' : null]);
     return [true, $res];
 }
@@ -130,8 +145,14 @@ function lawsHubTransportUndo(PDO $db, int $id, string $who): array {
     $later = $db->prepare("SELECT COUNT(*) FROM law_changes WHERE kind = 'transport' AND undone_at IS NULL AND id > ? AND new_json LIKE ?");
     $later->execute([$id, '%"sy":"' . $p['sy'] . '"%']);
     if ((int)$later->fetchColumn() > 0) return [false, 'يوجد قانون نقل أحدث بنفس السنة — تراجع عنه أوّلاً / Annulez d’abord la loi plus récente.'];
+    if (!empty($p['cat_vals']) && is_array($p['cat_vals'])) {   // 👥 قانون جاء لفئة/فئات: ترجع سطور كل فئة كما كانت قبله
+        $res = ['res' => ['changed' => 0, 'paid' => 0, 'locked' => 0, 'people' => 0]];
+        foreach ($p['cat_vals'] as $ck => $cv) { $vals = []; foreach ((array)$cv as $ym => $v) $vals[(int)$ym] = (float)$v;
+            $r1 = lawsHubTransportSave($db, (string)$p['sy'], $vals, (string)$ck); foreach (['changed', 'paid', 'locked', 'people'] as $k) $res['res'][$k] += (int)($r1['res'][$k] ?? 0); }
+    } else {
     $vals = []; foreach ((array)($p['vals'] ?? []) as $ym => $v) $vals[(int)$ym] = (float)$v;
     $res = lawsHubTransportSave($db, (string)$p['sy'], $vals);
+    }
     $db->prepare("UPDATE law_changes SET undone_at = NOW(), undone_by = ? WHERE id = ?")->execute([$who, $id]);
     return [true, $res];
 }
@@ -167,7 +188,9 @@ function lawsHubRows(PDO $db, string $lang, ?array $taxNow = null): array {
     $tr = lawsHubTransportNow($db);
     $rows[] = ['key' => 'transport', 'icon' => 'fa-bus', 'name' => $T('Indemnité de transport (par jour de présence)', 'تعويض النقل (عن كل يوم حضور)'),
         'value' => formatLBP($tr['value']), 'since' => $tr['since'], 'who' => $T('Tous ceux qui ont un transport journalier', 'كلّ مَن له نقل يومي'),
-        'note' => ($tr['next'] ? $T('Puis ', 'ثمّ ') . formatLBP($tr['next']['value']) . $T(' à partir de ', ' ابتداءً من ') . substr((string)$tr['next']['effective_from'], 0, 7) : '')
+        'note' => implode(' · ', array_map(fn($ck) => lawsHubCats()[$ck][$ar ? 1 : 0] . ': ' . formatLBP($tr['by_cat'][$ck]), array_keys(array_filter($tr['by_cat'], fn($v) => abs($v - $tr['value']) > 0.001))))
+                . ((array_filter($tr['by_cat'], fn($v) => abs($v - $tr['value']) > 0.001) && ($tr['next'] || $tr['schools_own'])) ? ' · ' : '')
+                . ($tr['next'] ? $T('Puis ', 'ثمّ ') . formatLBP($tr['next']['value']) . $T(' à partir de ', ' ابتداءً من ') . substr((string)$tr['next']['effective_from'], 0, 7) : '')
                 . ($tr['schools_own'] ? ($tr['next'] ? ' · ' : '') . $tr['schools_own'] . $T(' école(s) ont leur propre valeur', ' مدرسة لها قيمة خاصّة بها') : ''),
         'form' => 'transport', 'link' => null];
 

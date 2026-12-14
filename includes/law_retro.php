@@ -51,7 +51,7 @@ function lawRetroLaws(PDO $db): array {
         foreach ($db->query("SELECT * FROM law_changes WHERE kind = 'transport' AND undone_at IS NULL AND apply_from IS NOT NULL AND apply_from < from_month ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC) as $c) {
             $ap = substr((string)$c['apply_from'], 0, 7); $en = substr((string)$c['from_month'], 0, 7); $nj = json_decode((string)$c['new_json'], true) ?: [];
             $out['tr:' . (int)$c['id']] = ['key' => 'tr:' . (int)$c['id'], 'type' => 'transport', 'apply' => $ap, 'engine' => $en, 'issued' => $c['issued_on'] ? substr((string)$c['issued_on'], 0, 7) : '',
-                'months' => lawRetroMonths($ap, $en), 'amount' => (float)($nj['amount'] ?? 0)];
+                'months' => lawRetroMonths($ap, $en), 'amount' => (float)($nj['amount'] ?? 0), 'cats' => array_values((array)($nj['cats'] ?? []))];
         }
     } catch (Throwable $e) {}
     try {   // 📈 سلسلة رواتب بتاريخ تطبيق قبل شهر دخولها الراتب (scaleVersionLawDates)
@@ -271,7 +271,9 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
                 foreach ($months as $ym => $stored) {
                     if (!in_array($ym, $law['months'], true)) continue;
                     $y = (int)substr($ym, 0, 4); $m = (int)substr($ym, 5, 2);
-                    $g = transportDailyLawForMonth($m, $y, false, 0); $s = transportDailyLawForMonth($m, $y, false, (int)$e['school_id']);
+                    $tc = transportCatOfType((string)$e['employee_type']);
+                    if (!empty($law['cats']) && !in_array($tc, (array)$law['cats'], true)) continue;   // 👥 قانون جاء لفئة: فرقه لأصحابها فقط
+                    $g = transportDailyLawForCat($m, $y, 0, $tc); $s = transportDailyLawForCat($m, $y, (int)$e['school_id'], $tc);
                     if ($g <= 0 || abs($s - $g) > 0.001) continue;                      // مدرسة لها قيمة نقل خاصّة بها ⇒ القانون العامّ لا يغيّرها
                     $u = lawRetroTransportUnits($e, $bon[$eid] ?? [], $m, $y); if ($u <= 0) continue;
                     if ($u * $g > $stored + 1) $u = $stored / $g;                        // لا يتجاوز ما خُزِّن فعلاً بذلك الشهر

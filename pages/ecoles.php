@@ -456,7 +456,7 @@ $kv = function (string $fr, string $ar, $val, bool $rtl = false) use ($miss) {
                         <?php endforeach; ?></tr>
                     <tr><td>Transport / jour <i>نقل يومي</i></td>
                         <?php foreach ($CATS as $ck => $c): $p = $i['pay'][$ck]['transport_daily'] ?? null; ?>
-                        <td><?php if ($i['cnt'][$ck] === 0 || !$p): ?><span class="sc-dim">—</span><?php else: ?><b><?= e(number_format(transportDailyLawForMonth((int)date('n'), (int)date('Y'), false, $sid))) ?> L.L</b><?php if ($p['n'] < $i['cnt'][$ck]): ?><small><?= $p['n'] ?>/<?= $i['cnt'][$ck] ?></small><?php endif; ?><?php endif; ?></td>
+                        <td><?php if ($i['cnt'][$ck] === 0 || !$p): ?><span class="sc-dim">—</span><?php else: ?><b><?= e(number_format(transportDailyLawForCat((int)date('n'), (int)date('Y'), $sid, (string)$ck))) ?> L.L</b><?php if ($p['n'] < $i['cnt'][$ck]): ?><small><?= $p['n'] ?>/<?= $i['cnt'][$ck] ?></small><?php endif; ?><?php endif; ?></td>
                         <?php endforeach; ?></tr>
                     <tr><td>13e mois <i>شهر 13</i></td><?php foreach ($CATS as $ck => $c): ?><td><?= $i['cnt'][$ck] === 0 ? '<span class="sc-dim">—</span>' : ($i['m13'][$ck] === $i['cnt'][$ck] ? '<b>Oui</b>' : ($i['m13'][$ck] === 0 ? '<b>Non</b>' : '<b>' . $i['m13'][$ck] . '/' . $i['cnt'][$ck] . '</b>')) ?></td><?php endforeach; ?></tr>
                 </table>

@@ -4666,19 +4666,59 @@ function transportLawDailyLbp(): float {
 function transportDailyLawForMonth(int $month, int $year, bool $reset = false, int $schoolId = 0): float {
     // 🏫 (2026-11-14 «ليش ما حطّيتن متل ما اتّفقنا بصفحة المدرسة») القيمة لكل مدرسة: مفتاح transport_daily_lbp:S<رقم المدرسة> (من صفحة المدرسة)
     //    يغلب القيمة العامة transport_daily_lbp (صفحة النظام = كل المدارس). الشهر الفارغ عند المدرسة يرث شهرها السابق، وبلا أي قيمة لها ⇒ العامة.
-    static $rows = null;
-    if ($reset) { $rows = null; if ($month <= 0) return 0.0; }
-    if ($rows === null) {
-        $rows = [];
-        try { foreach (getDB()->query("SELECT param_key k, DATE_FORMAT(effective_from, '%Y%m') ym, value FROM rate_history WHERE param_key LIKE 'transport\\_daily\\_lbp%' ORDER BY effective_from, id")->fetchAll(PDO::FETCH_ASSOC) as $r) $rows[(string)$r['k']][(int)$r['ym']] = (float)$r['value']; }
-        catch (Throwable $e) { $rows = []; }
-    }
+    if ($reset) { transportRateRows(true); if ($month <= 0) return 0.0; }
+    $rows = transportRateRows();
     $ym = $year * 100 + $month;
     foreach (($schoolId > 0 ? ['transport_daily_lbp:S' . $schoolId, 'transport_daily_lbp'] : ['transport_daily_lbp']) as $key) {
         $v = null; foreach (($rows[$key] ?? []) as $k => $val) { if ($k <= $ym) $v = $val; else break; }
         if ($v !== null && $v > 0) return $v;
     }
     return transportLawDailyLbp();
+}
+/** كل سطور النقل اليومي المكتوبة (العامّ · :S<مدرسة> · :C<فئة>) — ذاكرة طلب واحدة يقرأها المصدران transportDailyLawForMonth و transportDailyLawForCat. */
+function transportRateRows(bool $reset = false): array {
+    static $rows = null;
+    if ($reset) $rows = null;
+    if ($rows === null) {
+        $rows = [];
+        try { foreach (getDB()->query("SELECT param_key k, DATE_FORMAT(effective_from, '%Y%m') ym, value FROM rate_history WHERE param_key LIKE 'transport\\_daily\\_lbp%' ORDER BY effective_from, id")->fetchAll(PDO::FETCH_ASSOC) as $r) $rows[(string)$r['k']][(int)$r['ym']] = (float)$r['value']; }
+        catch (Throwable $e) { $rows = []; }
+    }
+    return $rows;
+}
+/** فئة القانون لنوع الموظف (نفس مفاتيح lawsHubCats): ملاك / متعاقد / موظف. */
+function transportCatOfType(string $type): string {
+    return ['enseignant_titulaire' => 'titulaire', 'enseignant_contractuel' => 'contractuel', 'employe' => 'employe'][$type] ?? '';
+}
+/** 🚌👥 14/12/2026 «لا مش دايما نفس الرقم… بدو يكون في خيار لكل فئة»: قيمة النقل اليومي بالقانون لفئة بشهر.
+ *  مفتاح الفئة transport_daily_lbp:C<فئة> (قانون جاء لهذه الفئة). الترتيب: مدرسة لها قيمة خاصّة ⇒ قيمتها (كما كان) ·
+ *  وإلا بين قانون الفئة والقانون العامّ: **الأحدث تاريخاً** يسري (تساوي التاريخ ⇒ قانون الفئة) · بلا قانون للفئة ⇒ نفس transportDailyLawForMonth بالحرف. */
+function transportDailyLawForCat(int $month, int $year, int $schoolId = 0, string $cat = ''): float {
+    $g = transportDailyLawForMonth($month, $year, false, $schoolId);
+    if ($cat === '') return $g;
+    $rows = transportRateRows(); $ym = $year * 100 + $month;
+    $last = function (string $key) use ($rows, $ym) { $o = null; foreach (($rows[$key] ?? []) as $k => $v) { if ($k <= $ym) $o = [$k, $v]; else break; } return ($o && $o[1] > 0) ? $o : null; };
+    if ($schoolId > 0 && $last('transport_daily_lbp:S' . $schoolId)) return $g;
+    $c = $last('transport_daily_lbp:C' . $cat); if (!$c) return $g;
+    $gl = $last('transport_daily_lbp');
+    return ($gl && $gl[0] > $c[0]) ? $g : (float)$c[1];
+}
+/** 💾 حفظ قيم النقل اليومي لفئة لأشهر سنة ثمّ إعادة نقل الأشهر التي تغيّرت قيمتها لهذه الفئة (غير المدفوع فقط — نفس transportResyncMonths). */
+function transportCatRatesSave(PDO $db, string $sy, array $vals, string $cat): array {
+    $yms = schoolYearYms($sy); if (!$yms || !in_array($cat, ['titulaire', 'contractuel', 'employe'], true)) return ['changed' => [], 'res' => ['changed' => 0, 'paid' => 0, 'locked' => 0, 'people' => 0]];
+    $key = 'transport_daily_lbp:C' . $cat;
+    $before = []; foreach ($yms as $ym) $before[$ym] = transportDailyLawForCat($ym % 100, intdiv($ym, 100), 0, $cat);
+    $from = sprintf('%04d-10-01', intdiv($yms[0], 100)); $to = sprintf('%04d-09-30', intdiv($yms[11], 100));
+    $old = $db->prepare("SELECT effective_from, value FROM rate_history WHERE param_key = ? AND effective_from BETWEEN ? AND ? ORDER BY effective_from"); $old->execute([$key, $from, $to]);
+    $oldRows = $old->fetchAll(PDO::FETCH_ASSOC);
+    $db->prepare("DELETE FROM rate_history WHERE param_key = ? AND effective_from BETWEEN ? AND ?")->execute([$key, $from, $to]);
+    $ins = $db->prepare("INSERT INTO rate_history (param_key, value, effective_from, effective_to, notes) VALUES (?, ?, ?, NULL, ?)");
+    foreach ($yms as $ym) if (isset($vals[$ym]) && (float)$vals[$ym] > 0) $ins->execute([$key, round((float)$vals[$ym]), sprintf('%04d-%02d-01', intdiv($ym, 100), $ym % 100), 'النقل اليومي — ' . $sy . ' — فئة ' . $cat]);
+    transportDailyLawForMonth(0, 0, true); transportLawValues(true);
+    $changed = []; foreach ($yms as $ym) if (abs(transportDailyLawForCat($ym % 100, intdiv($ym, 100), 0, $cat) - $before[$ym]) > 0.001) $changed[] = $ym;
+    $res = transportResyncMonths($db, $changed, 0);
+    if (function_exists('logAudit')) logAudit('transport_daily_rates_cat', 'rate_history', 0, $oldRows, ['sy' => $sy, 'cat' => $cat, 'values' => $vals, 'months_changed' => $changed, 'resync' => $res]);
+    return ['changed' => $changed, 'res' => $res];
 }
 /** كل القيم التي أخذها القانون (الأساسية + ما كُتب بالجدول العامّ وجداول المدارس) — سطر نقل يومي بالليرة مبلغه واحدة منها = «يتبع القانون». */
 function transportLawValues(bool $reset = false): array {
@@ -4693,9 +4733,9 @@ function transportLawValues(bool $reset = false): array {
 }
 /** القيمة اليومية الفعلية لسطر نقل بالليرة بشهر معيّن: السطر الذي يتبع القانون (مبلغه من قيم القانون) يأخذ قيمة الشهر من جدول مدرسته
  *  (وإلا العامّ)؛ السطر الخاصّ (مبلغ آخر كتبه لأستاذ بعينه = استثناء بملفه) يبقى كما كُتب. */
-function transportDailyEffective(float $lineAmount, int $month, int $year, int $schoolId = 0): float {
+function transportDailyEffective(float $lineAmount, int $month, int $year, int $schoolId = 0, string $cat = ''): float {
     if ($lineAmount <= 0) return $lineAmount;
-    return isset(transportLawValues()[(string)round($lineAmount)]) ? transportDailyLawForMonth($month, $year, false, $schoolId) : $lineAmount;
+    return isset(transportLawValues()[(string)round($lineAmount)]) ? transportDailyLawForCat($month, $year, $schoolId, $cat) : $lineAmount;
 }
 /** 💾 حفظ قيم النقل اليومي لأشهر سنة (العامّة $schoolId = 0، أو لمدرسة) ثمّ إعادة نقل الأشهر التي تغيّرت قيمتها (غير المدفوع فقط).
  *  $vals = [YYYYMM => قيمة] (الشهر الغائب = فارغ يرث). يُرجع ['changed' => [أشهر], 'res' => نتيجة transportResyncMonths]. */
