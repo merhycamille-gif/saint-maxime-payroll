@@ -102,6 +102,8 @@
     html body #msaTabs > .mt-tab > .nl2 .nl-fr, html body #msaTabs .mt-btn > .nl2 .nl-fr { font-size: 10.5px !important; line-height: 1.1 !important; white-space: nowrap !important; }
     html body #msaTabs > .mt-tab > .nl2 .nl-ar, html body #msaTabs .mt-btn > .nl2 .nl-ar { font-size: 9.5px !important; line-height: 1.15 !important; white-space: nowrap !important; }
     html body #msaTabs .mt-drop, html body #msaTabs .mt-drop.flip { top: 0 !important; bottom: auto !important; inset-inline-start: 100% !important; inset-inline-end: auto !important; border-radius: 14px !important; border-top-width: 1px !important; max-height: calc(100vh - var(--msa-topbar1-h, 91px) - 16px) !important; overflow-y: auto !important; }
+    /* 🧭 14/12/2026: الباب العريض (الدولة/الإفادات/الموظفون) يفتح من أعلى الشاشة حتى يبان كلّه ولا ينقصّ من تحت */
+    html body #msaTabs .mt-drop.mt-wide, html body #msaTabs .mt-drop.mt-wide.flip { position: fixed !important; top: calc(var(--msa-topbar1-h, 91px) + 6px) !important; inset-inline-start: 108px !important; }
     html body #msaTabs > .mt-tab:nth-child(n+8) .mt-drop { top: auto !important; bottom: 0 !important; }
     html body #msaTabs .mt-side { margin-top: 2px !important; height: 24px !important; } html body #msaTabs > .mt-tab { height: auto !important; min-height: 0 !important; }
 }
@@ -168,6 +170,12 @@
     html body #msaTabs > .mt-tab > i.fa-people-arrows::before, html body #msaTabs .mt-btn > i.fa-people-arrows::before, html body .pt-g:not(.pt-pages) .pt-i.fa-people-arrows::before, html body .pt-tete .pt-ti.fa-people-arrows::before { content: "🚪" !important; }
     html body #msaTabs > .mt-tab > i.fa-chart-bar::before, html body #msaTabs .mt-btn > i.fa-chart-bar::before, html body .pt-g:not(.pt-pages) .pt-i.fa-chart-bar::before, html body .pt-tete .pt-ti.fa-chart-bar::before { content: "📊" !important; }
     html body #msaTabs > .mt-tab > i.fa-cog::before, html body #msaTabs .mt-btn > i.fa-cog::before, html body .pt-g:not(.pt-pages) .pt-i.fa-cog::before, html body .pt-tete .pt-ti.fa-cog::before { content: "⚙️" !important; }
+    /* 🧭 14/12/2026 أبواب الترتيب الجديد: القوانين، الدولة، المدارس */
+    html body #msaTabs > .mt-tab > i.fa-scale-balanced::before, html body #msaTabs .mt-btn > i.fa-scale-balanced::before, html body .pt-g:not(.pt-pages) .pt-i.fa-scale-balanced::before, html body .pt-tete .pt-ti.fa-scale-balanced::before { content: "⚖️" !important; }
+    html body #msaTabs > .mt-tab > i.fa-landmark::before, html body #msaTabs .mt-btn > i.fa-landmark::before, html body .pt-g:not(.pt-pages) .pt-i.fa-landmark::before, html body .pt-tete .pt-ti.fa-landmark::before { content: "🏛️" !important; }
+    html body #msaTabs > .mt-tab > i.fa-school::before, html body #msaTabs .mt-btn > i.fa-school::before, html body .pt-g:not(.pt-pages) .pt-i.fa-school::before, html body .pt-tete .pt-ti.fa-school::before { content: "🏫" !important; }
+    .pt-sec { display: flex; align-items: baseline; gap: 10px; margin: 16px 0 8px; padding: 6px 12px; border-inline-start: 4px solid var(--sc, #d3d9e2); background: var(--sf, #eef1f5); border-radius: 8px; font-size: 14.5px; color: #202124; } .pt-sec small { font-size: 12.5px; color: #5f6368; font-weight: 500; }
+    html body #msaTabs .mt-sec-hd { margin-top: 10px; } html body #msaTabs .mt-drop .mt-sec-hd:first-child { margin-top: 0; }
     html body #msaTabs > .mt-tab > i.fa-folder::before, html body #msaTabs .mt-btn > i.fa-folder::before, html body .pt-g:not(.pt-pages) .pt-i.fa-folder::before, html body .pt-tete .pt-ti.fa-folder::before { content: "📁" !important; }
     html body #msaTabs > .mt-tab > i.fas:not(.gov-ic), html body #msaTabs .mt-btn > i.fas:not(.gov-ic):not(.mt-car), html body .pt-g:not(.pt-pages) .pt-i:not(.gov-ic), html body .pt-tete .pt-ti:not(.gov-ic) { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif !important; font-weight: 400 !important; font-style: normal !important; }
     html body .pt-g:not(.pt-pages) .pt-i:not(.gov-ic) { font-size: 34px !important; opacity: 1 !important; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .12)); }
@@ -211,3 +219,5 @@
     html body .login-header h1, html body .login-header h2, html body .login-header p, html body .login-header div, html body .login-header span { color: #202124 !important; text-shadow: none !important; }
     html body .login-header .login-logo { box-shadow: 0 6px 18px rgba(26, 115, 232, .18) !important; }
 }
+/* 📱 14/12/2026: قائمة الهاتف (☰) كانت تفتح تحت الغطاء المغبّش (150) فلا تُقرأ ولا تُكبس ⇒ فوقه */
+@media screen { html body.nav-open .sidebar { z-index: 160 !important; } }

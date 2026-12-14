@@ -304,104 +304,34 @@ document.addEventListener('submit', function (e) {
                 <i class="fas fa-chart-line"></i>
                 <span>Tableau de bord / لوحة القيادة</span>
             </a>
-            
-            <?php if (canEdit()): ?>
-            <div class="nav-section" style="--ns:#38bdf8">Personnel / الموظفون</div>
 
+            <?php /* 🧭 14/12/2026 «كتير معجق وفي كتير امور مكررة… عم ضيع»: كل صفحة بباب واحد فقط (الموظفون · الرواتب · الإفادات · القوانين · الدولة · الداخلون والتاركون · التقارير · المدارس · النظام). نفس الروابط ونفس الصلاحيات — لا يمسّ أي حساب. */ ?>
+
+            <?php if (canEdit() || viewerCanSeePage('attestations.php') || viewerCanSeePage('reports.php') || viewerCanSeePage('employee_history.php')): ?><div class="nav-section" style="--ns:#38bdf8">Personnel / الموظفون</div><?php endif; ?>
+            <?php if (canEdit()): ?>
             <a href="<?= BASE_URL ?>pages/employees.php" class="<?= $currentPage === 'employees' ? 'active' : '' ?>">
                 <i class="fas fa-users"></i>
                 <span>Employés & Enseignants / الموظفون والأساتذة</span>
             </a>
-
-            <?php $tsPend = taxSuggestionsPendingCount(); // 💡 «لازم يضوي بالبرنامج» (2026-08-23): الإشارة تضوي ما دام في اقتراحات معلّقة ?>
-            <a href="<?= BASE_URL ?>pages/tax_suggestions.php" class="<?= $currentPage === 'tax_suggestions' ? 'active' : '' ?>">
-                <i class="fas fa-lightbulb" <?= $tsPend ? 'style="color:#0e7490"' : '' ?>></i>
-                <span>Suggestions état civil / اقتراحات من إخراج القيد</span>
-                <?php if ($tsPend): ?><span style="background:#173f6f;color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;margin-inline-start:6px;animation:pulse 1.6s infinite"><?= $tsPend ?></span><?php endif; ?>
-            </a>
-
-            <?php require_once __DIR__ . '/compliance.php'; $cpPend = compliancePendingCount(); // ⚖️ (2026-09-04) شارة المخالفات المعلّقة بانتظار قراره ?>
-            <a href="<?= BASE_URL ?>pages/compliance.php" class="<?= $currentPage === 'compliance' ? 'active' : '' ?>">
-                <i class="fas fa-scale-balanced" <?= $cpPend ? 'style="color:#173f6f"' : '' ?>></i>
-                <span>Rapport de conformité / تقرير المخالفات والتصحيحات</span>
-                <?php if ($cpPend): ?><span style="background:#173f6f;color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;margin-inline-start:6px;animation:pulse 1.6s infinite"><?= $cpPend ?></span><?php endif; ?>
-            </a>
-
-            <?php $cdNavPend = cadreDuePendingCount(); // 🎓 (2026-09-19) شارة اقتراحات الدخول بالملاك بعد سنتين — بانتظار موافقته ?>
-            <a href="<?= BASE_URL ?>pages/cadre_due.php" class="<?= $currentPage === 'cadre_due' ? 'active' : '' ?>">
-                <i class="fas fa-graduation-cap" <?= $cdNavPend ? 'style="color:#7c3aed"' : '' ?>></i>
-                <span>Propositions de titularisation / اقتراحات الدخول بالملاك</span>
-                <?php if ($cdNavPend): ?><span style="background:#6d28d9;color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;margin-inline-start:6px;animation:pulse 1.6s infinite"><?= $cdNavPend ?></span><?php endif; ?>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/grades.php" class="<?= $currentPage === 'grades' ? 'active' : '' ?>">
-                <i class="fas fa-layer-group"></i>
-                <span>Échelons & Promotions / الدرجات والترقيات</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/classes.php" class="<?= $currentPage === 'classes' ? 'active' : '' ?>">
-                <i class="fas fa-chalkboard"></i>
-                <span>Classes / الصفوف</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/exceptional_laws.php" class="<?= $currentPage === 'exceptional_laws' ? 'active' : '' ?>">
-                <i class="fas fa-scroll"></i>
-                <span>Lois exceptionnelles / القوانين الاستثنائية</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/bulk_allowances.php" class="<?= $currentPage === 'bulk_allowances' ? 'active' : '' ?>">
-                <i class="fas fa-gift"></i>
-                <span>Primes & transport / المكافآت والنقل</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/family_allowances.php" class="<?= $currentPage === 'family_allowances' ? 'active' : '' ?>">
-                <i class="fas fa-people-roof"></i>
-                <span>Allocations familiales / التعويض العائلي</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/employee_full_history.php" class="<?= $currentPage === 'employee_full_history' ? 'active' : '' ?>">
-                <i class="fas fa-clock-rotate-left"></i>
-                <span>Historique complet / التاريخ الكامل للأستاذ</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/excel_salaries.php" class="<?= $currentPage === 'excel_salaries' ? 'active' : '' ?>">
-                <i class="fas fa-file-excel"></i>
-                <span>Excel fiches & salaires / إكسل ملفات الموظفين والرواتب</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/law_check.php" class="<?= $currentPage === 'law_check' ? 'active' : '' ?>">
-                <i class="fas fa-balance-scale"></i>
-                <span>Conformité légale / فحص مطابقة القانون</span>
-            </a>
-            <a href="<?= BASE_URL ?>pages/cnss_followup.php" class="<?= $currentPage === 'cnss_followup' ? 'active' : '' ?>">
-                <i class="fas fa-user-shield"></i>
-                <span>Suivi CNSS / متابعة الضمان</span>
-            </a>
             <?php endif; ?>
-
-            <div class="nav-section" style="--ns:#4ade80">Paie / الرواتب</div>
-
-            <?php if (viewerCanSeePage('monthly_payroll.php')): ?>
-            <a href="<?= BASE_URL ?>pages/monthly_payroll.php" class="<?= $currentPage === 'monthly' ? 'active' : '' ?>">
-                <i class="fas fa-money-check-alt"></i>
-                <span>Paie mensuelle / الرواتب الشهرية</span>
-            </a>
-            <?php endif; ?>
-
-            <?php if (viewerCanSeePage('annual_slip.php')): ?>
-            <a href="<?= BASE_URL ?>pages/annual_slip.php" class="<?= $currentPage === 'annual' ? 'active' : '' ?>">
-                <i class="fas fa-file-invoice-dollar"></i>
-                <span>Relevé annuel / الكشف السنوي</span>
-            </a>
-            <?php endif; ?>
-
             <?php if (viewerCanSeePage('attestations.php')): ?>
-            <a href="<?= BASE_URL ?>pages/attestations.php" class="<?= $currentPage === 'attestations' ? 'active' : '' ?>">
-                <i class="fas fa-file-signature"></i>
-                <span>Attestations / إفادات</span>
+            <a href="<?= BASE_URL ?>pages/attestations.php?dossier=1" class="<?= $currentPage === 'attestations' && !empty($_GET['dossier']) ? 'active' : '' ?>">
+                <i class="fas fa-folder-open"></i>
+                <span>Dossier complet / الملف الكامل للأستاذ</span>
             </a>
             <?php endif; ?>
-
+            <?php if (viewerCanSeePage('attestations.php')): ?>
+            <a href="<?= BASE_URL ?>pages/employee_fiche.php" class="<?= $currentPage === 'employee_fiche' ? 'active' : '' ?>">
+                <i class="fas fa-id-card"></i>
+                <span>Fiche A4 / بطاقة الأستاذ A4 (كل معلوماته بورقة)</span>
+            </a>
+            <?php endif; ?>
+            <?php if (viewerCanSeePage('reports.php')): ?>
+            <a href="<?= BASE_URL ?>pages/official_forms.php?form=teacher_card" class="<?= $currentPage === 'reports' && (($_GET['form'] ?? '') === 'teacher_card') ? 'active' : '' ?>">
+                <i class="fas fa-address-card"></i>
+                <span>Carte enseignant / بطاقة الأستاذ</span>
+            </a>
+            <?php endif; ?>
             <?php if (viewerCanSeePage('employee_history.php')): ?>
             <a href="<?= BASE_URL ?>pages/employee_history.php" class="<?= $currentPage === 'employee_history' ? 'active' : '' ?>">
                 <i class="fas fa-user-clock"></i>
@@ -409,40 +339,179 @@ document.addEventListener('submit', function (e) {
             </a>
             <?php endif; ?>
             <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/employee_full_history.php" class="<?= $currentPage === 'employee_full_history' ? 'active' : '' ?>">
+                <i class="fas fa-clock-rotate-left"></i>
+                <span>Historique complet / التاريخ الكامل للأستاذ</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
             <a href="<?= BASE_URL ?>pages/info_collect.php" class="<?= $currentPage === 'info_collect' ? 'active' : '' ?>">
                 <i class="fab fa-whatsapp"></i>
                 <span>Mise à jour / تحديث معلومات الأساتذة</span>
             </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
             <a href="<?= BASE_URL ?>pages/info_status.php" class="<?= $currentPage === 'info_status' ? 'active' : '' ?>">
                 <i class="fas fa-clipboard-check"></i>
                 <span>État MàJ / حالة التحديث (مين بعت)</span>
             </a>
-            <a href="<?= BASE_URL ?>pages/left_teachers.php" class="<?= $currentPage === 'left_teachers' ? 'active' : '' ?>">
-                <i class="fas fa-user-slash"></i>
-                <span>Départs / الأساتذة التاركون</span>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <?php $tsPend = taxSuggestionsPendingCount(); // 💡 «لازم يضوي بالبرنامج» (2026-08-23): الإشارة تضوي ما دام في اقتراحات معلّقة ?>
+            <a href="<?= BASE_URL ?>pages/tax_suggestions.php" class="<?= $currentPage === 'tax_suggestions' ? 'active' : '' ?>">
+                <i class="fas fa-lightbulb" <?= $tsPend ? 'style="color:#0e7490"' : '' ?>></i>
+                <span>Suggestions état civil / اقتراحات من إخراج القيد</span>
+                <?php if ($tsPend): ?><span style="background:#173f6f;color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;margin-inline-start:6px;animation:pulse 1.6s infinite"><?= $tsPend ?></span><?php endif; ?>
             </a>
-            <a href="<?= BASE_URL ?>pages/retirement_64.php" class="<?= $currentPage === 'retirement_64' ? 'active' : '' ?>">
-                <i class="fas fa-hourglass-half"></i>
-                <span>Retraite 64 / بلوغ سنّ الـ64</span>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <?php $cdNavPend = cadreDuePendingCount(); // 🎓 (2026-09-19) شارة اقتراحات الدخول بالملاك بعد سنتين — بانتظار موافقته ?>
+            <a href="<?= BASE_URL ?>pages/cadre_due.php" class="<?= $currentPage === 'cadre_due' ? 'active' : '' ?>">
+                <i class="fas fa-graduation-cap" <?= $cdNavPend ? 'style="color:#7c3aed"' : '' ?>></i>
+                <span>Propositions de titularisation / اقتراحات الدخول بالملاك</span>
+                <?php if ($cdNavPend): ?><span style="background:#6d28d9;color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;margin-inline-start:6px;animation:pulse 1.6s infinite"><?= $cdNavPend ?></span><?php endif; ?>
             </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
             <a href="<?= BASE_URL ?>pages/hours_reduction.php" class="<?= $currentPage === 'hours_reduction' ? 'active' : '' ?>">
                 <i class="fas fa-clock"></i>
                 <span>Réduction d'horaire / تناقص ساعات التدريس</span>
             </a>
             <?php endif; ?>
-
-            <div class="nav-section" style="--ns:#c4b5fd">Rapports / التقارير</div>
-
-            <?php if (viewerCanSeePage('reports.php')): ?>
-            <a href="<?= BASE_URL ?>pages/reports.php" class="<?= $currentPage === 'reports' ? 'active' : '' ?>">
-                <i class="fas fa-chart-bar"></i>
-                <span>Rapports / التقارير</span>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/arabize.php" class="<?= $currentPage === 'arabize' ? 'active' : '' ?>">
+                <i class="fas fa-language"></i>
+                <span>Arabiser noms & adresses / تعريب الأسماء والعناوين المكتوبة بالأجنبي</span>
             </a>
             <?php endif; ?>
-            <?php if (canEdit()): /* ⚖️ v2026 الرزنامة القانونية: مواعيد الدولة + التقارير المبعوتة */ ?>
-            <a href="<?= BASE_URL ?>pages/legal_calendar.php" class="<?= $currentPage === 'legal_calendar' ? 'active' : '' ?>">
-                <i class="fas fa-landmark"></i>
-                <span>Échéances État / مواعيد الدولة</span>
+
+            <?php if (viewerCanSeePage('monthly_payroll.php') || viewerCanSeePage('annual_slip.php') || canEdit()): ?><div class="nav-section" style="--ns:#4ade80">Paie / الرواتب</div><?php endif; ?>
+            <?php if (viewerCanSeePage('monthly_payroll.php')): ?>
+            <a href="<?= BASE_URL ?>pages/monthly_payroll.php" class="<?= $currentPage === 'monthly' ? 'active' : '' ?>">
+                <i class="fas fa-money-check-alt"></i>
+                <span>Paie mensuelle / الرواتب الشهرية</span>
+            </a>
+            <?php endif; ?>
+            <?php if (viewerCanSeePage('annual_slip.php')): ?>
+            <a href="<?= BASE_URL ?>pages/annual_slip.php" class="<?= $currentPage === 'annual' ? 'active' : '' ?>">
+                <i class="fas fa-file-invoice-dollar"></i>
+                <span>Relevé annuel / الكشف السنوي</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/grades.php" class="<?= $currentPage === 'grades' ? 'active' : '' ?>">
+                <i class="fas fa-layer-group"></i>
+                <span>Échelons & Promotions / الدرجات والترقيات</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/bulk_allowances.php" class="<?= $currentPage === 'bulk_allowances' ? 'active' : '' ?>">
+                <i class="fas fa-gift"></i>
+                <span>Primes & transport par employé / المكافآت والنقل لكل موظف</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/family_allowances.php" class="<?= $currentPage === 'family_allowances' ? 'active' : '' ?>">
+                <i class="fas fa-people-roof"></i>
+                <span>Allocations familiales par employé / التعويض العائلي لكل موظف</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/excel_salaries.php" class="<?= $currentPage === 'excel_salaries' ? 'active' : '' ?>">
+                <i class="fas fa-file-excel"></i>
+                <span>Excel fiches & salaires / إكسل ملفات الموظفين والرواتب</span>
+            </a>
+            <?php endif; ?>
+
+            <?php if (viewerCanSeePage('attestations.php')): ?><div class="nav-section" style="--ns:#67e8f9">Attestations / الإفادات</div><?php endif; ?>
+            <?php if (viewerCanSeePage('attestations.php')): ?>
+            <a href="<?= BASE_URL ?>pages/attestations.php" class="<?= $currentPage === 'attestations' && empty($_GET['dossier']) ? 'active' : '' ?>">
+                <i class="fas fa-file-signature"></i>
+                <span>Attestations / إفادات</span>
+            </a>
+            <?php endif; ?>
+
+            <?php if (canEdit()): ?><div class="nav-section" style="--ns:#a5b4fc">Lois / القوانين</div><?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/state_laws.php" class="<?= $currentPage === 'state_laws' && basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) !== 'law_retro.php' ? 'active' : '' ?>">
+                <i class="fas fa-scale-balanced"></i>
+                <span>Toutes les lois / كل القوانين بمكان واحد</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/law_retro.php" class="<?= basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) === 'law_retro.php' ? 'active' : '' ?>">
+                <i class="fas fa-clock-rotate-left"></i>
+                <span>Effet rétroactif / المفعول الرجعي</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/salary_scales.php" class="<?= $currentPage === 'salary_scales' ? 'active' : '' ?>">
+                <i class="fas fa-layer-group"></i>
+                <span>Grille / إصدارات السلسلة</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/social_security.php" class="<?= $currentPage === 'social_security' ? 'active' : '' ?>">
+                <i class="fas fa-shield-alt"></i>
+                <span>Plafonds CNSS / حدود الضمان</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/rates_history.php" class="<?= $currentPage === 'rates_history' ? 'active' : '' ?>">
+                <i class="fas fa-percent"></i>
+                <span>Taux datés / النِّسَب حسب التاريخ</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/tax_brackets.php" class="<?= $currentPage === 'tax_brackets' ? 'active' : '' ?>">
+                <i class="fas fa-percent"></i>
+                <span>Tranches d'impôt / الشطور الضريبية</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/exceptional_laws.php" class="<?= $currentPage === 'exceptional_laws' ? 'active' : '' ?>">
+                <i class="fas fa-scroll"></i>
+                <span>Lois exceptionnelles / القوانين الاستثنائية</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/exchange_rates.php" class="<?= $currentPage === 'rates' ? 'active' : '' ?>">
+                <i class="fas fa-coins"></i>
+                <span>Taux de change / أسعار الصرف</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/law_check.php" class="<?= $currentPage === 'law_check' ? 'active' : '' ?>">
+                <i class="fas fa-balance-scale"></i>
+                <span>Conformité légale / فحص مطابقة القانون</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <?php require_once __DIR__ . '/compliance.php'; $cpPend = compliancePendingCount(); // ⚖️ (2026-09-04) شارة المخالفات المعلّقة بانتظار قراره ?>
+            <a href="<?= BASE_URL ?>pages/compliance.php" class="<?= $currentPage === 'compliance' ? 'active' : '' ?>">
+                <i class="fas fa-scale-balanced" <?= $cpPend ? 'style="color:#173f6f"' : '' ?>></i>
+                <span>Rapport de conformité / تقرير المخالفات والتصحيحات</span>
+                <?php if ($cpPend): ?><span style="background:#173f6f;color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;margin-inline-start:6px;animation:pulse 1.6s infinite"><?= $cpPend ?></span><?php endif; ?>
+            </a>
+            <?php endif; ?>
+
+            <?php if (canEdit() || viewerCanSeePage('eoc_portal.php') || viewerCanSeePage('mehe_budget.php') || viewerCanSeePage('reports.php')): ?><div class="nav-section" style="--ns:#93c5fd">État / الدولة</div><?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/cnss_followup.php" class="<?= $currentPage === 'cnss_followup' ? 'active' : '' ?>">
+                <i class="fas fa-user-shield"></i>
+                <span>Suivi CNSS / متابعة الضمان</span>
+            </a>
+            <?php endif; ?>
+            <?php if (viewerCanSeePage('eoc_portal.php')): ?>
+            <a href="<?= BASE_URL ?>pages/eoc_portal.php" class="<?= $currentPage === 'eoc_portal' ? 'active' : '' ?>">
+                <i class="fas gov-ic gov-eoc"></i>
+                <span>Portail Caisse EOC / بوّابة صندوق التعويضات</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/tax_declarations.php" class="<?= $currentPage === 'tax' ? 'active' : '' ?>">
+                <i class="fas fa-file-contract"></i>
+                <span>Déclarations / التصاريح</span>
             </a>
             <?php endif; ?>
             <?php if (viewerCanSeePage('mehe_budget.php')): ?>
@@ -451,94 +520,75 @@ document.addEventListener('submit', function (e) {
                 <span>Budget MEHE / موازنة وزارة التربية</span>
             </a>
             <?php endif; ?>
-            <?php if (viewerCanSeePage('eoc_portal.php')): /* 🏛️💼 (2026-11-08) بوّابة صندوق التعويضات طبق منصّة caisseindemnite.com */ ?>
-            <a href="<?= BASE_URL ?>pages/eoc_portal.php" class="<?= $currentPage === 'eoc_portal' ? 'active' : '' ?>">
-                <i class="fas gov-ic gov-eoc"></i>
-                <span>Portail Caisse EOC / بوّابة صندوق التعويضات</span>
-            </a>
-            <?php endif; ?>
-
             <?php if (canEdit()): ?>
-            <a href="<?= BASE_URL ?>pages/tax_declarations.php" class="<?= $currentPage === 'tax' ? 'active' : '' ?>">
-                <i class="fas fa-file-contract"></i>
-                <span>Déclarations / التصاريح</span>
+            <a href="<?= BASE_URL ?>pages/legal_calendar.php" class="<?= $currentPage === 'legal_calendar' ? 'active' : '' ?>">
+                <i class="fas fa-landmark"></i>
+                <span>Échéances État / مواعيد الدولة</span>
             </a>
             <?php endif; ?>
 
-            <?php if (viewerCanSeePage('settings.php')): ?><div class="nav-section" style="--ns:#2dd4bf">Système / النظام</div><?php endif; ?><?php /* 🎨 2026-10-19 «شيل الأحمر والأورانج من الأيقونات»: كان أصفر #fbbf24 ⇒ تركواز */ ?>
+            <?php if (canEdit() || viewerCanSeePage('reports.php')): ?><div class="nav-section" style="--ns:#5eead4">Entrées & Départs / الداخلون والتاركون</div><?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/left_teachers.php" class="<?= $currentPage === 'left_teachers' ? 'active' : '' ?>">
+                <i class="fas fa-user-slash"></i>
+                <span>Départs / الأساتذة التاركون</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/retirement_64.php" class="<?= $currentPage === 'retirement_64' ? 'active' : '' ?>">
+                <i class="fas fa-hourglass-half"></i>
+                <span>Retraite 64 / بلوغ سنّ الـ64</span>
+            </a>
+            <?php endif; ?>
 
+            <?php if (viewerCanSeePage('reports.php')): ?><div class="nav-section" style="--ns:#c4b5fd">Rapports / التقارير</div><?php endif; ?>
+            <?php if (viewerCanSeePage('reports.php')): ?>
+            <a href="<?= BASE_URL ?>pages/reports.php" class="<?= $currentPage === 'reports' ? 'active' : '' ?>">
+                <i class="fas fa-chart-bar"></i>
+                <span>Rapports / التقارير</span>
+            </a>
+            <?php endif; ?>
+
+            <?php if (isSuperAdmin() || isAdmin() || canEdit()): ?><div class="nav-section" style="--ns:#86efac">Écoles / المدارس</div><?php endif; ?>
             <?php if (isSuperAdmin()): ?>
             <a href="<?= BASE_URL ?>pages/ecoles.php" class="<?= $currentPage === 'ecoles' ? 'active' : '' ?>"><?php /* 🏫 (2026-11-05) كل مدرسة ببطاقة واحدة: معلومات + Paie لكل فئة + تعديل/حذف */ ?>
                 <i class="fas fa-building-columns"></i>
                 <span>Écoles &amp; établissements / المدارس والمؤسسات (كل شي بمحل واحد)</span>
             </a>
-            <a href="<?= BASE_URL ?>pages/schools.php" class="<?= $currentPage === 'schools' ? 'active' : '' ?>">
-                <i class="fas fa-school"></i>
-                <span>Écoles / المدارس</span>
-            </a>
             <?php endif; ?>
-
             <?php if (isAdmin()): ?>
             <a href="<?= BASE_URL ?>pages/school_access.php" class="<?= $currentPage === 'school_access' ? 'active' : '' ?>">
                 <i class="fas fa-school-lock"></i>
                 <span>Accès écoles / دخول المدارس وأيقوناتها</span>
             </a>
+            <?php endif; ?>
+            <?php if (isAdmin()): ?>
             <a href="<?= BASE_URL ?>pages/users.php" class="<?= $currentPage === 'users' ? 'active' : '' ?>">
                 <i class="fas fa-user-shield"></i>
                 <span>Utilisateurs / حسابات المدارس</span>
             </a>
             <?php endif; ?>
-
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/classes.php" class="<?= $currentPage === 'classes' ? 'active' : '' ?>">
+                <i class="fas fa-chalkboard"></i>
+                <span>Classes / الصفوف</span>
+            </a>
+            <?php endif; ?>
             <?php if (canEdit()): ?>
             <a href="<?= BASE_URL ?>pages/open_year.php" class="<?= $currentPage === 'open_year' ? 'active' : '' ?>">
                 <i class="fas fa-folder-plus"></i>
                 <span>Ouvrir année / فتح سنة دراسية</span>
             </a>
-
-            <a href="<?= BASE_URL ?>pages/exchange_rates.php" class="<?= $currentPage === 'rates' ? 'active' : '' ?>">
-                <i class="fas fa-coins"></i>
-                <span>Taux de change / أسعار الصرف</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/state_laws.php" class="<?= $currentPage === 'state_laws' ? 'active' : '' ?>">
-                <i class="fas fa-scale-balanced"></i>
-                <span>Lois de l'État / قوانين الدولة</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/social_security.php" class="<?= $currentPage === 'social_security' ? 'active' : '' ?>">
-                <i class="fas fa-shield-alt"></i>
-                <span>Plafonds CNSS / حدود الضمان</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/tax_brackets.php" class="<?= $currentPage === 'tax_brackets' ? 'active' : '' ?>">
-                <i class="fas fa-percent"></i>
-                <span>Tranches d'impôt / الشطور الضريبية</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/rates_history.php" class="<?= $currentPage === 'rates_history' ? 'active' : '' ?>">
-                <i class="fas fa-percent"></i>
-                <span>Taux datés / النِّسَب حسب التاريخ</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/salary_scales.php" class="<?= $currentPage === 'salary_scales' ? 'active' : '' ?>">
-                <i class="fas fa-layer-group"></i>
-                <span>Grille / إصدارات السلسلة</span>
-            </a>
-
-            <a href="<?= BASE_URL ?>pages/backup.php" class="<?= $currentPage === 'backup' ? 'active' : '' ?>">
-                <i class="fas fa-database"></i>
-                <span>Sauvegarde / نسخة احتياطية</span>
+            <?php endif; ?>
+            <?php if (isSuperAdmin()): ?>
+            <a href="<?= BASE_URL ?>pages/schools.php" class="<?= $currentPage === 'schools' ? 'active' : '' ?>">
+                <i class="fas fa-school"></i>
+                <span>Écoles (ancienne page) / المدارس (الصفحة القديمة)</span>
             </a>
             <?php endif; ?>
 
-            <?php if (isAdmin()): ?>
-            <a href="<?= BASE_URL ?>pages/health_check.php" class="<?= $currentPage === 'health_check' ? 'active' : '' ?>">
-                <i class="fas fa-stethoscope"></i>
-                <span>Contrôle de santé / فحص صحّة البرنامج</span>
-            </a>
-            <?php endif; ?>
-
-            <?php if (viewerCanSeePage('settings.php')): /* 🏛️👁️ 2026-11-23 الرئاسة العامة بلا «الإعدادات» إلّا إن عُلّمت لها */ ?>
+            <?php if (viewerCanSeePage('settings.php') || isSuperAdmin() || isAdmin() || canEdit()): ?><div class="nav-section" style="--ns:#2dd4bf">Système / النظام</div><?php endif; ?>
+            <?php if (viewerCanSeePage('settings.php')): ?>
             <a href="<?= BASE_URL ?>pages/settings.php" class="<?= $currentPage === 'settings' ? 'active' : '' ?>">
                 <i class="fas fa-cog"></i>
                 <span>Paramètres / الإعدادات</span>
@@ -550,10 +600,22 @@ document.addEventListener('submit', function (e) {
                 <span>Paramètres Email / إعدادات البريد</span>
             </a>
             <?php endif; ?>
-            <?php if (isAdmin()): // 📬 (2026-10-19) سجلّ الإيميلات: كل رسالة وحالة وصولها الحقيقية ?>
+            <?php if (isAdmin()): ?>
             <a href="<?= BASE_URL ?>pages/mail_log.php" class="<?= $currentPage === 'mail_log' ? 'active' : '' ?>">
                 <i class="fas fa-envelope-open-text"></i>
                 <span>Suivi des e-mails / سجلّ الإيميلات</span>
+            </a>
+            <?php endif; ?>
+            <?php if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/backup.php" class="<?= $currentPage === 'backup' ? 'active' : '' ?>">
+                <i class="fas fa-database"></i>
+                <span>Sauvegarde / نسخة احتياطية</span>
+            </a>
+            <?php endif; ?>
+            <?php if (isAdmin()): ?>
+            <a href="<?= BASE_URL ?>pages/health_check.php" class="<?= $currentPage === 'health_check' ? 'active' : '' ?>">
+                <i class="fas fa-stethoscope"></i>
+                <span>Contrôle de santé / فحص صحّة البرنامج</span>
             </a>
             <?php endif; ?>
         </nav>
@@ -775,7 +837,7 @@ document.addEventListener('submit', function (e) {
          * يُبنى من نفس روابط القائمة الجانبية ($__nav: نفس الصلاحيات والشارات) — كل «باب» تبويب، وبالمرور عليه تنزل لائحة بصفحاته.
          * ألوان برنامج الأقساط (كحلي #1e3a5f، ذهبي #c9a961). واجهة فقط: لا يمسّ أي حساب. العامود الجانبي يبقى مخفيّاً ويرجع بكبسة ☰. */
         if (empty($docFocus)) {
-            $__tabIcons = ['Personnel' => 'fa-users', 'Paie' => 'fa-money-check-alt', 'Rapports' => 'fa-chart-bar', 'Système' => 'fa-cog'];
+            $__tabIcons = ['Personnel' => 'fa-users', 'Paie' => 'fa-money-check-alt', 'Rapports' => 'fa-chart-bar', 'Système' => 'fa-cog', 'Attestations' => 'fa-file-signature', 'Lois' => 'fa-scale-balanced', 'État' => 'fa-landmark', 'Entrées & Départs' => 'fa-people-arrows', 'Écoles' => 'fa-school'];
             $__navInner = preg_replace('~^\s*<nav class="sidebar-nav">|</nav>\s*$~u', '', trim($__nav));   // بلا غلاف <nav> القائمة الجانبية (كان </nav> يقفل الشريط قبل آخره)
             $__parts = preg_split('~(<div class="nav-section"[^>]*>.*?</div>)~su', $__navInner, -1, PREG_SPLIT_DELIM_CAPTURE);
             $__groups = []; $__gi = -1;
@@ -814,9 +876,19 @@ document.addEventListener('submit', function (e) {
                 $__extra = [];
                 foreach ($__doors as $__d) {
                     if (!$__d['cat']) continue;
-                    $__links = ''; foreach ($__d['pages'] as $__pg) $__links .= $__pageLink(...$__pg);
-                    foreach ($__d['cat']['tiles'] as $__t) $__links .= $__tileLink($__t);
+                    $__links = ''; foreach ($__d['pages'] as $__pg) { if (in_array($__pg[0], ['social_security.php', 'tax_brackets.php'], true)) continue; $__links .= $__pageLink(...$__pg); }   // 14/12/2026: حدود الضمان والشطور محلّهما باب «القوانين» وحده
+                    foreach ($__d['cat']['tiles'] as $__t) { if (strpos((string)$__t['url'], 'eoc_portal.php') !== false) continue; $__links .= $__tileLink($__t); }
                     $__extra[] = ['fr' => $__d['fr'], 'ar' => $__d['ar'], 'color' => $__d['color'], 'links' => $__links, 'icon' => $__d['icon']];
+                }
+                // 🧭 14/12/2026 «كتير معجق… كل شي له محل واحد»: الجهات الثلاث + وزارة التربية والمواعيد = باب واحد «الدولة»، كل جهة تحت عنوانها بأوراقها
+                $__grpSet = function (string $fr, array $kv) use (&$__groups) { foreach ($__groups as $__i => $__g) if ($__g['fr'] === $fr) { $__groups[$__i] = array_merge($__g, $kv); return true; } return false; };
+                $__grpGet = function (string $fr) use (&$__groups) { foreach ($__groups as $__g) if ($__g['fr'] === $fr) return $__g; return null; };
+                $__secHd = function (string $fr, string $ar) { return '<div class="mt-att-hd mt-sec-hd"><span dir="ltr">' . e($fr) . '</span><small>' . e($ar) . '</small></div>'; };
+                if ($__etatG = $__grpGet('État')) {
+                    $__etatL = ''; foreach ($__extra as $__x) $__etatL .= $__secHd($__x['fr'], $__x['ar']) . '<div class="mt-links mt-links-grid">' . $__x['links'] . '</div>';
+                    $__rest = preg_match_all('~<a\s[^>]*href="[^"]*(?:mehe_budget|legal_calendar)\.php"[^>]*>.*?</a>~su', $__etatG['links'], $__mm) ? implode('', $__mm[0]) : '';
+                    if ($__rest !== '') $__etatL .= $__secHd('Éducation & échéances', 'وزارة التربية ومواعيد الدولة') . '<div class="mt-links mt-links-grid">' . $__rest . '</div>';
+                    $__grpSet('État', ['links' => $__etatL, 'wide' => true]);
                 }
                 // 🚪📅 (2026-10-18 «لازم يكون في ملف… اللي دخلوا إلى المدرسة 1-10 من نفس السنة» + «وملف اللي تركوا بنفس السنة» + «بدي يكون في باب لهالتقرير»)
                 //    باب «الداخلون والتاركون»: داخلو المدرسة بـ1/10 + الداخلون في الملاك + الأساتذة الجدد + التاركون + بلوغ الـ64 — كلّها بسنة العرض
@@ -825,8 +897,8 @@ document.addEventListener('submit', function (e) {
                        . $__tileLink(['url' => '?report=new_teachers', 'icon' => 'fa-user-plus', 'fr' => 'Nouveaux enseignants', 'ar' => 'الأساتذة الجدد — كامل الملف']);
                 if (canEdit()) $__edL .= $__pageLink('left_teachers.php', 'fa-user-slash', 'Départs (année affichée)', 'الأساتذة والموظفون التاركون خلال السنة المعروضة', 'left_teachers')
                                       . $__pageLink('retirement_64.php', 'fa-hourglass-half', 'Retraite 64', 'بلوغ سنّ الـ64', 'retirement_64')
-                                      . $__pageLink('arabize.php', 'fa-language', 'Arabiser noms & adresses', 'تعريب الأسماء والعناوين المكتوبة بالأجنبي', 'arabize');   // 🔤 (2026-10-27)
-                $__extra[] = ['fr' => 'Entrées & Départs', 'ar' => 'الداخلون والتاركون', 'color' => '#0d9488', 'links' => $__edL, 'icon' => 'fa-people-arrows'];
+                                      ;
+                $__grpSet('Entrées & Départs', ['links' => $__edL]);   // 14/12/2026: باب القائمة نفسه (الداخلون من التقارير + التاركون + الـ64)
                 $__tabIcons['Entrées & Départs'] = 'fa-people-arrows';
                 // 📄 (2026-10-16 «لازم يكون باب الإفادات وضمنو الإفادات مع التفتيش عن أستاذ: اسمو أو عيلتو أو رقم تلفونو») باب الإفادات
                 if (viewerCanSeePage('attestations.php')) {
@@ -843,43 +915,15 @@ document.addEventListener('submit', function (e) {
                     if ($__others) { $__attLinks .= '<div class="mt-att-col"><div class="mt-att-hd"><span dir="ltr">Autres</span><small>أخرى</small></div>'; foreach ($__others as $__k) $__attLinks .= '<a href="' . BASE_URL . 'pages/attestations.php?type=' . e($__k) . '"><i class="fas fa-file-lines"></i><span class="nl2"><span class="nl-fr">' . e($__attT[$__k]['fr']) . '</span><span class="nl-ar">' . e($__attT[$__k]['ar']) . '</span></span></a>'; $__attLinks .= '</div>'; }
                     $__attLinks .= '</div>';
                     $__attLinks .= '<div class="mt-att-foot"><a href="' . BASE_URL . 'pages/attestations.php" class="' . ($currentPage === 'attestations' && empty($_GET['type']) ? 'active' : '') . '"><i class="fas fa-file-signature"></i><span class="nl2"><span class="nl-fr">Toutes les attestations</span><span class="nl-ar">صفحة الإفادات كاملة</span></span></a>'
-                                 . '<a href="' . BASE_URL . 'pages/attestations.php?dossier=1"><i class="fas fa-folder-open"></i><span class="nl2"><span class="nl-fr">Dossier complet</span><span class="nl-ar">ملف الأستاذ الكامل</span></span></a>'
                                  . (viewerCanSeePage('attestations_bulk.php') ? '<a href="' . BASE_URL . 'pages/attestations_bulk.php" class="' . ($currentPage === 'attestations' && basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) === 'attestations_bulk.php' ? 'active' : '') . '"><i class="fas fa-layer-group"></i><span class="nl2"><span class="nl-fr">Attestations groupées</span><span class="nl-ar">إفادات جماعية لمجموعة أساتذة</span></span></a>' : '') . '</div>';   // 📚 (2026-10-27) · 🔒 (2026-10-31) حساب المدرسة لا يرى رابطاً يطرده
-                    $__attDoor = ['fr' => 'Attestations', 'ar' => 'الإفادات', 'color' => '#0e7490', 'links' => $__attLinks, 'icon' => 'fa-file-signature', 'wide' => true, 'active' => $currentPage === 'attestations'];
-                    $__posA = count($__groups); foreach ($__groups as $__i => $__g) if ($__g['fr'] === 'Paie') { $__posA = $__i + 1; break; }
-                    array_splice($__groups, $__posA, 0, [$__attDoor]);
-                    $__tabIcons['Attestations'] = 'fa-file-signature';
-                    if ($currentPage === 'attestations') $__extraActive = true;
+                    $__grpSet('Attestations', ['links' => $__attLinks, 'wide' => true, 'active' => $currentPage === 'attestations' && empty($_GET['dossier'])]);
                 }
                 // 👤 (2026-10-16 «لازم يكون باب اسمو ملف الأستاذ وجوّاتو كل شي بيخصّ الأستاذ وأكيد محلّ للتفتيش عنه») أوّل باب بعد الرئيسية
-                if (viewerCanSeePage('attestations.php') || viewerCanSeePage('employee_history.php')) {
+                if (($__persG = $__grpGet('Personnel')) && (viewerCanSeePage('attestations.php') || viewerCanSeePage('employee_history.php'))) {
                     $__dL = '<div class="mt-search" data-base="' . BASE_URL . '" data-target="pages/attestations.php?dossier=1&employee_id={id}"><i class="fas fa-magnifying-glass"></i><input type="text" class="mt-sinp" placeholder="فتّش عن الأستاذ: اسمو أو شهرتو أو رقم تلفونو… / Nom, famille ou téléphone" autocomplete="off"><div class="mt-sres"></div></div>';
-                    $__dItems = [];
-                    if (canEdit()) $__dItems[] = ['pages/employees.php', 'fa-users', 'Employés & Enseignants', 'لائحة الموظفين والأساتذة (تعديل الملف)', 'employees'];
-                    if (viewerCanSeePage('attestations.php')) $__dItems[] = ['pages/attestations.php?dossier=1', 'fa-folder-open', 'Dossier complet', 'الملف الكامل والإفادات', '__dossier'];
-                    if (viewerCanSeePage('attestations.php')) $__dItems[] = ['pages/employee_fiche.php', 'fa-id-card', 'Fiche A4', 'بطاقة الأستاذ A4 (كل معلوماته بورقة)', 'employee_fiche'];   // 🪪 (2026-10-19) «تبين أيقونة ضمن ملف الأستاذ دغري»
-                    if (viewerCanSeePage('employee_history.php')) $__dItems[] = ['pages/employee_history.php', 'fa-user-clock', 'Dossier enseignant', 'سيرة الأستاذ', 'employee_history'];
-                    if (canEdit()) $__dItems[] = ['pages/employee_full_history.php', 'fa-clock-rotate-left', 'Historique complet', 'التاريخ الكامل للأستاذ', 'employee_full_history'];
-                    if (viewerCanSeePage('annual_slip.php')) $__dItems[] = ['pages/annual_slip.php', 'fa-file-invoice-dollar', 'Bulletin annuel', 'بطاقة الراتب السنوية', 'annual'];
-                    if (viewerCanSeePage('attestations.php')) $__dItems[] = ['pages/attestations.php', 'fa-file-signature', 'Attestations', 'الإفادات', '__att'];
-                    if (viewerCanSeePage('reports.php')) $__dItems[] = ['pages/official_forms.php?form=teacher_card', 'fa-address-card', 'Carte enseignant', 'بطاقة الأستاذ', '__card'];
-                    if (canEdit()) { $__dItems[] = ['pages/info_collect.php', 'fa-whatsapp', 'Mise à jour', 'تحديث معلومات الأساتذة (واتساب)', 'info_collect']; $__dItems[] = ['pages/info_status.php', 'fa-clipboard-check', 'État MàJ', 'حالة التحديث (مين بعت)', 'info_status'];
-                                    $__dItems[] = ['pages/tax_suggestions.php', 'fa-lightbulb', 'Suggestions état civil', 'اقتراحات من إخراج القيد', 'tax_suggestions']; $__dItems[] = ['pages/left_teachers.php', 'fa-user-slash', 'Départs', 'الأساتذة التاركون', 'left_teachers']; $__dItems[] = ['pages/retirement_64.php', 'fa-hourglass-half', 'Retraite 64', 'بلوغ سنّ الـ64', 'retirement_64']; }
-                    $__dL .= '<div class="mt-links mt-links-grid">';
-                    foreach ($__dItems as $__it) { $__ic = $__it[1] === 'fa-whatsapp' ? 'fab fa-whatsapp' : 'fas ' . $__it[1];
-                        $__isA = ($__it[4] === '__dossier' && $currentPage === 'attestations' && !empty($_GET['dossier'])) || ($__it[4] === '__att' && $currentPage === 'attestations' && empty($_GET['dossier'])) || ($__it[4] === 'employees' && $currentPage === 'employees') || ($__it[4] === $currentPage && strpos($__it[4], '__') !== 0 && $__it[4] !== 'employees');
-                        $__dL .= '<a href="' . BASE_URL . $__it[0] . '" class="' . ($__isA ? 'active' : '') . '"><i class="' . $__ic . '"></i><span class="nl2"><span class="nl-fr">' . e($__it[2]) . '</span><span class="nl-ar">' . e($__it[3]) . '</span></span></a>'; }
-                    $__dL .= '</div>';
-                    $__dossierDoor = ['fr' => 'Dossier enseignant', 'ar' => 'ملف الأستاذ', 'color' => '#1d4ed8', 'links' => $__dL, 'icon' => 'fa-id-badge', 'wide' => true, 'active' => strpos($__dL, 'class="active"') !== false];
-                    array_splice($__groups, 0, 0, [$__dossierDoor]);
-                    $__tabIcons['Dossier enseignant'] = 'fa-id-badge';
-                    if ($__dossierDoor['active']) $__extraActive = true;
+                    $__grpSet('Personnel', ['links' => $__dL . '<div class="mt-links mt-links-grid">' . $__persG['links'] . '</div>', 'wide' => true]);
                 }
-                // تُدرَج قبل باب «Rapports» (الترتيب: ملف الأستاذ · الموظفون · الرواتب · الإفادات · الضمان · الصندوق · المالية · التقارير · النظام)
-                $__pos = count($__groups); foreach ($__groups as $__i => $__g) if ($__g['fr'] === 'Rapports') { $__pos = $__i; break; }
-                array_splice($__groups, $__pos, 0, $__extra);
-                $__extraActive = false; foreach ($__extra as $__x) if (strpos($__x['links'], 'class="active"') !== false) { $__extraActive = true; break; }
-                $__tabIcons += ['CNSS' => 'gov-ic gov-cnss', 'Caisse EOC' => 'gov-ic gov-eoc', 'Finances' => 'gov-ic gov-mof'];
+                $__extraActive = false; foreach ($__groups as $__g) if ($__g['fr'] !== 'Rapports' && (!empty($__g['active']) || strpos($__g['links'], 'class="active"') !== false)) { $__extraActive = true; break; }
             }
             echo '<nav class="msa-tabs no-print" id="msaTabs" aria-label="Navigation">';
             echo '<a class="mt-brand" href="' . BASE_URL . 'index.php" title="' . e(currentSchoolName()) . '"><span class="mt-brand-ic"><img src="' . BASE_URL . 'assets/img/logo_mark.png" alt="" width="56" height="56"></span><span class="mt-brand-tx"><b>MSA Payroll</b><small>' . e(currentSchoolName()) . '</small></span></a>';
@@ -887,7 +931,7 @@ document.addEventListener('submit', function (e) {
             foreach ($__groups as $__g) {
                 if (trim(strip_tags($__g['links'])) === '' && !preg_match('~<a ~', $__g['links'])) continue;
                 $__isAct = !empty($__g['active']) || strpos($__g['links'], 'class="active"') !== false || preg_match('~class="[^"]*\bactive\b~', $__g['links']);
-                if ($__isAct && !empty($__extraActive) && in_array($__g['fr'], ['Personnel', 'Paie', 'Rapports', 'Système'], true)) $__isAct = false;   // الصفحة تخصّ باباً مخصَّصاً (الضمان/الصندوق/المالية) ⇒ يضيء هو وحده
+                if ($__isAct && !empty($__extraActive) && $__g['fr'] === 'Rapports') $__isAct = false;   // الصفحة تخصّ باباً مخصَّصاً (الضمان/الصندوق/المالية) ⇒ يضيء هو وحده
                 $__n = preg_match_all('~<a ~', $__g['links']);
                 echo '<div class="mt-tab mt-group' . ($__isAct ? ' active' : '') . '" style="--tc:' . e($__g['color']) . '">'
                    . '<button type="button" class="mt-btn" aria-haspopup="true" aria-expanded="false"><i class="fas ' . ($__tabIcons[$__g['fr']] ?? 'fa-folder') . '"></i><span class="nl2"><span class="nl-fr">' . str_replace(' &amp; ', ' &amp;&nbsp;', e($__g['fr'])) . '</span><span class="nl-ar">' . e($__g['ar']) . '</span></span><i class="fas fa-chevron-down mt-car"></i></button>'

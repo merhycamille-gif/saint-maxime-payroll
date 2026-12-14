@@ -11314,7 +11314,7 @@ try {
          && strpos($ic, "'father_name_ar','father_name_fr','mother_first_name'") !== false && substr_count($ic, "'father_name_ar','father_name_fr'") >= 2 && strpos($ic, "'father_name_ar'=>'اسم الأب'") !== false
          && strpos($fn, "\$gaps[] = 'اسم الأب';") !== false
          && strpos($oe, "if (isset(\$emp[\$arF]) && hasLatin((string)\$emp[\$arF])) \$emp[\$arF] = frToAr((string)\$emp[\$arF]);") !== false
-         && is_file($PROJ . '/pages/arabize.php') && strpos((string)file_get_contents($PROJ . '/includes/header.php'), "'arabize.php', 'fa-language'") !== false;
+         && is_file($PROJ . '/pages/arabize.php') && strpos((string)file_get_contents($PROJ . '/includes/header.php'), 'pages/arabize.php" class="<?= $currentPage === \'arabize\'') !== false;   // 14/12/2026: الرابط صار بباب «الموظفون» بالقائمة نفسها (كل صفحة بباب واحد)
     // تشغيل: أداة التعريب ترندر + النموذج الرسمي لأستاذ خاناته لاتينية يطلع بالعربي (إكسل)
     $hz = renderPage('pages/arabize.php', [], [], [], 'lbp', '2026-2027');
     $okP = $noFatal($hz) && (strpos($hz, 'المقترح بالعربي') !== false || strpos($hz, 'ما في ولا خانة') !== false);

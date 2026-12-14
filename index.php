@@ -100,7 +100,7 @@ require_once __DIR__ . '/includes/portes.php';
 if (isset($_GET['porte']) && isset(($GLOBALS['msaPortes'] ?? [])[(int)$_GET['porte']])) { msaPortesRender((int)$_GET['porte']); include __DIR__ . '/includes/footer.php'; exit; }
 /* العدد بأسفل مربّع الباب (كبرنامج العلامات): من الأرقام نفسها المعروضة تحت (لا حسبة جديدة) */
 $ptNb = ['Personnel' => [(int)$stats['total_employees'], 'employés', 'موظفاً', false], 'Paie' => [0, 'à calculer', 'بانتظار الاحتساب', true]];
-try { foreach (msaTodoItems($db) as $ptT) { $ptK = $ptT[6] ?? ''; if ($ptK === 'sal') $ptNb['Paie'][0] = (int)$ptT[2]; elseif ($ptK === 'inc') $ptNb['Dossier enseignant'] = [(int)$ptT[2], 'incomplets', 'ملفات ناقصة', true]; elseif ($ptK === 'cnss') $ptNb['CNSS'] = [(int)$ptT[2], 'à suivre', 'للمتابعة', true]; } } catch (Throwable $ptE) {}
+try { foreach (msaTodoItems($db) as $ptT) { $ptK = $ptT[6] ?? ''; if ($ptK === 'sal') $ptNb['Paie'][0] = (int)$ptT[2]; elseif ($ptK === 'inc') { if ((int)$ptT[2] > 0) $ptNb['Personnel'] = [(int)$ptT[2], 'dossiers incomplets', 'ملفات ناقصة', true]; } elseif ($ptK === 'cnss') $ptNb['État'] = [(int)$ptT[2], 'à suivre', 'للمتابعة', true]; } } catch (Throwable $ptE) {}
 msaPortesRender(null, $ptNb);
 ?>
 
