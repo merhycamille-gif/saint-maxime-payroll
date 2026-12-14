@@ -94,7 +94,7 @@ function lawRetroIsSalary(?array $law): bool { return $law && in_array($law['typ
 
 /** أجزاء الراتب التي يُحسب فرقها بقانون يمسّ الراتب نفسه: [مفتاح العرض => أعمدة الراتب]. */
 function lawRetroSalaryParts(): array {
-    return ['base' => ['base_plus_echelon_lbp'], 'gross' => ['base_plus_echelon_lbp', 'extra_lbp', 'prime_fixe_lbp', 'aide_complementaire_lbp'],
+    return ['base' => ['base_plus_echelon_lbp'], 'gross' => ['base_plus_echelon_lbp', 'extra_lbp', 'prime_fixe_lbp', 'aide_complementaire_lbp'], 'extra' => ['extra_lbp', 'prime_fixe_lbp'], 'aide' => ['aide_complementaire_lbp'],
             'cnss' => ['cnss_amount_lbp'], 'eoc' => ['caisse_amount_lbp', 'eoc_grade_lbp'], 'eoc_m' => ['caisse_amount_lbp'], 'eoc_g' => ['eoc_grade_lbp'], 'tax' => ['income_tax_lbp'], 'tax_base' => ['taxable_base_lbp'], 'net' => ['net_salary_lbp'],
             's_cnss' => ['school_cnss_8_lbp'], 's_fam' => ['school_family_comp_6_lbp'], 's_eos' => ['school_end_of_service_8_5_lbp'], 's_eoc' => ['school_eoc_6_lbp']];
 }
@@ -190,7 +190,7 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
         if ($diff === 0 && !$det) return;
         [$ar, $fr] = $nameOf($e); $k = $law['key'] . '|' . (int)$e['id'] . '|' . $ym . '|' . $kind;
         $rows[] = ['law' => $law['key'], 'emp_id' => (int)$e['id'], 'name' => $ar, 'name_fr' => $fr, 'school_id' => (int)$e['school_id'], 'school' => (string)(($e['school_ar'] ?? '') ?: ($e['school_fr'] ?? '')),
-            'type' => (string)$e['employee_type'], 'ym' => $ym, 'kind' => $kind, 'was' => $was, 'became' => $was + $diff, 'diff' => $diff,
+            'type' => (string)$e['employee_type'], 'left' => substr((string)($e['left_date_all'] ?? ''), 0, 10), 'ym' => $ym, 'kind' => $kind, 'was' => $was, 'became' => $was + $diff, 'diff' => $diff,
             'paid' => isset($paid[$k]), 'paid_at' => $paid[$k]['paid_at'] ?? null, 'd' => $det,
             'nssf' => trim((string)($e['nssf_number'] ?? '')), 'mof' => trim((string)($e['finance_ministry_number'] ?? '')), 'caisse' => trim((string)($e['caisse_number'] ?? '')),
             'eoc_name' => trim(trim((string)($e['first_name_ar'] ?? '')) . ' ' . trim((string)($e['last_name_ar'] ?? ''))) ?: trim(trim((string)($e['first_name_fr'] ?? '')) . ' ' . trim((string)($e['last_name_fr'] ?? '')))];
@@ -231,6 +231,11 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
             if (!$st) continue;
             $inE = implode(',', array_keys($st));
             $emps = []; foreach ($db->query("SELECT e.*, s.name_ar AS school_ar, s.name_fr AS school_fr FROM employees e LEFT JOIN schools s ON s.id = e.school_id WHERE e.id IN ($inE)")->fetchAll(PDO::FETCH_ASSOC) as $e) $emps[(int)$e['id']] = $e;
+            /* 🎁 14/12/2026 «راتب شهر عن كل سنة… شهر 13 اللي هوي تعويض عم نعطي ياه كل سنة» ⇒ فرق تعويض نهاية الخدمة للمتعاقد = فرق الشهر 13.
+               الشهر 13 بالبطاقة السنوية = آخر شهر مخزَّن بالسنة الدراسية (الأساس + الإضافي/المساعدة حسب خيارَي ملفّه، بلا محسومات) ⇒ إذا آخر شهر
+               وقع ضمن الأشهر الرجعية فالشهر 13 قُبض على القديم: سطر «salary_m13» بفرقه، بلا محسومات. سنة فيها سطر تعويض مخزَّن لا تُحسب (رقمها ليس من هذه القاعدة). */
+            $m13Last = [];
+            if (!$fundExtra) { try { foreach ($db->query("SELECT employee_id, school_year, MAX(CASE WHEN COALESCE(is_indemnity_month,0) = 0 THEN year * 100 + month END) AS mx, MAX(COALESCE(is_indemnity_month,0)) AS ind FROM monthly_salaries WHERE employee_id IN ($inE) GROUP BY employee_id, school_year")->fetchAll(PDO::FETCH_ASSOC) as $r13) { if ((int)$r13['ind'] === 0 && (int)$r13['mx'] > 0) $m13Last[(int)$r13['employee_id']][sprintf('%04d-%02d', intdiv((int)$r13['mx'], 100), (int)$r13['mx'] % 100)] = 1; } } catch (Throwable $e13) {} }
             foreach ($st as $eid => $months) {
                 $e = $emps[$eid] ?? null; if (!$e) continue;
                 foreach ($months as $ym => $stored) {
@@ -241,6 +246,16 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
                     if ($fundExtra) { $nb = $ob + (int)$d['base']; if ($nb > 0 && $stored > 0 && $stored < $nb) { $f = $stored / $nb; foreach ($d as $k => $v) $d[$k] = (int)floor($v * $f); $ob = (int)floor($ob * $f); } $push($law, $e, $ym, 'salary', $ob, (int)$d['net'], $d); continue; }
                     if ($ob > 0 && $stored > 0 && $stored < $ob) { $f = $stored / $ob; foreach ($d as $k => $v) $d[$k] = (int)floor($v * $f); }   // شهر ناقص ⇒ بنسبة ما قبض
                     $push($law, $e, $ym, 'salary', $stored, (int)$d['net'], $d);
+                    if ((int)($e['has_13th_month'] ?? 0) === 1 && isset($m13Last[$eid][$ym])) {
+                        $ix = !empty($e['m13_include_extra']); $ia = !empty($e['m13_include_aide']);
+                        $d13 = (int)$d['base'] + ($ix ? (int)($d['extra'] ?? 0) : 0) + ($ia ? (int)($d['aide'] ?? 0) : 0);
+                        if ($d13 !== 0) {
+                            $rf = $db->query("SELECT base_plus_echelon_lbp, extra_lbp, prime_fixe_lbp, aide_complementaire_lbp FROM monthly_salaries WHERE employee_id = " . (int)$eid . " AND year = " . (int)substr($ym, 0, 4) . " AND month = " . (int)substr($ym, 5, 2) . " AND COALESCE(is_indemnity_month,0) = 0 LIMIT 1")->fetch(PDO::FETCH_ASSOC) ?: [];
+                            $was13 = (int)($rf['base_plus_echelon_lbp'] ?? 0) + ($ix ? (int)($rf['extra_lbp'] ?? 0) + (int)($rf['prime_fixe_lbp'] ?? 0) : 0) + ($ia ? (int)($rf['aide_complementaire_lbp'] ?? 0) : 0);
+                            $z = array_fill_keys(array_keys($d), 0);
+                            $push($law, $e, $ym, 'salary_m13', $was13, $d13, array_merge($z, ['base' => $d13, 'gross' => $d13, 'net' => $d13]));
+                        }
+                    }
                 }
             }
         } else {
@@ -360,6 +375,7 @@ function lawRetroYearAdd(PDO $db, int $fy, ?int $empId = null): array {
     foreach (lawRetroRows($db, (array)$ids, null, $empId) as $r) {
         if ((int)substr($r['ym'], 0, 4) !== $fy) continue;
         $o = $out[$r['emp_id']] ?? ['base' => 0, 'extraw' => 0, 'fam' => 0, 'trans' => 0, 'other' => 0, 'tb' => 0, 'tax' => 0];
+        if ($r['kind'] === 'salary_m13') continue;   // 🎁 فرق الشهر 13 (تعويض، بلا محسومات) لا يُضاف للتصريح السنوي
         if ($r['kind'] === 'salary') {
             $d = $r['d'] ?? []; if (!$d) continue;
             $o['base'] += (int)$d['base']; $o['extraw'] += (int)$d['gross'] - (int)$d['base']; $o['other'] += (int)$d['eoc']; $o['tb'] += (int)($d['tax_base'] ?? 0); $o['tax'] += (int)$d['tax'];

@@ -37,7 +37,7 @@ include __DIR__ . '/../includes/header.php';
 $rtAr = ($lang === 'ar'); $T = fn($fr, $a) => $rtAr ? $a : $fr;
 $my = fn(string $ym) => substr($ym, 5, 2) . '/' . substr($ym, 0, 4);
 $isSc = false;
-$kindLbl = ['salary' => $T('Salaire', 'الراتب'), 'children' => $T('Allocation enfants', 'تعويض الأولاد'), 'spouse' => $T('Allocation épouse', 'تعويض الزوجة'), 'transport' => $T('Transport', 'النقل')];
+$kindLbl = ['salary' => $T('Salaire', 'الراتب'), 'children' => $T('Allocation enfants', 'تعويض الأولاد'), 'spouse' => $T('Allocation épouse', 'تعويض الزوجة'), 'transport' => $T('Transport', 'النقل'), 'salary_m13' => $T('Différence d’indemnité de fin de service (13e mois)', 'فرق تعويض نهاية الخدمة (الشهر 13)')];
 $typeLbl = ['enseignant_titulaire' => $T('Titulaire', 'ملاك'), 'enseignant_contractuel' => $T('Contractuel', 'متعاقد'), 'employe' => $T('Employé', 'موظف')];
 $lawTitle = function (array $l) use ($T, $lang): string {
     if (in_array($l['type'], ['rate', 'ceil', 'tax'], true)) return $lang === 'ar' ? $l['name_ar'] : $l['name_fr'];
@@ -186,6 +186,12 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
                 </tbody>
                 <tfoot><tr><td colspan="2"><?= $T('Total', 'المجموع') ?></td><td class="n"><?= formatLBP($tw) ?></td><td class="n"><?= formatLBP($tb) ?></td><?php if ($isSc): foreach (['gross', 'cnss', 'eoc', 'tax'] as $k): ?><td class="n"><?= formatLBP($sumD($rows, $k)) ?></td><?php endforeach; endif; ?><td class="n"><?= formatLBP($td) ?></td><td><?= $T('Payé : ', 'المدفوع: ') ?><span dir="ltr"><?= formatLBP($tp) ?></span> · <?= $T('Reste : ', 'الباقي: ') ?><span dir="ltr"><?= formatLBP($td - $tp) ?></span></td></tr></tfoot>
             </table>
+            <?php if ($isSc && $r0['type'] === 'enseignant_titulaire' && !empty($r0['left'])): /* 🧾 14/12/2026 «اذا ملاك صندوق التعويضات اذا متعاقد المدرسة» */ ?>
+            <div class="rt-info" id="rtLeftCadre"><b><?= $T('Titulaire parti le ', 'ملاك ترك بتاريخ ') ?><span dir="ltr"><?= e(date('d/m/Y', strtotime($r0['left']))) ?></span></b> — <?= $T('la différence de son indemnité de fin de service est à la charge de la Caisse des indemnités (déclarée par l’état complémentaire de la Caisse). L’école ne lui paie que la différence de salaire ci-dessus.', 'فرق تعويض نهاية خدمته على صندوق التعويضات (بينبلَّغ بالبيان التكميلي للصندوق). المدرسة بتدفعلو فرق الراتب اللي فوق بس.') ?></div>
+            <?php endif; ?>
+            <?php if (array_filter($rows, fn($x) => $x['kind'] === 'salary_m13')): ?>
+            <div class="rt-info" id="rtM13"><b><?= $T('Différence d’indemnité de fin de service (13e mois)', 'فرق تعويض نهاية الخدمة (الشهر 13)') ?></b> — <?= $T('le 13e mois de cette année a été payé sur l’ancien salaire ; cette ligne est sa différence, sans retenues, à la charge de l’école.', 'الشهر 13 تبع هالسنة اندفع على الراتب القديم؛ هالسطر هو فرقو، بلا محسومات، وعلى المدرسة.') ?></div>
+            <?php endif; ?>
             <div class="rt-acts no-print"><a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw)) ?>"><i class="fas fa-users"></i> <?= $T('Tous les employés', 'كل الموظفين') ?></a></div>
         <?php elseif (!$rows): ?>
             <p style="font-weight:700"><?= $T('Aucune différence pour les écoles affichées.', 'ما في فرق للمدارس المعروضة.') ?></p>
@@ -209,7 +215,7 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
                 </tbody>
                 <tfoot><tr><td colspan="3"><?= $T('Total', 'المجموع') ?> (<?= count($by) ?>)</td><td></td><?php if ($isSc): ?><td class="n"><?= formatLBP(array_sum(array_column($by, 'gross'))) ?></td><td class="n"><?= formatLBP(array_sum(array_column($by, 'ret'))) ?></td><?php endif; ?><td class="n"><?= formatLBP($gd) ?></td><td class="n"><?= formatLBP($gp) ?></td><td class="n"><?= formatLBP($gd - $gp) ?></td><td class="no-print"></td></tr></tfoot>
             </table>
-            <?php if ($isSc): $bm = []; foreach ($rows as $r) $bm[$r['ym']][] = $r; ksort($bm); ?>
+            <?php if ($isSc): $bm = []; foreach ($rows as $r) { if ($r['kind'] === 'salary_m13') continue; $bm[$r['ym']][] = $r; } ksort($bm);   /* 🎁 فرق الشهر 13 بلا محسومات ⇒ لا يدخل جدول «للدولة» */ ?>
             <div class="rt-acts no-print" id="rtEtatBtns"><b><?= $T('États nominatifs complémentaires :', 'الكشوفات الاسمية التكميلية:') ?></b>
                 <?php foreach (['cnss' => $T('CNSS', 'الضمان'), 'eoc' => $T('Caisse des indemnités', 'صندوق التعويضات'), 'tax' => $T('Impôt sur le revenu', 'ضريبة الدخل')] as $k => $l): ?><a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw) . '&etat=' . $k) ?>"><i class="fas fa-file-lines"></i> <?= e($l) ?></a><?php endforeach; ?></div>
             <h4 style="margin:18px 0 8px" id="rtEtat"><?= $T('À déclarer et payer à l’État sur la différence (déclaration complémentaire) — mois par mois', 'اللي بينصرَّح وبيندفع للدولة عن الفرق (تصريح تكميلي) — شهر بشهر') ?></h4>

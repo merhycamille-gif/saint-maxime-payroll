@@ -8319,6 +8319,11 @@ $cLh('retro-annuel', function_exists('lawRetroYearAdd') && empty($GLOBALS['msa_m
     && strpos($fnSrcRt, "if (!empty(\$GLOBALS['msa_mof_retro'])) {") !== false && substr_count($fnSrcRt, 'lawRetroYearAdd(') === 1
     && strpos($oeSrc, "\$mofRetroOn = \$form !== 'mof_r10' && ((\$_GET['retro'] ?? '') === '1');") !== false
     && substr_count($ofSrcRt, 'id="mofRetroChk"') === 2 && strpos($ofSrcRt, 'if ($mofRetroHas): ?>') !== false);
+// 🎁 14/12/2026 «اذا ملاك صندوق التعويضات اذا متعاقد المدرسة» + «شهر 13 اللي هوي تعويض»: فرق تعويض نهاية الخدمة = فرق الشهر 13 — سلوك لا نصّ: سطره بلا محسومات فلا يدخل أي ورقة دولة ولا التصريح السنوي
+$m13R = [['emp_id' => 1, 'ym' => '2026-09', 'kind' => 'salary_m13', 'was' => 5000, 'became' => 5400, 'diff' => 400, 'name' => 'x', 'name_fr' => 'x', 'school_id' => 1, 'school' => 's', 'nssf' => '', 'mof' => '', 'caisse' => '', 'd' => array_merge(array_fill_keys(array_keys(lawRetroSalaryParts()), 0), ['base' => 400, 'gross' => 400, 'net' => 400])]];
+$cLh('retro-m13', isset(lawRetroSalaryParts()['extra'], lawRetroSalaryParts()['aide'])
+    && lawRetroEtat($m13R, 'cnss') === [] && lawRetroEtat($m13R, 'eoc') === [] && lawRetroEtat($m13R, 'tax') === [] && lawRetroR10($m13R, ['2026-09'])['cnt'] === 0
+    && lawRetroCnss190($m13R, '2026-09')['c1'] === 0 && lawRetroEocSheetRows($m13R, ['2026-09']) === []);
 // ٪⏪ «نسب الضمان متل ما اتفقنا… بس يطلع قانون منحط تاريخ وتاريخ تطبيقو»: نسبة بتاريخ ماضٍ = تاريخ تطبيق + دخول الحساب من شهر الكتابة؛ المعاينة بنسبة مفروضة لا تُحفَظ
 $rhSrcRt = (string)file_get_contents($PROJ . '/pages/rates_history.php'); $GLOBALS['msa_rate_force'] = ['cnss_employee_rate' => 4.5]; $rf1 = getRateAsOf('cnss_employee_rate', 11, 2026, 3); unset($GLOBALS['msa_rate_force']);
 $cLh('retro-rate', $rf1 === 4.5 && getRateAsOf('cnss_employee_rate', 11, 2026, 3) !== 4.5 && lawRetroIsSalary(['type' => 'rate']) && lawRetroIsSalary(['type' => 'scale']) && !lawRetroIsSalary(['type' => 'transport']) && !lawRetroIsSalary(null)
