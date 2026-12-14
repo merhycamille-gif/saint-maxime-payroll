@@ -8364,6 +8364,20 @@ $cLh('retro-tax', $txB === lawIncomeTaxAnnual($db, 100000000, date('Y-m-d')) && 
     && strpos($tbSrcRt, '[$from, $applyFromD] = scaleVersionLawDates($from);') !== false);
 $hRt = renderPage('pages/law_retro.php', [], []);
 $cLh('retro-render', strpos($hRt, 'id="rtCard"') !== false && stripos($hRt, 'Fatal error') === false);
+// 👁️ 14/12/2026 «حط معاينة وبتفتح الصفحة وبقلبها يكون في اذا جديد او تعديل او حزف وبعدين حفظ واكيد من الى» + «كبسة كنسل اذا ما بدي احفظ»:
+//    كبسة كل سطر = «معاينة» ⇒ صفحة القانون (جدول القيمة · لمَن · من · إلى) + جديد / تعديل / حذف، والخانات فيها «حفظ» و«إلغاء» ثمّ «تأكيد الحفظ».
+//    «تعديل»/«حذف» بنفس مسارَي التراجع والاعتماد (لا مسار ثالث)؛ «إلى» = الشهر قبل القانون التالي الذي يغطّي كل فئاته.
+$lhTo = function_exists('lawsHubHistoryTo') ? lawsHubHistoryTo([
+    ['id' => 0, 'cats' => [], 'from' => '', 'to' => null], ['id' => 1, 'cats' => ['employe'], 'from' => '2027-02', 'to' => null],
+    ['id' => 2, 'cats' => [], 'from' => '2027-06', 'to' => null], ['id' => 3, 'cats' => ['titulaire'], 'from' => '2027-09', 'to' => null]]) : [];
+$lhTh = function_exists('lawsHubTransportHistory') ? lawsHubTransportHistory($db) : [];
+$hLhV = renderPage('pages/state_laws.php', ['loi' => 'transport'], []);
+$cLh('apercu-loi', count($lhTo) === 4 && $lhTo[0]['to'] === '2027-05' && $lhTo[1]['to'] === '2027-05' && $lhTo[2]['to'] === null && $lhTo[3]['to'] === null
+    && ($lhTh[0]['id'] ?? null) === 0 && abs((float)$lhTh[0]['amount'] - transportLawDailyLbp()) < 0.001 && function_exists('lawsHubFamilyHistory') && (lawsHubFamilyHistory($db)[0]['id'] ?? null) === 0
+    && strpos($lhPg, "\$T('Aperçu', 'معاينة')") !== false && substr_count($lhPg, "\$T('Enregistrer', 'حفظ')") === 2 && substr_count($lhPg, 'class="btn btn-secondary lh-annuler"') === 2
+    && substr_count($lhPg, "\$T('Confirmer l’enregistrement', 'تأكيد الحفظ')") === 2 && strpos($lhPg, "if (\$lhAct === 'law_fa_edit')") !== false && strpos($lhPg, '[$okU, $rU] = lawsHubTransportUndo($db, $lhEd, $lhWho);') !== false
+    && strpos($lhPg, "unset(\$_SESSION['lh_tr'], \$_SESSION['lh_fa'], \$_SESSION['lh_fa_pre']); \$lhGo(") !== false
+    && strpos($hLhV, 'id="lhLoiTable"') !== false && strpos($hLhV, 'id="lhNewBtn"') !== false && strpos($hLhV, 'مستقل لحاله') === false && stripos($hLhV, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت
 $hLh = renderPage('pages/state_laws.php', [], []);
 $cLh('render', strpos($hLh, 'id="lhCard"') !== false && substr_count($hLh, '<td class="lh-name">') === 8 && strpos($hLh, 'data-lh-open="transport"') !== false && strpos($hLh, 'data-lh-open="family"') !== false

@@ -157,6 +157,44 @@ function lawsHubTransportUndo(PDO $db, int $id, string $who): array {
     return [true, $res];
 }
 
+/**
+ * 👁️ 14/12/2026 «حط معاينة وبتفتح الصفحة وبقلبها يكون في اذا جديد او تعديل او حزف وبعدين حفظ واكيد من الى» — سطور قانون واحد للعرض (قراءة فقط):
+ * سطر الأساس ثمّ كل قانون معتمد (غير متراجَع عنه) بترتيب تاريخ التطبيق، ولكلٍّ «من» و«إلى». «إلى» = الشهر قبل القانون التالي الذي يغطّي
+ * كل فئاته (وأنواعه)؛ فارغ = «لحدّ قانون جديد» (القاعدة المتّفق عليها: القانون من تاريخ ويبقى حتى قانون جديد).
+ */
+function lawsHubHistoryTo(array $rows): array {
+    $all = array_keys(lawsHubCats()); $n = count($rows);
+    foreach ($rows as $i => $r) {
+        $mine = $r['cats'] ?: $all;
+        for ($j = $i + 1; $j < $n; $j++) {
+            $x = $rows[$j]; if ($x['from'] <= $r['from']) continue;
+            if (isset($r['kinds']) && array_diff($r['kinds'], $x['kinds'] ?? [])) continue;
+            if (!array_diff($mine, $x['cats'] ?: $all)) { $rows[$i]['to'] = date('Y-m', strtotime($x['from'] . '-01 -1 month')); break; }
+        }
+    }
+    return $rows;
+}
+function lawsHubTransportHistory(PDO $db): array {
+    lawsHubEnsure();
+    $out = [['id' => 0, 'amount' => (float)transportLawDailyLbp(), 'cats' => [], 'from' => '', 'issued' => '', 'to' => null]];
+    try { $rs = $db->query("SELECT * FROM law_changes WHERE kind = 'transport' AND undone_at IS NULL ORDER BY COALESCE(apply_from, from_month), id")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { $rs = []; }
+    foreach ($rs as $c) { $nj = json_decode((string)$c['new_json'], true) ?: [];
+        $out[] = ['id' => (int)$c['id'], 'amount' => (float)($nj['amount'] ?? 0), 'cats' => lawsHubTransportCats((array)($nj['cats'] ?? [])),
+                  'from' => substr((string)(($c['apply_from'] ?? '') ?: $c['from_month']), 0, 7), 'issued' => substr((string)($c['issued_on'] ?? ''), 0, 7), 'to' => null]; }
+    return lawsHubHistoryTo($out);
+}
+function lawsHubFamilyHistory(PDO $db): array {
+    $out = [['id' => 0, 'child' => null, 'spouse' => null, 'cats' => [], 'kinds' => ['child', 'spouse'], 'from' => '', 'issued' => '', 'n' => 0, 'scope' => '', 'to' => null]];
+    $ds = [];
+    foreach (familyAllowanceDecisionsList($db, 300) as $d) { if (!empty($d['undone_at'])) continue;
+        $k = []; if ($d['child_lbp'] !== null) $k[] = 'child'; if ($d['spouse_lbp'] !== null) $k[] = 'spouse';
+        $ds[] = ['id' => (int)$d['id'], 'child' => $d['child_lbp'] !== null ? (int)$d['child_lbp'] : null, 'spouse' => $d['spouse_lbp'] !== null ? (int)$d['spouse_lbp'] : null,
+                 'cats' => array_values(array_filter(explode(',', (string)$d['cats']))), 'kinds' => $k, 'from' => substr((string)(($d['apply_from'] ?? '') ?: $d['from_month']), 0, 7),
+                 'issued' => substr((string)($d['issued_on'] ?? ''), 0, 7), 'n' => (int)$d['n_emps'], 'scope' => (string)$d['scope_label'], 'to' => null]; }
+    usort($ds, fn($x, $y) => [$x['from'], $x['id']] <=> [$y['from'], $y['id']]);
+    return lawsHubHistoryTo(array_merge($out, $ds));
+}
+
 function lawsHubChanges(PDO $db, int $limit = 20): array {
     lawsHubEnsure();
     try { return $db->query("SELECT * FROM law_changes ORDER BY id DESC LIMIT " . (int)$limit)->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return []; }
