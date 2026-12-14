@@ -273,8 +273,10 @@ function lawRetroRows(PDO $db, array $schoolIds, ?string $lawKey = null, ?int $e
                     $y = (int)substr($ym, 0, 4); $m = (int)substr($ym, 5, 2);
                     $tc = transportCatOfType((string)$e['employee_type']);
                     if (!empty($law['cats']) && !in_array($tc, (array)$law['cats'], true)) continue;   // 👥 قانون جاء لفئة: فرقه لأصحابها فقط
-                    $g = transportDailyLawForCat($m, $y, 0, $tc); $s = transportDailyLawForCat($m, $y, (int)$e['school_id'], $tc);
-                    if ($g <= 0 || abs($s - $g) > 0.001) continue;                      // مدرسة لها قيمة نقل خاصّة بها ⇒ القانون العامّ لا يغيّرها
+                    /* ⚖️ 14/12/2026 «رقم القانون بيضل متل القانون»: القانون يمشي على كل المدارس — «كان» = القيمة السارية لهذا الموظف بذلك الشهر (مدرسته/فئته/العامّ).
+                       رقم مدرسة كُتب **بعد** تاريخ تطبيق القانون يبقى لها (الأحدث يسري) ⇒ لا فرق. */
+                    $g = transportDailyLawForCat($m, $y, (int)$e['school_id'], $tc); if ($g <= 0 || abs($new - $g) < 0.001) continue;
+                    $so = transportRateLast('transport_daily_lbp:S' . (int)$e['school_id'], $y * 100 + $m); if ($so && $so[0] > (int)str_replace('-', '', (string)$law['apply'])) continue;
                     $u = lawRetroTransportUnits($e, $bon[$eid] ?? [], $m, $y); if ($u <= 0) continue;
                     if ($u * $g > $stored + 1) $u = $stored / $g;                        // لا يتجاوز ما خُزِّن فعلاً بذلك الشهر
                     $push($law, $e, $ym, 'transport', $stored, (int)round($u * ($new - $g)));

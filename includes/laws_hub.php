@@ -191,7 +191,7 @@ function lawsHubRows(PDO $db, string $lang, ?array $taxNow = null): array {
         'note' => implode(' · ', array_map(fn($ck) => lawsHubCats()[$ck][$ar ? 1 : 0] . ': ' . formatLBP($tr['by_cat'][$ck]), array_keys(array_filter($tr['by_cat'], fn($v) => abs($v - $tr['value']) > 0.001))))
                 . ((array_filter($tr['by_cat'], fn($v) => abs($v - $tr['value']) > 0.001) && ($tr['next'] || $tr['schools_own'])) ? ' · ' : '')
                 . ($tr['next'] ? $T('Puis ', 'ثمّ ') . formatLBP($tr['next']['value']) . $T(' à partir de ', ' ابتداءً من ') . substr((string)$tr['next']['effective_from'], 0, 7) : '')
-                . ($tr['schools_own'] ? ($tr['next'] ? ' · ' : '') . $tr['schools_own'] . $T(' école(s) ont leur propre valeur', ' مدرسة لها قيمة خاصّة بها') : ''),
+                . ($tr['schools_own'] ? ($tr['next'] ? ' · ' : '') . $tr['schools_own'] . $T(' école(s) ont une valeur à elles (le chiffre le plus récent s’applique)', ' مدرسة مكتوب لها رقم (الأحدث تاريخاً هو اللي بيمشي)') : ''),
         'form' => 'transport', 'link' => null];
 
     $fa = lawsHubFamilyNow($db);
