@@ -8229,7 +8229,7 @@ $lhSrc = (string)file_get_contents($PROJ . '/includes/laws_hub.php'); $lhPg = (s
 $lhBad = []; $cLh = function (string $k, bool $ok) use (&$lhBad) { if (!$ok) $lhBad[] = $k; };
 $cLh('fn', function_exists('lawsHubRows') && function_exists('lawsHubTransportPlan') && function_exists('lawsHubTransportApply') && function_exists('lawsHubTransportUndo') && function_exists('lawsHubRead') && function_exists('lawsHubNormalize'));
 // مصدر واحد: الملفّ لا يكتب بالرواتب ولا يعيد حساباً بنفسه
-$cLh('one-source', strpos($lhSrc, 'transportRatesSave($db, $sy, $vals, 0)') !== false && substr_count($lhSrc, 'lawsHubTransportSave($db, ') === 2 && strpos($lhSrc, 'transportResyncMonths($db, $chg, 0)') !== false && stripos($lhSrc, 'UPDATE monthly_salaries') === false && stripos($lhSrc, 'INSERT INTO monthly_salaries') === false
+$cLh('one-source', strpos($lhSrc, 'transportRatesSave($db, $sy, $vals, 0)') !== false && substr_count($lhSrc, 'lawsHubTransportSave($db, ') === 3 /* 14/12/2026 اعتماد (عامّ أو فئة) + تراجع (فئات / عامّ) — كلّها بالمصدر نفسه */ && strpos($lhSrc, 'transportCatRatesSave($db, $sy, $vals, $cat)') !== false && strpos($lhSrc, 'transportResyncMonths($db, $chg, 0)') !== false && stripos($lhSrc, 'UPDATE monthly_salaries') === false && stripos($lhSrc, 'INSERT INTO monthly_salaries') === false
     && strpos($lhPg, 'familyAllowanceDecisionApply($db, $plan, $keys') !== false && strpos($lhPg, 'familyAllowanceDecisionUndo($db') !== false && strpos($lhPg, 'lawsHubTransportApply($db') !== false
     && stripos($lhPg, 'monthly_salaries') === false);
 // الحاسبة محمّلة (بدونها كان القرار يُكتب والرواتب لا تُعاد بصمت)
