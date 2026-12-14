@@ -8292,6 +8292,15 @@ $cLh('retro-etat', count($etC) === 1 && $etC[0]['emp'] === 30 && $etC[0]['sch'] 
     && count($etE) === 1 && $etE[0]['total'] === 120 && $etE[0]['num'] === 'C1'
     && count($etT) === 2 && $etT[0]['emp'] === 7 && $etT[0]['sch'] === 0 && $etT[0]['num'] === 'M1' && count($etT1) === 1 && $etT1[0]['emp'] === 9
     && lawRetroEtat($etR, 'autre') === []);
+// 📋 14/12/2026 «عمول لائحة مستقلة»: لائحة الصندوق سطر لكل أستاذ = مجموع سطور الكشف نفسها (لا حساب ثانٍ) + كبستها بالصفحة ولا ورقة دولة بهذا العرض
+$peIn = [['emp_id' => 1, 'name' => 'أ', 'name_fr' => 'A', 'school_id' => 2, 'school' => 'S', 'num' => 'C1', 'ym' => '2026-11', 'gross' => 10, 'emp' => 1, 'sch' => 2, 'total' => 3],
+         ['emp_id' => 4, 'name' => 'د', 'name_fr' => 'D', 'school_id' => 2, 'school' => 'S', 'num' => 'C4', 'ym' => '2026-10', 'gross' => 7, 'emp' => 5, 'sch' => 5, 'total' => 10],
+         ['emp_id' => 1, 'name' => 'أ', 'name_fr' => 'A', 'school_id' => 2, 'school' => 'S', 'num' => 'C1', 'ym' => '2026-10', 'gross' => 20, 'emp' => 2, 'sch' => 4, 'total' => 6]];
+$peOut = function_exists('lawRetroEtatParEmp') ? lawRetroEtatParEmp($peIn) : [];
+$cLh('retro-liste-caisse', count($peOut) === 2 && $peOut[0]['emp_id'] === 1 && $peOut[0]['months'] === ['2026-10', '2026-11'] && $peOut[0]['gross'] === 30 && $peOut[0]['emp'] === 3 && $peOut[0]['sch'] === 6 && $peOut[0]['total'] === 9
+    && $peOut[1]['total'] === 10 && array_sum(array_column($peOut, 'total')) === array_sum(array_column($peIn, 'total')) && lawRetroEtatParEmp([]) === []
+    && strpos($rtPg, 'id="rtListeBtn"') !== false && strpos($rtPg, "'&etat=eoc&par=emp'") !== false && strpos($rtPg, 'lawRetroEtatParEmp($et)') !== false
+    && strpos($rtPg, "if (!\$rtPar && \$rtEtat === 'eoc' && \$et)") !== false);
 // 🧾 ورقة الضمان 190A التكميلية = فرق الشهر من نفس السطور (فرع 1 = عن الموظف + على المدرسة · فرع 2 نهاية الخدمة · فرع 3 عائلي)، وشهر آخر لا يدخل
 $r190 = lawRetroCnss190($etR, '2026-10'); $r190b = lawRetroCnss190($etR, '2026-11');
 $oeSrc = (string)file_get_contents($PROJ . '/pages/official_export.php');

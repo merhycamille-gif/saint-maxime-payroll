@@ -307,6 +307,21 @@ function lawRetroEtat(array $rows, string $body, ?string $ym = null): array {
 }
 
 /**
+ * 📋 14/12/2026 «عمول لائحة مستقلة وبعدين اذا بدنا منحطها» (موقع الصندوق): نفس الكشف الاسمي (lawRetroEtat) مجموعاً **سطراً لكل موظف** —
+ * [emp_id, name, name_fr, school_id, school, num, months['YYYY-MM',…], gross, emp, sch, total]. لا حساب جديد: مجموع سطور الكشف نفسها ⇒ المجاميع متطابقة.
+ */
+function lawRetroEtatParEmp(array $et): array {
+    $by = [];
+    foreach ($et as $x) {
+        $id = (int)$x['emp_id'];
+        if (!isset($by[$id])) $by[$id] = ['emp_id' => $id, 'name' => $x['name'], 'name_fr' => $x['name_fr'], 'school_id' => $x['school_id'], 'school' => $x['school'], 'num' => $x['num'], 'months' => [], 'gross' => 0, 'emp' => 0, 'sch' => 0, 'total' => 0];
+        $by[$id]['months'][$x['ym']] = 1; foreach (['gross', 'emp', 'sch', 'total'] as $k) $by[$id][$k] += (int)$x[$k];
+    }
+    foreach ($by as &$b) { ksort($b['months']); $b['months'] = array_keys($b['months']); } unset($b);
+    return array_values($by);
+}
+
+/**
  * 🧾 أرقام ورقة تصريح الضمان الشهري (CNSS 190A) **التكميلية** لشهر — بقوله 12/12: «ورقة جديدة لنفس الشهر»: نفس الورقة معبّأة بفرق الشهر.
  * من نفس سطور البطاقة (lawRetroRows): الفرع 1 مرض وأمومة = عن الموظف + على المدرسة · الفرع 2 نهاية الخدمة · الفرع 3 التعويضات العائلية.
  * يُرجع ['n1','c1','n2','c2','n3','c3'] (عدد الأجراء والاشتراك لكل فرع). الأجور المصرَّحة تُشتقّ بالنموذج كما بالتصريح الأصلي (الاشتراك ÷ النسبة).
