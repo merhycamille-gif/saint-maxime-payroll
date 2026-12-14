@@ -135,7 +135,17 @@ function reportDocThumb($path) {
 
 <?php if (!$report):
     // ====== مركز التقارير المنظّم بأقسام ======
-    $categories = reportCenterCategories();   // 📚 (2026-10-16) الأقسام بمصدر واحد — includes/report_center.php (تُستعمل أيضاً بأبواب الشريط العلوي)
+    $categories = reportCenterCategories();   // 📚 (2026-10-16) الأقسام بمصدر واحد — includes/report_center.php (تُستعمل أيضاً بأبواب الشريط العلوي)
+    /* 🧭 14/12/2026 «في كتير امور مكررة»: كل شي بباب واحد ⇒ مركز التقارير يعرض تقاريره هو فقط.
+       أوراق الضمان/الصندوق/المالية محلّها باب «الدولة»، والبطاقات التي صار لها باب (بطاقة الراتب، بطاقة وسيرة الأستاذ، الإفادات، الداخلون والتاركون) لا تتكرّر هنا. عرض فقط — المصدر report_center.php لم يتغيّر. */
+    $rcAilleurs = '~annual_slip\.php|eoc_portal\.php|left_teachers\.php|employee_history\.php|attestations\.php|form=teacher_card(&|$)|report=new_teachers|report=titularized~';
+    $rcEtat = false;
+    foreach ($categories as $rcI => $rcC) {
+        if (preg_match('~CNSS|Impôt|Caisse EOC~u', (string)$rcC['title'])) { unset($categories[$rcI]); $rcEtat = true; continue; }
+        $categories[$rcI]['tiles'] = array_values(array_filter($rcC['tiles'], fn($t) => !preg_match($rcAilleurs, (string)($t['url'] ?? ''))));
+        if (!$categories[$rcI]['tiles']) unset($categories[$rcI]);
+    }
+    $categories = array_values($categories);
 ?>
     <div class="card">
         <div class="card-header"><h3>
@@ -148,6 +158,9 @@ function reportDocThumb($path) {
                 <i class="fas fa-info-circle"></i>
                 Dans chaque rapport, vous pouvez choisir <strong>une école, plusieurs écoles ou toutes</strong>. / في كل تقرير يمكنك اختيار مدرسة واحدة أو عدة مدارس أو كلّها.
             </div>
+            <?php endif; ?>
+            <?php if (!empty($rcEtat)): ?>
+            <div class="alert alert-info no-print"><i class="fas fa-landmark"></i> Les documents CNSS, Caisse et Finances sont dans la porte «&nbsp;État&nbsp;». / أوراق الضمان وصندوق التعويضات والمالية كلّها بباب «الدولة».</div>
             <?php endif; ?>
             <?php foreach ($categories as $cat): ?>
             <div class="report-cat" style="--rc:<?= $cat['color'] ?>">

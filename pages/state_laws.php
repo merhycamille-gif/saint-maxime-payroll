@@ -11,7 +11,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/functions.php';
 requireLogin();
 $currentPage = 'state_laws';
-$pageTitle = 'Lois de l\'État / قوانين الدولة — الضمان والضريبة والصندوق';
+$pageTitle = 'Toutes les lois / كل القوانين بمكان واحد';   // 14/12/2026: نفس اسم الرابط بباب «القوانين»
 $db = getDB();
 $lang = $_SESSION['lang'] ?? 'fr';
 
