@@ -37,7 +37,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $value = rhNum($_POST['value'] ?? '');
             if ($value === null) throw new Exception('القيمة مطلوبة');
             $from = $_POST['effective_from'] ?: null;
-            $to   = $_POST['effective_to'] ?: null;
+            // 📅 (14/12/2026) «إلى» لا تُكتب باليد: جديد ⇒ بلا نهاية (ينتهي لحاله عند القانون التالي)؛ تعديل ⇒ نهايته المحفوظة قديماً تبقى
+            $to = null; if ((int)($_POST['id'] ?? 0) > 0) { $qTo = $db->prepare("SELECT effective_to FROM rate_history WHERE id = ?"); $qTo->execute([(int)$_POST['id']]); $to = $qTo->fetchColumn() ?: null; if ($to && $from && $to < $from) $to = null; }
             $notes = trim($_POST['notes'] ?? '');
             if (!$from) throw new Exception('تاريخ البداية مطلوب');
 
@@ -142,10 +143,7 @@ include __DIR__ . '/../includes/header.php';
                     <label class="form-label">Du / من تاريخ</label>
                     <input type="date" name="effective_from" class="form-control" value="<?= e($editRow['effective_from'] ?? date('Y-m-d')) ?>" required>
                 </div>
-                <div class="form-group">
-                    <label class="form-label">Au / إلى <small>(vide=en cours / فارغ)</small></label>
-                    <input type="date" name="effective_to" class="form-control" value="<?= e($editRow['effective_to'] ?? '') ?>">
-                </div>
+                <?= lawAutoToNote() ?>
             </div>
             <?php if (!$editRow): ?>
             <div class="form-row cols-4" id="rhLaw">
@@ -188,10 +186,10 @@ include __DIR__ . '/../includes/header.php';
             <tbody>
                 <?php if (empty($byKey[$key])): ?>
                     <tr><td colspan="5" class="text-muted">—</td></tr>
-                <?php else: foreach ($byKey[$key] as $r): ?>
+                <?php else: $nx = lawNextFromMap(array_column($byKey[$key], 'effective_from')); foreach ($byKey[$key] as $r): ?>
                     <tr>
                         <td><?= formatDate($r['effective_from']) ?></td>
-                        <td><?= $r['effective_to'] ? formatDate($r['effective_to']) : '<span class="badge badge-success">En cours / حتى الآن</span>' ?></td>
+                        <td class="law-to"><?= lawAutoToCell($r['effective_to'], $nx[(string)$r['effective_from']] ?? null) ?></td>
                         <td><strong><?= fmtRate($key, $r['value']) ?></strong></td>
                         <td><small><?= e($r['notes']) ?></small>
                             <?php if (!empty($r['apply_from']) && $r['apply_from'] < $r['effective_from']): ?><br><a class="rh-retro" href="<?= e(BASE_URL . 'pages/law_retro.php?law=rt:' . (int)$r['id']) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($r['apply_from'], 5, 2) . '/' . substr($r['apply_from'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?></td>
