@@ -8378,6 +8378,16 @@ $cLh('apercu-loi', count($lhTo) === 4 && $lhTo[0]['to'] === '2027-05' && $lhTo[1
     && substr_count($lhPg, "\$T('Confirmer l’enregistrement', 'تأكيد الحفظ')") === 2 && strpos($lhPg, "if (\$lhAct === 'law_fa_edit')") !== false && strpos($lhPg, '[$okU, $rU] = lawsHubTransportUndo($db, $lhEd, $lhWho);') !== false
     && strpos($lhPg, "unset(\$_SESSION['lh_tr'], \$_SESSION['lh_fa'], \$_SESSION['lh_fa_pre']); \$lhGo(") !== false
     && strpos($hLhV, 'id="lhLoiTable"') !== false && strpos($hLhV, 'id="lhNewBtn"') !== false && strpos($hLhV, 'مستقل لحاله') === false && stripos($hLhV, 'Fatal error') === false);
+// 👁️ 14/12/2026 «3 ليش ما وحدت شكلهن»: الستّة الباقون (تنزيل عائلي، شطور، ضمان، صندوق، حدّ أدنى، سلسلة) بنفس الشكل — «معاينة» تفتح القانون وحده (?vue=)،
+//    الخانات مسكّرة حتى «جديد»/«تعديل»، «حفظ» + «إلغاء» دائماً، «تعديل»/«حذف» بالكلمة. شكل فقط: لا مسار حفظ جديد.
+$sixOk = true;
+foreach (['rates_history', 'social_security', 'tax_brackets', 'salary_scales'] as $sixP) { $sixS = (string)file_get_contents($PROJ . '/pages/' . $sixP . '.php');
+    if (substr_count($sixS, 'id="loiNewBtn"') !== 1 || substr_count($sixS, 'loi-annuler') < 1 || substr_count($sixS, $sixP === 'tax_brackets' ? 'id="loiFormSet"' : 'id="loiForm"') !== 1 || substr_count($sixS, 'fa-floppy-disk') < 1) $sixOk = false; }
+$hSixM = renderPage('pages/rates_history.php', ['vue' => 'minwage'], []); $hSixD = renderPage('pages/tax_brackets.php', ['vue' => 'deduction'], []);
+$cLh('apercu-six', $sixOk && substr_count($lhSrc, "'link' => 'rates_history.php?vue=cnss'") === 1 && substr_count($lhSrc, "'link' => 'rates_history.php?vue=eoc'") === 1 && substr_count($lhSrc, "'link' => 'rates_history.php?vue=minwage'") === 1
+    && substr_count($lhSrc, "'link' => 'tax_brackets.php?vue=tax'") === 1 && substr_count($lhSrc, "'link' => 'tax_brackets.php?vue=deduction'") === 1
+    && substr_count($hSixM, 'Salaire minimum (L.L)') >= 1 && substr_count($hSixM, 'CNSS — part employé %</span>') === 0 && substr_count($hSixM, 'id="loiForm" hidden') === 1
+    && substr_count($hSixD, 'id="loiFormDed" hidden') === 1 && substr_count($hSixD, 'id="loiCard"') === 0 && stripos($hSixM . $hSixD, 'Fatal error') === false);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت
 $hLh = renderPage('pages/state_laws.php', [], []);
 $cLh('render', strpos($hLh, 'id="lhCard"') !== false && substr_count($hLh, '<td class="lh-name">') === 8 && strpos($hLh, 'data-lh-open="transport"') !== false && strpos($hLh, 'data-lh-open="family"') !== false

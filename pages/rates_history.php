@@ -16,6 +16,11 @@ $pageTitle = 'Taux datés / النِّسَب حسب التاريخ';
 $db = getDB();
 rateHistoryLawEnsure();   // تركيب ذاتي (خارج أي transaction)
 $lang = $_SESSION['lang'] ?? 'fr';
+// 👁️ 14/12/2026: «معاينة» من لائحة القوانين تفتح قانوناً واحداً (?vue=cnss|eoc|minwage): نِسَبه فقط — عرض فقط، لا يغيّر حفظاً ولا حساباً
+$rhVues = ['cnss' => ['cnss_employee_rate', 'cnss_employer_rate', 'family_compensation_rate', 'end_of_service_rate'], 'eoc' => ['eoc_employee_rate', 'eoc_employer_rate'], 'minwage' => ['minimum_wage_lbp']];
+$rhVue = (string)($_POST['vue'] ?? ($_GET['vue'] ?? '')); if (!isset($rhVues[$rhVue])) $rhVue = '';
+$rhQ = $rhVue !== '' ? '?vue=' . $rhVue : '';
+$rhParams = $rhVue !== '' ? array_intersect_key(ratedParams(), array_flip($rhVues[$rhVue])) : ratedParams();
 
 function rhNum($v) {
     $v = trim(str_replace([',', ' '], '', (string)$v));
@@ -58,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Exception $e) {
         $_SESSION['flash_error'] = $e->getMessage();
     }
-    header('Location: ' . BASE_URL . 'pages/rates_history.php');
+    header('Location: ' . BASE_URL . 'pages/rates_history.php' . $rhQ);
     exit;
 }
 
@@ -70,7 +75,7 @@ if (isset($_GET['delete'])) {
     syncCurrentRatesToSettings();
     $nRec = $rr ? recalcSalariesInRange($db, $rr['effective_from'], $rr['effective_to']) : 0;
     $_SESSION['flash_success'] = "تم الحذف، وأُعيد حساب $nRec راتب تلقائياً / Supprimé";
-    header('Location: ' . BASE_URL . 'pages/rates_history.php');
+    header('Location: ' . BASE_URL . 'pages/rates_history.php' . $rhQ);
     exit;
 }
 
@@ -103,20 +108,26 @@ include __DIR__ . '/../includes/header.php';
         : 'Définissez les taux et valeurs (CNSS, EOC, fin de service, salaire minimum) avec une période (du / au). Le calcul utilise la valeur en vigueur selon le mois. Ajoutez une nouvelle ligne à chaque changement officiel au lieu de modifier l\'ancienne.' ?>
 </div>
 
-<div class="card">
+<?php /* 👁️ 14/12/2026 «حط معاينة وبتفتح الصفحة وبقلبها يكون في اذا جديد او تعديل او حزف وبعدين حفظ» + «كبسة كنسل»: نفس شكل صفحة النقل — الخانات مسكّرة حتى «جديد»/«تعديل» */ ?>
+<div class="no-print" id="loiBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+    <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= $lang === 'ar' ? 'كل القوانين' : 'Toutes les lois' ?></a>
+    <a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= e(BASE_URL . 'pages/rates_history.php?new=1' . ($rhVue !== '' ? '&vue=' . $rhVue : '')) ?>#loiForm"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد' : 'Nouveau' ?></a>
+    <?php if ($rhVue === 'cnss' || $rhVue === 'eoc'): ?><a class="btn btn-primary btn-sm" href="<?= e(BASE_URL . 'pages/social_security.php?vue=' . $rhVue) ?>"><i class="fas fa-sliders"></i> <?= $lang === 'ar' ? 'الحدود (السقف والحدّ الأدنى)' : 'Plafonds et minimums' ?></a><?php endif; ?>
+</div>
+<div class="card" id="loiForm"<?= ($editRow || !empty($_GET['new'])) ? '' : ' hidden' ?>>
     <div class="card-header"><h3>
-        <span dir="ltr"><i class="fas fa-plus"></i> <?= $editRow ? 'Modifier une valeur' : 'Ajouter une valeur' ?></span>
-        <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= $editRow ? 'تعديل قيمة' : 'إضافة قيمة' ?></div>
+        <span dir="ltr"><i class="fas fa-<?= $editRow ? 'pen' : 'plus' ?>"></i> <?= $editRow ? 'Modifier une valeur' : 'Nouvelle valeur' ?></span>
+        <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= $editRow ? 'تعديل قيمة' : 'جديد — قيمة' ?></div>
     </h3></div>
     <div class="card-body">
         <form method="POST"<?= $editRow ? ' class="lockedit"' : '' ?>>
             <input type="hidden" name="action" value="save">
-            <input type="hidden" name="id" value="<?= $editRow ? (int)$editRow['id'] : 0 ?>">
+            <input type="hidden" name="id" value="<?= $editRow ? (int)$editRow['id'] : 0 ?>"><input type="hidden" name="vue" value="<?= e($rhVue) ?>">
             <div class="form-row cols-4">
                 <div class="form-group">
                     <label class="form-label">Valeur / القيمة</label>
                     <select name="param_key" class="form-select" required>
-                        <?php foreach (ratedParams() as $key => $info): ?>
+                        <?php foreach (($editRow && !isset($rhParams[$editRow['param_key']]) ? ratedParams() : $rhParams) as $key => $info): ?>
                             <option value="<?= $key ?>" <?= ($editRow && $editRow['param_key'] === $key) ? 'selected' : '' ?>>
                                 <?= e($info['ar']) ?> — <?= e($info['fr']) ?>
                             </option>
@@ -157,17 +168,15 @@ include __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="form-group">
                     <label class="form-label">&nbsp;</label>
-                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-save"></i> Enregistrer / حفظ</button>
+                    <div style="display:flex;gap:8px"><button type="submit" class="btn btn-success" style="flex:1"><i class="fas fa-floppy-disk"></i> Enregistrer / حفظ</button>
+                    <a href="<?= e(BASE_URL . 'pages/rates_history.php' . $rhQ) ?>" class="btn btn-secondary loi-annuler"><i class="fas fa-xmark"></i> Annuler / إلغاء</a></div>
                 </div>
             </div>
-            <?php if ($editRow): ?>
-                <a href="<?= BASE_URL ?>pages/rates_history.php" class="btn btn-light btn-sm"><i class="fas fa-times"></i> Annuler / إلغاء</a>
-            <?php endif; ?>
         </form>
     </div>
 </div>
 
-<?php foreach (ratedParams() as $key => $info): ?>
+<?php foreach ($rhParams as $key => $info): ?>
 <div class="card">
     <div class="card-header"><h3>
         <span dir="ltr"><i class="fas fa-percent"></i> <?= e($info['fr']) ?></span>
@@ -187,8 +196,8 @@ include __DIR__ . '/../includes/header.php';
                         <td><small><?= e($r['notes']) ?></small>
                             <?php if (!empty($r['apply_from']) && $r['apply_from'] < $r['effective_from']): ?><br><a class="rh-retro" href="<?= e(BASE_URL . 'pages/law_retro.php?law=rt:' . (int)$r['id']) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($r['apply_from'], 5, 2) . '/' . substr($r['apply_from'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?></td>
                         <td style="white-space:nowrap">
-                            <a href="?edit=<?= $r['id'] ?>" class="btn btn-sm btn-light"><i class="fas fa-edit"></i></a>
-                            <a href="?delete=<?= $r['id'] ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i></a>
+                            <a href="?edit=<?= $r['id'] ?><?= $rhVue !== '' ? '&vue=' . $rhVue : '' ?>#loiForm" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= $lang === 'ar' ? 'تعديل' : 'Modifier' ?></a>
+                            <a href="?delete=<?= $r['id'] ?><?= $rhVue !== '' ? '&vue=' . $rhVue : '' ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i> <?= $lang === 'ar' ? 'حذف' : 'Supprimer' ?></a>
                         </td>
                     </tr>
                 <?php endforeach; endif; ?>
@@ -198,4 +207,7 @@ include __DIR__ . '/../includes/header.php';
 </div>
 <?php endforeach; ?>
 
+<?php if ($editRow): /* ✏️ 14/12/2026: كبسة «تعديل» بالسطر هي الإذن ⇒ الخانات تنفتح للكتابة دغري (نفس آلية القفل form-lock، بلا كبسة ثانية) */ ?>
+<script>window.addEventListener('load', function () { var b = document.querySelector('#loiForm .lockedit-bar .btn-warning'); if (b) b.click(); });</script>
+<?php endif; ?>
 <?php include __DIR__ . '/../includes/footer.php'; ?>

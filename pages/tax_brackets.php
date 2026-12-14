@@ -16,6 +16,9 @@ $currentPage = 'tax_brackets';
 $pageTitle = 'Tranches d\'impôt / الشطور الضريبية';
 $db = getDB();
 $lang = $_SESSION['lang'] ?? 'fr';
+// 👁️ 14/12/2026: «معاينة» من لائحة القوانين تفتح قانوناً واحداً (?vue=tax الشطور | ?vue=deduction التنزيل العائلي) — عرض فقط، لا يغيّر حفظاً ولا حساباً
+$tbVue = (string)($_POST['vue'] ?? ($_GET['vue'] ?? '')); if (!in_array($tbVue, ['tax', 'deduction'], true)) $tbVue = '';
+$tbQ = $tbVue !== '' ? '?vue=' . $tbVue : ''; $tbA = $tbVue !== '' ? '&vue=' . $tbVue : '';
 
 // رقم خالٍ من الفواصل/المسافات → null (للحد الأعلى غير المحدود)
 function tbNum($v) {
@@ -234,7 +237,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($db->inTransaction()) $db->rollBack();
         $_SESSION['flash_error'] = $e->getMessage();
     }
-    header('Location: ' . BASE_URL . 'pages/tax_brackets.php');
+    header('Location: ' . BASE_URL . 'pages/tax_brackets.php' . $tbQ);
     exit;
 }
 
@@ -246,7 +249,7 @@ if (isset($_GET['delete_set'])) {
     msaLookupFlush(); $db->prepare("DELETE FROM tax_brackets WHERE effective_from = ?")->execute([$d]);
     $nRec = tbRecalcRange($db, $d, $etVal); // إعادة حساب المدى المتأثّر بالشطور المتبقّية
     $_SESSION['flash_success'] = "تم حذف مجموعة الشطور، وأُعيد حساب $nRec راتب تلقائياً / Supprimé";
-    header('Location: ' . BASE_URL . 'pages/tax_brackets.php');
+    header('Location: ' . BASE_URL . 'pages/tax_brackets.php' . $tbQ);
     exit;
 }
 if (isset($_GET['delete_ded'])) {
@@ -256,7 +259,7 @@ if (isset($_GET['delete_ded'])) {
     msaLookupFlush(); $db->prepare("DELETE FROM family_tax_deductions WHERE id = ?")->execute([(int)$_GET['delete_ded']]);
     $nRec = $dfVal ? tbRecalcRange($db, $dfVal, null) : 0;
     $_SESSION['flash_success'] = "تم حذف التنزيل، وأُعيد حساب $nRec راتب تلقائياً / Supprimé";
-    header('Location: ' . BASE_URL . 'pages/tax_brackets.php');
+    header('Location: ' . BASE_URL . 'pages/tax_brackets.php' . $tbQ);
     exit;
 }
 
@@ -301,6 +304,13 @@ if ($editSet) {
 }
 ?>
 
+<?php /* 👁️ 14/12/2026 «حط معاينة… جديد او تعديل او حزف وبعدين حفظ» + «كبسة كنسل»: نفس شكل صفحة النقل — الخانات مسكّرة حتى «جديد»/«تعديل» */ ?>
+<div class="no-print" id="loiBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+    <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= $lang === 'ar' ? 'كل القوانين' : 'Toutes les lois' ?></a>
+    <?php if ($tbVue !== 'deduction'): ?><a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= e(BASE_URL . 'pages/tax_brackets.php?new=set' . $tbA) ?>#loiFormSet"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد — شطور' : 'Nouveau — tranches' ?></a><?php endif; ?>
+    <?php if ($tbVue !== 'tax'): ?><a class="btn btn-success btn-sm" id="loiNewDedBtn" href="<?= e(BASE_URL . 'pages/tax_brackets.php?new=ded' . $tbA) ?>#loiFormDed"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد — تنزيل عائلي' : 'Nouveau — abattement familial' ?></a><?php endif; ?>
+</div>
+<?php if ($tbVue !== 'deduction'): /* ===== قسم الشطور (ورقة المالية + الخانات + المجموعات) ===== */ ?>
 <?php /* ===== 📎⚖️ ورقة وزارة المالية ===== */
 $loiDocs = $db->query("SELECT * FROM tax_law_docs ORDER BY id DESC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
 $loiCur = null; foreach ($loiDocs as $ld) if ((int)$ld['id'] === (int)($_GET['loi'] ?? 0)) $loiCur = $ld;
@@ -424,7 +434,7 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
 </div>
 
 <!-- ===== نموذج إضافة/تعديل مجموعة شطور ===== -->
-<div class="card">
+<div class="card" id="loiFormSet"<?= ($editSet || ($_GET['new'] ?? '') === 'set') ? '' : ' hidden' ?>>
     <div class="card-header"><h3>
         <span dir="ltr"><i class="fas fa-layer-group"></i> <?= $editSet ? ('Modifier le jeu de tranches dès ' . e($editSetFrom)) : 'Nouveau jeu de tranches' ?></span>
         <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= $editSet ? ('تعديل مجموعة الشطور السارية من ' . e($editSetFrom)) : 'إضافة مجموعة شطور جديدة' ?></div>
@@ -433,7 +443,7 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
         <form method="POST"<?= $editSet ? ' class="lockedit"' : '' ?>>
             <?= csrfField() ?>
             <input type="hidden" name="action" value="save_set">
-            <input type="hidden" name="orig_from" value="<?= e($editSetFrom) ?>">
+            <input type="hidden" name="orig_from" value="<?= e($editSetFrom) ?>"><input type="hidden" name="vue" value="<?= e($tbVue) ?>">
             <div class="form-row cols-2">
                 <div class="form-group">
                     <label class="form-label">Du / تاريخ السريان (من) <span style="color:#b91c1c">*</span></label>
@@ -471,10 +481,8 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
             <button type="button" class="btn btn-light btn-sm" onclick="addTier()"><i class="fas fa-plus"></i> Ajouter / إضافة شطر</button>
 
             <div style="margin-top:14px">
-                <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Enregistrer / حفظ</button>
-                <?php if ($editSet): ?>
-                    <a href="<?= BASE_URL ?>pages/tax_brackets.php" class="btn btn-light"><i class="fas fa-times"></i> Annuler / إلغاء</a>
-                <?php endif; ?>
+                <button type="submit" class="btn btn-success"><i class="fas fa-floppy-disk"></i> Enregistrer / حفظ</button>
+                <a href="<?= e(BASE_URL . 'pages/tax_brackets.php' . $tbQ) ?>" class="btn btn-secondary loi-annuler"><i class="fas fa-xmark"></i> Annuler / إلغاء</a>
             </div>
         </form>
     </div>
@@ -493,8 +501,8 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
         </h3>
         <div style="white-space:nowrap">
             <?php $txR = taxLawRetroSets()[$date] ?? null; if ($txR): ?><a class="rh-retro btn btn-sm btn-light" href="<?= e(BASE_URL . 'pages/law_retro.php?law=tx:' . $date) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($txR['apply'], 5, 2) . '/' . substr($txR['apply'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?>
-            <a href="?edit_set=<?= e($date) ?>" class="btn btn-sm btn-light"><i class="fas fa-edit"></i> Modifier / تعديل</a>
-            <a href="?delete_set=<?= e($date) ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف كل شطور هذه المجموعة؟"><i class="fas fa-trash"></i></a>
+            <a href="?edit_set=<?= e($date) ?><?= e($tbA) ?>#loiFormSet" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= $lang === 'ar' ? 'تعديل' : 'Modifier' ?></a>
+            <a href="?delete_set=<?= e($date) ?><?= e($tbA) ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف كل شطور هذه المجموعة؟"><i class="fas fa-trash"></i> <?= $lang === 'ar' ? 'حذف' : 'Supprimer' ?></a>
         </div>
     </div>
     <div class="card-body">
@@ -522,6 +530,8 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
 </div>
 <?php endforeach; endif; ?>
 
+<?php endif; /* نهاية قسم الشطور */ ?>
+<?php if ($tbVue !== 'tax'): /* ===== قسم التنزيل العائلي ===== */ ?>
 <!-- ===== التنزيلات العائلية ===== -->
 <div class="card">
     <div class="card-header"><h3>
@@ -535,10 +545,11 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
                 ? 'التنزيل العائلي السنوي يُطرح من الأساس الخاضع قبل تطبيق الشطور، حسب الوضع العائلي وتاريخ سريان القانون.'
                 : 'Déduction annuelle soustraite avant les tranches, selon la situation et la date.' ?>
         </div>
+        <div id="loiFormDed"<?= ($editDed || ($_GET['new'] ?? '') === 'ded') ? '' : ' hidden' ?>>
         <form method="POST"<?= $editDed ? ' class="lockedit"' : '' ?>>
             <?= csrfField() ?>
             <input type="hidden" name="action" value="save_deduction">
-            <input type="hidden" name="ded_id" value="<?= $editDed ? (int)$editDed['id'] : 0 ?>">
+            <input type="hidden" name="ded_id" value="<?= $editDed ? (int)$editDed['id'] : 0 ?>"><input type="hidden" name="vue" value="<?= e($tbVue) ?>">
             <div class="form-row cols-3">
                 <div class="form-group">
                     <label class="form-label">Situation / الوضع العائلي</label>
@@ -557,11 +568,10 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
                     <input type="date" name="effective_from" class="form-control" value="<?= e($editDed['effective_from'] ?? date('Y-m-d')) ?>" required>
                 </div>
             </div>
-            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Enregistrer / حفظ</button>
-            <?php if ($editDed): ?>
-                <a href="<?= BASE_URL ?>pages/tax_brackets.php" class="btn btn-light"><i class="fas fa-times"></i> Annuler / إلغاء</a>
-            <?php endif; ?>
+            <button type="submit" class="btn btn-success"><i class="fas fa-floppy-disk"></i> Enregistrer / حفظ</button>
+            <a href="<?= e(BASE_URL . 'pages/tax_brackets.php' . $tbQ) ?>" class="btn btn-secondary loi-annuler"><i class="fas fa-xmark"></i> Annuler / إلغاء</a>
         </form>
+        </div>
 
         <?php foreach ($dedByDate as $date => $rows): ?>
         <h4 style="margin-top:20px">
@@ -570,15 +580,15 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
             <?php $txR = taxLawRetroSets()[$date] ?? null; if ($txR): ?><a class="rh-retro btn btn-sm btn-light" href="<?= e(BASE_URL . 'pages/law_retro.php?law=tx:' . $date) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($txR['apply'], 5, 2) . '/' . substr($txR['apply'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?>
         </h4>
         <table class="table">
-            <thead><tr><th>Situation / الوضع العائلي</th><th>Déduction / التنزيل السنوي</th><th style="width:120px"></th></tr></thead>
+            <thead><tr><th>Situation / الوضع العائلي</th><th>Déduction / التنزيل السنوي</th><th style="width:220px"></th></tr></thead>
             <tbody>
                 <?php foreach ($rows as $r): ?>
                 <tr>
                     <td><?= e(socialStatusLabel($r['social_status'],$lang)) ?></td>
                     <td><strong><?= formatLBP($r['annual_deduction']) ?></strong></td>
                     <td style="white-space:nowrap">
-                        <a href="?edit_ded=<?= $r['id'] ?>" class="btn btn-sm btn-light"><i class="fas fa-edit"></i></a>
-                        <a href="?delete_ded=<?= $r['id'] ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i></a>
+                        <a href="?edit_ded=<?= $r['id'] ?><?= e($tbA) ?>#loiFormDed" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= $lang === 'ar' ? 'تعديل' : 'Modifier' ?></a>
+                        <a href="?delete_ded=<?= $r['id'] ?><?= e($tbA) ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i> <?= $lang === 'ar' ? 'حذف' : 'Supprimer' ?></a>
                     </td>
                 </tr>
                 <?php endforeach; ?>
@@ -587,6 +597,7 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
         <?php endforeach; ?>
     </div>
 </div>
+<?php endif; /* نهاية قسم التنزيل العائلي */ ?>
 
 <script>
 var ORD = ['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
@@ -617,4 +628,7 @@ function removeTier(btn) {
 renumberTiers();
 </script>
 
+<?php if ($editSet || $editDed): /* ✏️ 14/12/2026: كبسة «تعديل» بالسطر هي الإذن ⇒ الخانات تنفتح للكتابة دغري (نفس آلية القفل form-lock، بلا كبسة ثانية) */ ?>
+<script>window.addEventListener('load', function () { var b = document.querySelector('<?= $editSet ? '#loiFormSet' : '#loiFormDed' ?> .lockedit-bar .btn-warning'); if (b) b.click(); });</script>
+<?php endif; ?>
 <?php include __DIR__ . '/../includes/footer.php'; ?>

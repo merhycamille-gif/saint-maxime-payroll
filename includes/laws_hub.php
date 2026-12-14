@@ -244,27 +244,27 @@ function lawsHubRows(PDO $db, string $lang, ?array $taxNow = null): array {
     try { $fdS = $db->prepare("SELECT MAX(effective_from) FROM family_tax_deductions WHERE effective_from <= ?"); $fdS->execute([$today]); $fdS = $fdS->fetchColumn() ?: null; } catch (Throwable $e) { $fdS = null; }
     $rows[] = ['key' => 'deduction', 'icon' => 'fa-people-roof', 'name' => $T('Abattement familial (impôt sur le revenu)', 'التنزيل العائلي (ضريبة الدخل)'),
         'value' => formatLBP($u['personal']) . ' ' . $T('personnel', 'شخصي') . ' · ' . formatLBP($u['spouse']) . ' ' . $T('épouse', 'للزوجة') . ' · ' . formatLBP($u['child']) . ' ' . $T('par enfant', 'للولد'),
-        'since' => $fdS, 'who' => $all, 'note' => $T('par an', 'بالسنة'), 'form' => null, 'link' => 'tax_brackets.php'];
+        'since' => $fdS, 'who' => $all, 'note' => $T('par an', 'بالسنة'), 'form' => null, 'link' => 'tax_brackets.php?vue=deduction'];
 
     $tb = $taxNow;   // الشطور تُقرأ بصفحتها (المصدر الواحد: لا قراءة للجدول هنا) وتُمرَّر جاهزة
     $rows[] = ['key' => 'tax', 'icon' => 'fa-file-invoice-dollar', 'name' => $T('Impôt sur le revenu (tranches)', 'ضريبة الدخل (الشطور)'),
         'value' => $tb ? (int)$tb['n'] . ' ' . $T('tranches', 'شطور') . ' · ' . nfc((float)$tb['lo'], 2, true) . '% → ' . nfc((float)$tb['hi'], 2, true) . '%' : '—',
-        'since' => $tb['effective_from'] ?? null, 'who' => $all, 'note' => '', 'form' => null, 'link' => 'tax_brackets.php'];
+        'since' => $tb['effective_from'] ?? null, 'who' => $all, 'note' => '', 'form' => null, 'link' => 'tax_brackets.php?vue=tax'];
 
     $ce = $rate('cnss_employee_rate'); $cr = $rate('cnss_employer_rate'); $fc = $rate('family_compensation_rate'); $es = $rate('end_of_service_rate');
     $rows[] = ['key' => 'cnss', 'icon' => 'fa-shield-alt', 'name' => $T('Sécurité sociale (CNSS)', 'الضمان الاجتماعي'),
         'value' => $T('Employé ', 'الموظف ') . $pct($ce) . ' · ' . $T('École ', 'المدرسة ') . $pct($cr) . ' · ' . $T('Alloc. fam. ', 'عائلي ') . $pct($fc) . ' · ' . $T('Fin de service ', 'نهاية خدمة ') . $pct($es),
         'since' => max(array_map(fn($r) => (string)($r['effective_from'] ?? ''), [$ce ?: [], $cr ?: [], $fc ?: [], $es ?: []])) ?: null,
-        'who' => $T('Les inscrits à la CNSS', 'المسجَّلون بالضمان'), 'note' => '', 'form' => null, 'link' => 'rates_history.php'];
+        'who' => $T('Les inscrits à la CNSS', 'المسجَّلون بالضمان'), 'note' => '', 'form' => null, 'link' => 'rates_history.php?vue=cnss'];
 
     $oe = $rate('eoc_employee_rate'); $or = $rate('eoc_employer_rate');
     $rows[] = ['key' => 'eoc', 'icon' => 'fa-building-columns', 'name' => $T('Caisse d’indemnités (enseignants)', 'صندوق التعويضات (المعلّمون)'),
         'value' => $T('Enseignant ', 'الأستاذ ') . $pct($oe) . ' · ' . $T('École ', 'المدرسة ') . $pct($or),
-        'since' => max((string)($oe['effective_from'] ?? ''), (string)($or['effective_from'] ?? '')) ?: null, 'who' => $T('Titulaires', 'الملاك'), 'note' => '', 'form' => null, 'link' => 'rates_history.php'];
+        'since' => max((string)($oe['effective_from'] ?? ''), (string)($or['effective_from'] ?? '')) ?: null, 'who' => $T('Titulaires', 'الملاك'), 'note' => '', 'form' => null, 'link' => 'rates_history.php?vue=eoc'];
 
     $mw = $rate('minimum_wage_lbp');
     $rows[] = ['key' => 'minwage', 'icon' => 'fa-coins', 'name' => $T('Salaire minimum', 'الحدّ الأدنى للأجور'),
-        'value' => $mw ? formatLBP($mw['value']) : '—', 'since' => $mw['effective_from'] ?? null, 'who' => $all, 'note' => '', 'form' => null, 'link' => 'rates_history.php'];
+        'value' => $mw ? formatLBP($mw['value']) : '—', 'since' => $mw['effective_from'] ?? null, 'who' => $all, 'note' => '', 'form' => null, 'link' => 'rates_history.php?vue=minwage'];
 
     try { $sc = $db->prepare("SELECT name_ar, name_fr, effective_from FROM salary_scale_versions WHERE effective_from <= ? ORDER BY effective_from DESC LIMIT 1"); $sc->execute([$today]); $sc = $sc->fetch(PDO::FETCH_ASSOC) ?: null; }
     catch (Throwable $e) { $sc = null; }

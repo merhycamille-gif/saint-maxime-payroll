@@ -154,6 +154,11 @@ include __DIR__ . '/../includes/header.php';
         : 'Si une nouvelle grille est publiée, créez une nouvelle version avec sa date, copiez les valeurs de la version actuelle puis modifiez-les. Le calcul de chaque mois utilise la version en vigueur à cette date.' ?>
 </div>
 
+<?php /* 👁️ 14/12/2026 «حط معاينة… جديد او تعديل او حزف وبعدين حفظ» + «كبسة كنسل»: نفس شكل صفحة النقل — الخانات مسكّرة حتى «جديد»/«تعديل» */ ?>
+<div class="no-print" id="loiBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+    <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= $lang === 'ar' ? 'كل القوانين' : 'Toutes les lois' ?></a>
+    <a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= BASE_URL ?>pages/salary_scales.php?new=1#loiForm"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد' : 'Nouveau' ?></a>
+</div>
 <div class="card">
     <div class="card-header"><h3><i class="fas fa-layer-group"></i> <span dir="ltr">Versions</span><div style="font-size:0.85em;font-weight:600;opacity:0.9">الإصدارات</div></h3></div>
     <div class="card-body">
@@ -169,9 +174,9 @@ include __DIR__ . '/../includes/header.php';
                     <td><?= $v['rows_cnt'] ?></td>
                     <td><?= $v['is_active'] ? '✅' : '—' ?></td>
                     <td style="white-space:nowrap">
-                        <a href="?edit=<?= $v['id'] ?>" class="btn btn-sm btn-light"><i class="fas fa-edit"></i> Éditer / تعديل</a>
+                        <a href="?edit=<?= $v['id'] ?>#editzone" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= $lang === 'ar' ? 'تعديل' : 'Modifier' ?></a>
                         <?php if ((int)$v['id'] !== 1): ?>
-                            <a href="?delete_version=<?= $v['id'] ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer cette version ? / حذف الإصدار؟"><i class="fas fa-trash"></i></a>
+                            <a href="?delete_version=<?= $v['id'] ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer cette version ? / حذف الإصدار؟"><i class="fas fa-trash"></i> <?= $lang === 'ar' ? 'حذف' : 'Supprimer' ?></a>
                         <?php endif; ?>
                     </td>
                 </tr>
@@ -181,7 +186,7 @@ include __DIR__ . '/../includes/header.php';
     </div>
 </div>
 
-<div class="card">
+<div class="card" id="loiForm"<?= !empty($_GET['new']) ? '' : ' hidden' ?>>
     <div class="card-header"><h3><i class="fas fa-plus"></i> <span dir="ltr">Nouvelle version</span><div style="font-size:0.85em;font-weight:600;opacity:0.9">إصدار جديد</div></h3></div>
     <div class="card-body">
         <form method="POST">
@@ -215,7 +220,8 @@ include __DIR__ . '/../includes/header.php';
             <p style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;font-weight:600"><?= $lang==='ar'
                 ? '⏪ إذا «من تاريخ» قبل هالشهر: الأشهر اللي مرقت بتبقى متل ما انقبضت، والسلسلة الجديدة بتدخل الراتب من هالشهر. فرق الأشهر الماضية (مع الضمان والصندوق والضريبة) بيطلع لحالو بصفحة «المفعول الرجعي».'
                 : '⏪ Si « Du » est avant ce mois : les mois passés restent comme payés et la nouvelle grille entre dans le salaire dès ce mois. La différence des mois passés (avec CNSS, Caisse et impôt) apparaît dans « Rétroactif ».' ?></p>
-            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Créer & copier / إنشاء ونسخ</button>
+            <button type="submit" class="btn btn-success"><i class="fas fa-floppy-disk"></i> Enregistrer (créer & copier) / حفظ (إنشاء ونسخ)</button>
+            <a href="<?= BASE_URL ?>pages/salary_scales.php" class="btn btn-secondary loi-annuler"><i class="fas fa-xmark"></i> Annuler / إلغاء</a>
             <p class="text-muted" style="margin-top:8px"><small><?= $lang==='ar'?'سيتم نسخ كل الدرجات من الإصدار المختار لتعدّلها، وإقفال الإصدار السابق تلقائياً قبل بداية الجديد.':'Tous les grades seront copiés pour modification; l\'ancienne version sera clôturée automatiquement.' ?></small></p>
         </form>
     </div>
@@ -242,7 +248,8 @@ include __DIR__ . '/../includes/header.php';
                     <label style="display:block"><input type="checkbox" name="is_active" <?= $editVersion['is_active']?'checked':'' ?>> Actif / مفعّل</label>
                 </div>
             </div>
-            <button type="submit" class="btn btn-light btn-sm"><i class="fas fa-save"></i> Enregistrer détails / حفظ التفاصيل</button>
+            <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-floppy-disk"></i> Enregistrer détails / حفظ التفاصيل</button>
+            <a href="<?= BASE_URL ?>pages/salary_scales.php" class="btn btn-secondary btn-sm loi-annuler"><i class="fas fa-xmark"></i> Annuler / إلغاء</a>
         </form>
 
         <form method="POST" class="lockedit">
@@ -262,7 +269,8 @@ include __DIR__ . '/../includes/header.php';
                 </tbody>
             </table>
             </div>
-            <button type="submit" class="btn btn-primary" style="margin-top:12px"><i class="fas fa-save"></i> Enregistrer la grille / حفظ قيم السلسلة</button>
+            <button type="submit" class="btn btn-success" style="margin-top:12px"><i class="fas fa-floppy-disk"></i> Enregistrer la grille / حفظ قيم السلسلة</button>
+            <a href="<?= BASE_URL ?>pages/salary_scales.php" class="btn btn-secondary loi-annuler" style="margin-top:12px"><i class="fas fa-xmark"></i> Annuler / إلغاء</a>
         </form>
     </div>
 </div>

@@ -19,6 +19,11 @@ try { $db->query("SELECT min_salary_lbp FROM cnss_brackets LIMIT 1"); }
 catch (Exception $e) { try { $db->exec("ALTER TABLE cnss_brackets ADD COLUMN min_salary_lbp BIGINT NULL COMMENT 'الحد الأدنى للأجر الخاضع (فارغ = بلا حد أدنى)' AFTER max_salary_lbp"); } catch (Exception $e2) {} }
 cnssBracketLawEnsure();   // تركيب ذاتي (خارج أي transaction)
 $lang = $_SESSION['lang'] ?? 'fr';
+// 👁️ 14/12/2026: «معاينة» من لائحة القوانين تفتح قانوناً واحداً (?vue=cnss|eoc): حدوده فقط — عرض فقط، لا يغيّر حفظاً ولا حساباً
+$ssVues = ['cnss' => ['maladie_maternite', 'allocations_familiales', 'fin_de_service'], 'eoc' => ['eoc']];
+$ssVue = (string)($_POST['vue'] ?? ($_GET['vue'] ?? '')); if (!isset($ssVues[$ssVue])) $ssVue = '';
+$ssQ = $ssVue !== '' ? '?vue=' . $ssVue : '';
+$ssBranches = $ssVue !== '' ? array_intersect_key(cnssBranches(), array_flip($ssVues[$ssVue])) : cnssBranches();
 $message = ''; $messageType = 'success';
 
 // رقم خالٍ من الفواصل أو سلسلة فارغة → null
@@ -64,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Exception $e) {
         $_SESSION['flash_error'] = $e->getMessage();
     }
-    header('Location: ' . BASE_URL . 'pages/social_security.php');
+    header('Location: ' . BASE_URL . 'pages/social_security.php' . $ssQ);
     exit;
 }
 
@@ -75,7 +80,7 @@ if (isset($_GET['delete'])) {
     msaLookupFlush(); $db->prepare("DELETE FROM cnss_brackets WHERE id = ?")->execute([(int)$_GET['delete']]);
     $nRec = $rr ? recalcSalariesInRange($db, $rr['effective_from'], $rr['effective_to']) : 0;
     $_SESSION['flash_success'] = "تم الحذف، وأُعيد حساب $nRec راتب تلقائياً / Supprimé";
-    header('Location: ' . BASE_URL . 'pages/social_security.php');
+    header('Location: ' . BASE_URL . 'pages/social_security.php' . $ssQ);
     exit;
 }
 
@@ -103,20 +108,26 @@ include __DIR__ . '/../includes/header.php';
         : 'Définissez le plafond et le minimum du salaire soumis à chaque branche, avec une période (du / au) — chaque circulaire de l\'État s\'ajoute comme nouvelle ligne datée. Le calcul applique les limites en vigueur selon le mois. Laissez vide s\'il n\'y a pas de limite.' ?>
 </div>
 
-<div class="card">
+<?php /* 👁️ 14/12/2026 «حط معاينة وبتفتح الصفحة وبقلبها يكون في اذا جديد او تعديل او حزف وبعدين حفظ» + «كبسة كنسل»: نفس شكل صفحة النقل — الخانات مسكّرة حتى «جديد»/«تعديل» */ ?>
+<div class="no-print" id="loiBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+    <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= $lang === 'ar' ? 'كل القوانين' : 'Toutes les lois' ?></a>
+    <a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= e(BASE_URL . 'pages/social_security.php?new=1' . ($ssVue !== '' ? '&vue=' . $ssVue : '')) ?>#loiForm"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد' : 'Nouveau' ?></a>
+    <?php if ($ssVue !== ''): ?><a class="btn btn-primary btn-sm" href="<?= e(BASE_URL . 'pages/rates_history.php?vue=' . $ssVue) ?>"><i class="fas fa-percent"></i> <?= $lang === 'ar' ? 'النِّسَب' : 'Taux' ?></a><?php endif; ?>
+</div>
+<div class="card" id="loiForm"<?= ($editRow || !empty($_GET['new'])) ? '' : ' hidden' ?>>
     <div class="card-header"><h3>
-        <span dir="ltr"><i class="fas fa-plus"></i> <?= $editRow ? 'Modifier une limite' : 'Ajouter une limite' ?></span>
-        <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= $editRow ? 'تعديل حدّ' : 'إضافة حدّ' ?></div>
+        <span dir="ltr"><i class="fas fa-<?= $editRow ? 'pen' : 'plus' ?>"></i> <?= $editRow ? 'Modifier une limite' : 'Nouvelle limite' ?></span>
+        <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= $editRow ? 'تعديل حدّ' : 'جديد — حدّ' ?></div>
     </h3></div>
     <div class="card-body">
         <form method="POST"<?= $editRow ? ' class="lockedit"' : '' ?>>
             <input type="hidden" name="action" value="save">
-            <input type="hidden" name="id" value="<?= $editRow ? (int)$editRow['id'] : 0 ?>">
+            <input type="hidden" name="id" value="<?= $editRow ? (int)$editRow['id'] : 0 ?>"><input type="hidden" name="vue" value="<?= e($ssVue) ?>">
             <div class="form-row cols-3">
                 <div class="form-group">
                     <label class="form-label">Branche / الفرع</label>
                     <select name="branch" class="form-select" required>
-                        <?php foreach (cnssBranches() as $key => $names): ?>
+                        <?php foreach (($editRow && !isset($ssBranches[$editRow['branch']]) ? cnssBranches() : $ssBranches) as $key => $names): ?>
                             <option value="<?= $key ?>" <?= ($editRow && $editRow['branch'] === $key) ? 'selected' : '' ?>>
                                 <?= e($names['ar']) ?> — <?= e($names['fr']) ?>
                             </option>
@@ -143,7 +154,8 @@ include __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="form-group">
                     <label class="form-label">&nbsp;</label>
-                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-save"></i> Enregistrer / حفظ</button>
+                    <div style="display:flex;gap:8px"><button type="submit" class="btn btn-success" style="flex:1"><i class="fas fa-floppy-disk"></i> Enregistrer / حفظ</button>
+                    <a href="<?= e(BASE_URL . 'pages/social_security.php' . $ssQ) ?>" class="btn btn-secondary loi-annuler"><i class="fas fa-xmark"></i> Annuler / إلغاء</a></div>
                 </div>
             </div>
             <?php if (!$editRow): ?>
@@ -164,14 +176,11 @@ include __DIR__ . '/../includes/header.php';
                 <label class="form-label">Note / ملاحظة</label>
                 <input type="text" name="notes" class="form-control" value="<?= e($editRow['notes'] ?? '') ?>" placeholder="ex: circulaire CNSS n° ... / مثال: تعميم الضمان رقم ... بتاريخ ...">
             </div>
-            <?php if ($editRow): ?>
-                <a href="<?= BASE_URL ?>pages/social_security.php" class="btn btn-light btn-sm"><i class="fas fa-times"></i> Annuler / إلغاء</a>
-            <?php endif; ?>
         </form>
     </div>
 </div>
 
-<?php foreach (cnssBranches() as $key => $names): ?>
+<?php foreach ($ssBranches as $key => $names): ?>
 <div class="card">
     <div class="card-header"><h3>
         <span dir="ltr"><i class="fas fa-shield-alt"></i> <?= e($names['fr']) ?></span>
@@ -197,8 +206,8 @@ include __DIR__ . '/../includes/header.php';
                         <td><small><?= e($r['notes']) ?></small>
                             <?php if (!empty($r['apply_from']) && $r['apply_from'] < $r['effective_from']): ?><br><a class="rh-retro" href="<?= e(BASE_URL . 'pages/law_retro.php?law=cb:' . (int)$r['id']) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($r['apply_from'], 5, 2) . '/' . substr($r['apply_from'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?></td>
                         <td style="white-space:nowrap">
-                            <a href="?edit=<?= $r['id'] ?>" class="btn btn-sm btn-light"><i class="fas fa-edit"></i></a>
-                            <a href="?delete=<?= $r['id'] ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i></a>
+                            <a href="?edit=<?= $r['id'] ?><?= $ssVue !== '' ? '&vue=' . $ssVue : '' ?>#loiForm" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= $lang === 'ar' ? 'تعديل' : 'Modifier' ?></a>
+                            <a href="?delete=<?= $r['id'] ?><?= $ssVue !== '' ? '&vue=' . $ssVue : '' ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i> <?= $lang === 'ar' ? 'حذف' : 'Supprimer' ?></a>
                         </td>
                     </tr>
                 <?php endforeach; endif; ?>
@@ -208,4 +217,7 @@ include __DIR__ . '/../includes/header.php';
 </div>
 <?php endforeach; ?>
 
+<?php if ($editRow): /* ✏️ 14/12/2026: كبسة «تعديل» بالسطر هي الإذن ⇒ الخانات تنفتح للكتابة دغري (نفس آلية القفل form-lock، بلا كبسة ثانية) */ ?>
+<script>window.addEventListener('load', function () { var b = document.querySelector('#loiForm .lockedit-bar .btn-warning'); if (b) b.click(); });</script>
+<?php endif; ?>
 <?php include __DIR__ . '/../includes/footer.php'; ?>
