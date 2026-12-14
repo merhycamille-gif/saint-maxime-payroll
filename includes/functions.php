@@ -4669,11 +4669,16 @@ function transportDailyLawForMonth(int $month, int $year, bool $reset = false, i
     if ($reset) { transportRateRows(true); if ($month <= 0) return 0.0; }
     $rows = transportRateRows();
     $ym = $year * 100 + $month;
-    foreach (($schoolId > 0 ? ['transport_daily_lbp:S' . $schoolId, 'transport_daily_lbp'] : ['transport_daily_lbp']) as $key) {
-        $v = null; foreach (($rows[$key] ?? []) as $k => $val) { if ($k <= $ym) $v = $val; else break; }
-        if ($v !== null && $v > 0) return $v;
-    }
-    return transportLawDailyLbp();
+    // ⚖️ 14/12/2026 «رقم القانون اللي بيطلع بيضل متل القانون وانا اذا بدي زيدلها بزيد بملف الاستاذ باليد»: بين رقم المدرسة والقانون العامّ
+    //    **الأحدث تاريخاً** يسري (قانون جديد يمشي على كل المدارس؛ رقم مدرسة كُتب بعده يبقى لها). تساوي التاريخ ⇒ رقم المدرسة.
+    $sc = $schoolId > 0 ? transportRateLast('transport_daily_lbp:S' . $schoolId, $ym) : null; $gl = transportRateLast('transport_daily_lbp', $ym);
+    if ($sc && (!$gl || $sc[0] >= $gl[0])) return (float)$sc[1];
+    return $gl ? (float)$gl[1] : transportLawDailyLbp();
+}
+/** آخر سطر مكتوب لمفتاح نقل حتى شهر [YYYYMM, قيمة] (قيمة صفر/لا سطر ⇒ null). */
+function transportRateLast(string $key, int $ym): ?array {
+    $o = null; foreach ((transportRateRows()[$key] ?? []) as $k => $v) { if ($k <= $ym) $o = [(int)$k, (float)$v]; else break; }
+    return ($o && $o[1] > 0) ? $o : null;
 }
 /** كل سطور النقل اليومي المكتوبة (العامّ · :S<مدرسة> · :C<فئة>) — ذاكرة طلب واحدة يقرأها المصدران transportDailyLawForMonth و transportDailyLawForCat. */
 function transportRateRows(bool $reset = false): array {
@@ -4691,17 +4696,16 @@ function transportCatOfType(string $type): string {
     return ['enseignant_titulaire' => 'titulaire', 'enseignant_contractuel' => 'contractuel', 'employe' => 'employe'][$type] ?? '';
 }
 /** 🚌👥 14/12/2026 «لا مش دايما نفس الرقم… بدو يكون في خيار لكل فئة»: قيمة النقل اليومي بالقانون لفئة بشهر.
- *  مفتاح الفئة transport_daily_lbp:C<فئة> (قانون جاء لهذه الفئة). الترتيب: مدرسة لها قيمة خاصّة ⇒ قيمتها (كما كان) ·
- *  وإلا بين قانون الفئة والقانون العامّ: **الأحدث تاريخاً** يسري (تساوي التاريخ ⇒ قانون الفئة) · بلا قانون للفئة ⇒ نفس transportDailyLawForMonth بالحرف. */
+ *  مفتاح الفئة transport_daily_lbp:C<فئة> (قانون جاء لهذه الفئة). بين رقم المدرسة وقانون الفئة والقانون العامّ: **الأحدث تاريخاً** يسري
+ *  (تساوي التاريخ ⇒ المدرسة ثمّ الفئة ثمّ العامّ) · بلا قانون للفئة ⇒ نفس transportDailyLawForMonth بالحرف. الزيادة لشخص = بملفّه (سطر خاصّ يبقى كما كُتب). */
 function transportDailyLawForCat(int $month, int $year, int $schoolId = 0, string $cat = ''): float {
     $g = transportDailyLawForMonth($month, $year, false, $schoolId);
     if ($cat === '') return $g;
-    $rows = transportRateRows(); $ym = $year * 100 + $month;
-    $last = function (string $key) use ($rows, $ym) { $o = null; foreach (($rows[$key] ?? []) as $k => $v) { if ($k <= $ym) $o = [$k, $v]; else break; } return ($o && $o[1] > 0) ? $o : null; };
-    if ($schoolId > 0 && $last('transport_daily_lbp:S' . $schoolId)) return $g;
-    $c = $last('transport_daily_lbp:C' . $cat); if (!$c) return $g;
-    $gl = $last('transport_daily_lbp');
-    return ($gl && $gl[0] > $c[0]) ? $g : (float)$c[1];
+    $ym = $year * 100 + $month;
+    $c = transportRateLast('transport_daily_lbp:C' . $cat, $ym); if (!$c) return $g;
+    $sc = $schoolId > 0 ? transportRateLast('transport_daily_lbp:S' . $schoolId, $ym) : null; $gl = transportRateLast('transport_daily_lbp', $ym);
+    $top = max($sc[0] ?? 0, $gl[0] ?? 0);                    // تاريخ ما أعطى $g (المدرسة أو العامّ)
+    return ($top > $c[0] || ($sc && $sc[0] === $c[0])) ? $g : (float)$c[1];
 }
 /** 💾 حفظ قيم النقل اليومي لفئة لأشهر سنة ثمّ إعادة نقل الأشهر التي تغيّرت قيمتها لهذه الفئة (غير المدفوع فقط — نفس transportResyncMonths). */
 function transportCatRatesSave(PDO $db, string $sy, array $vals, string $cat): array {
