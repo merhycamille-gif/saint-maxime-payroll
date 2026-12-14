@@ -8388,10 +8388,6 @@ $cLh('apercu-six', $sixOk && substr_count($lhSrc, "'link' => 'rates_history.php?
     && substr_count($lhSrc, "'link' => 'tax_brackets.php?vue=tax'") === 1 && substr_count($lhSrc, "'link' => 'tax_brackets.php?vue=deduction'") === 1
     && substr_count($hSixM, 'Salaire minimum (L.L)') >= 1 && substr_count($hSixM, 'CNSS — part employé %</span>') === 0 && substr_count($hSixM, 'id="loiForm" hidden') === 1
     && substr_count($hSixD, 'id="loiFormDed" hidden') === 1 && substr_count($hSixD, 'id="loiCard"') === 0 && stripos($hSixM . $hSixD, 'Fatal error') === false);
-// 📅 14/12/2026 «الاصول» ⇒ «ماشي»: «إلى» بالنِّسَب والحدود والشطور تتعبّى لحالها — لا خانة تُكتب، والمعروض = اليوم قبل القانون التالي (ما يفعله المحرّك أصلاً).
-$ilaN = 0; foreach (['rates_history', 'social_security', 'tax_brackets'] as $ilaP) { $ilaS = (string)file_get_contents($PROJ . '/pages/' . $ilaP . '.php'); $ilaN += substr_count($ilaS, 'name="effective' . '_to"') === 0 && substr_count($ilaS, 'lawAutoToNote()') === 1 ? 1 : 0; }
-$cLh('ila-auto', $ilaN === 3 && lawAutoTo(null, '2027-02-01') === '2027-01-31' && lawAutoTo(null, null) === null && lawAutoTo('2026-04-30', '2026-05-01') === '2026-04-30' && lawAutoTo('2030-01-01', '2027-02-01') === '2027-01-31' && lawAutoTo('2026-04-30', null) === '2026-04-30'
-    && lawNextFromMap(['2017-08-01', '2035-01-01', '2036-03-01']) === ['2017-08-01' => '2035-01-01', '2035-01-01' => '2036-03-01', '2036-03-01' => null]);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت
 $hLh = renderPage('pages/state_laws.php', [], []);
 $cLh('render', strpos($hLh, 'id="lhCard"') !== false && substr_count($hLh, '<td class="lh-name">') === 8 && strpos($hLh, 'data-lh-open="transport"') !== false && strpos($hLh, 'data-lh-open="family"') !== false

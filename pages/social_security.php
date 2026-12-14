@@ -44,8 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $min = ssNum($_POST['min_salary_lbp'] ?? '');           // فارغ = بلا حد أدنى
             if ($max !== null && $min !== null && $min > $max) throw new Exception('الحد الأدنى أكبر من الأقصى');
             $from = $_POST['effective_from'] ?: null;
-            // 📅 (14/12/2026) «إلى» لا تُكتب باليد: جديد ⇒ بلا نهاية (ينتهي لحاله عند القانون التالي)؛ تعديل ⇒ نهايته المحفوظة قديماً تبقى
-            $to = null; if ((int)($_POST['id'] ?? 0) > 0) { $qTo = $db->prepare("SELECT effective_to FROM cnss_brackets WHERE id = ?"); $qTo->execute([(int)$_POST['id']]); $to = $qTo->fetchColumn() ?: null; if ($to && $from && $to < $from) $to = null; }
+            $to   = $_POST['effective_to'] ?: null;
             $notes = trim($_POST['notes'] ?? '');
             if (!$from) throw new Exception('تاريخ البداية مطلوب');
 
@@ -139,7 +138,10 @@ include __DIR__ . '/../includes/header.php';
                     <label class="form-label">Du / من تاريخ</label>
                     <input type="date" name="effective_from" class="form-control" value="<?= e($editRow['effective_from'] ?? date('Y-m-d')) ?>" required>
                 </div>
-                <?= lawAutoToNote() ?>
+                <div class="form-group">
+                    <label class="form-label">Au / إلى تاريخ <small>(vide = jusqu'à présent / فارغ = حتى الآن)</small></label>
+                    <input type="date" name="effective_to" class="form-control" value="<?= e($editRow['effective_to'] ?? '') ?>">
+                </div>
             </div>
             <div class="form-row cols-3">
                 <div class="form-group">
@@ -195,10 +197,10 @@ include __DIR__ . '/../includes/header.php';
             <tbody>
                 <?php if (empty($byBranch[$key])): ?>
                     <tr><td colspan="6" class="text-muted">Aucun / لا يوجد</td></tr>
-                <?php else: $nx = lawNextFromMap(array_column($byBranch[$key], 'effective_from')); foreach ($byBranch[$key] as $r): ?>
+                <?php else: foreach ($byBranch[$key] as $r): ?>
                     <tr>
                         <td><?= formatDate($r['effective_from']) ?></td>
-                        <td class="law-to"><?= lawAutoToCell($r['effective_to'], $nx[(string)$r['effective_from']] ?? null) ?></td>
+                        <td><?= $r['effective_to'] ? formatDate($r['effective_to']) : '<span class="badge badge-success">En cours / حتى الآن</span>' ?></td>
                         <td><?= $r['max_salary_lbp'] !== null ? '<strong>'.formatLBP($r['max_salary_lbp']).'</strong>' : '<span class="text-muted">sans plafond / بلا سقف</span>' ?></td>
                         <td><?= ($r['min_salary_lbp'] ?? null) !== null ? '<strong>'.formatLBP($r['min_salary_lbp']).'</strong>' : '<span class="text-muted">—</span>' ?></td>
                         <td><small><?= e($r['notes']) ?></small>

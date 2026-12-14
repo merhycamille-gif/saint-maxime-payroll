@@ -170,9 +170,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // ===== حفظ مجموعة شطور كاملة لتاريخ سريان واحد (إدخال شهري، يُخزَّن شهري + سنوي) =====
         if ($action === 'save_set') {
             $from = $_POST['effective_from'] ?: null;
+            $to   = $_POST['effective_to'] ?: null;
             $origFrom = $_POST['orig_from'] ?: null; // عند التعديل: التاريخ الأصلي للمجموعة
-            // 📅 (14/12/2026) «إلى» لا تُكتب باليد: جديدة ⇒ بلا نهاية (تنتهي لحالها عند القانون التالي)؛ تعديل ⇒ نهايتها المحفوظة قديماً تبقى
-            $to = null; if ($origFrom) { $qTo = $db->prepare("SELECT effective_to FROM tax_brackets WHERE effective_from = ? LIMIT 1"); $qTo->execute([$origFrom]); $to = $qTo->fetchColumn() ?: null; if ($to && $from && $to < $from) $to = null; }
             if (!$from) throw new Exception('تاريخ السريان (من) مطلوب');
 
             // (array) يمنع TypeError إن أُرسِل الحقل قيمةً مفردة بدل مصفوفة
@@ -450,7 +449,10 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
                     <label class="form-label">Du / تاريخ السريان (من) <span style="color:#b91c1c">*</span></label>
                     <input type="date" name="effective_from" class="form-control" value="<?= e($editSetFrom ?: date('Y-m-d')) ?>" required>
                 </div>
-                <?= lawAutoToNote() ?>
+                <div class="form-group">
+                    <label class="form-label">Au / إلى تاريخ <small>(vide = jusqu'à nouvelle loi / فارغ = حتى صدور قانون جديد)</small></label>
+                    <input type="date" name="effective_to" class="form-control" value="<?= e($editEffTo) ?>">
+                </div>
             </div>
             <?php if (!$editSetFrom): ?><div id="txLaw" style="margin:0 0 12px;padding:10px 14px;border-radius:12px;background:#fef9c3;border:1px solid #fde047;font-weight:600">
                 <?= ($lang ?? 'fr') === 'ar' ? '«تاريخ السريان» = تاريخ التطبيق. إذا كان بشهر مرق: الأشهر اللي مرقت بتضلّ متل ما هي، والشطور الجديدة بتدخل الحساب من هالشهر، وفرق الأشهر اللي مرقت بيطلع بصفحة «المفعول الرجعي».'
@@ -492,7 +494,7 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
 <?php else: foreach ($sets as $date => $rows): ?>
 <div class="card">
     <div class="card-header" style="display:flex;justify-content:space-between;align-items:center">
-        <?php $txNx = $txNx ?? lawNextFromMap(array_keys($sets)); $to = lawAutoTo($rows[0]['effective_to'] ?? null, $txNx[(string)$date] ?? null); /* 📅 14/12/2026: «إلى» محسوبة من القانون التالي */ ?>
+        <?php $to = $rows[0]['effective_to'] ?? null; ?>
         <h3>
             <span dir="ltr"><i class="fas fa-percent"></i> Impôt sur salaires — dès <?= formatDate($date) ?><?= $to ? (' — au ' . formatDate($to)) : ' <span class="badge badge-success">En vigueur</span>' ?></span>
             <div style="font-size:0.85em;font-weight:600;opacity:0.9">ضريبة الرواتب والأجور (الباب الثاني) — سارية من <?= formatDate($date) ?><?= $to ? (' — إلى ' . formatDate($to)) : ' <span class="badge badge-success">سارية</span>' ?></div>
