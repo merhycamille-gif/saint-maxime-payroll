@@ -289,6 +289,7 @@ table.lh-cols th { border-bottom: 0; padding-inline: 16px 10px; }
 .lh-box table.lh-table tr.lh-last td, .lh-box table.lh-table td.lh-name, .lh-box table.lh-table td.lh-act[rowspan] { border-bottom: 0; }
 .lh-box table.lh-table td.lh-name { background: var(--lhc); color: #fff; font-size: 18px; font-weight: 800; line-height: 1.4; } /* 🔠 15/12/2026 «العناوين اي حالة لازم تكون مبينة اكتر شي وواضحة» */
 .lh-box table.lh-table td.lh-name i { color: #fff; }
+.lh-box table.lh-table tr:hover td.lh-name, .lh-box table.lh-table td.lh-name:hover { background: var(--lhc) !important; color: #fff !important; } /* 15/12/2026 «بس حط سوري فوق… بيطفي»: الاسم يبقى بلونه تحت الفأرة */
 .lh-box table.lh-table td.lh-act .btn { background: var(--lhc); border-color: var(--lhc); }
 table.lh-table td.lh-reg { font-weight: 600; color: #334155; white-space: nowrap; }
 table.lh-table tr.lh-last td, table.lh-table td.lh-act[rowspan] { border-bottom: 2px solid #cbd5e1; }
