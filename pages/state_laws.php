@@ -47,16 +47,18 @@ if (strpos($lhAct, 'law_') === 0) {
     }
     $lhPaper = (int)($_POST['paper_id'] ?? 0) ?: null;
     if ($lhAct === 'law_tr_preview') {
-        $from = trim((string)($_POST['tfrom'] ?? '')); $amt = $lhNum($_POST['tamount'] ?? '');
-        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $from)) $_SESSION['flash_error'] = 'Choisissez le mois de début / اختَر «ابتداءً من» أيّ شهر.';
+        // ⚖️📅 15/12/2026 «بدك تفصل قانون العمل عن قانون المعلمين» + «دايما حط يوم شهر سنة»: لمَن = أحد القانونين (سطر لكلٍّ)، والتاريخ كامل؛ الحساب يبقى شهرياً (lawsHubDateYm)
+        $fromD = lawsHubDate((string)($_POST['tfrom'] ?? '')); $from = lawsHubDateYm($fromD); $amt = $lhNum($_POST['tamount'] ?? '');
+        $tReg = (string)($_POST['treg'] ?? ''); $tCats = $tReg === 'tous' ? array_keys(lawsHubCats()) : lawsHubRegimeCats($tReg);
+        if ($from === '') $_SESSION['flash_error'] = 'Écrivez la date d’application (jour/mois/année) / اكتب تاريخ التطبيق (يوم/شهر/سنة).';
         elseif (!$amt) $_SESSION['flash_error'] = 'Saisissez le montant par jour / اكتب قيمة النقل باليوم.';
-        elseif (!array_intersect(array_keys(lawsHubCats()), (array)($_POST['tc'] ?? []))) $_SESSION['flash_error'] = 'Choisissez pour qui / اختَر لمَن القانون (فئة واحدة على الأقلّ).';
-        else { unset($_SESSION['lh_fa']); $_SESSION['lh_tr'] = ['from' => $from, 'amount' => $amt, 'paper' => $lhPaper, 'cats' => lawsHubTransportCats((array)($_POST['tc'] ?? [])), 'edit' => (int)($_POST['edit_id'] ?? 0), 'issued' => preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string)($_POST['issued'] ?? '')) ? (string)$_POST['issued'] : date('Y-m')]; }
+        elseif (!$tCats) $_SESSION['flash_error'] = 'Choisissez : Code du travail ou Loi des enseignants / اختَر: قانون العمل أو قانون المعلمين.';
+        else { unset($_SESSION['lh_fa']); $_SESSION['lh_tr'] = ['from' => $from, 'amount' => $amt, 'paper' => $lhPaper, 'cats' => lawsHubTransportCats($tCats), 'edit' => (int)($_POST['edit_id'] ?? 0), 'from_d' => $fromD, 'issued' => lawsHubDate((string)($_POST['issued'] ?? '')) ?: date('Y-m-d')]; }
         $lhGo(isset($_SESSION['lh_tr']) ? '?loi=transport#lhNew' : '?loi=transport&new=1' . ((int)($_POST['edit_id'] ?? 0) ? '&edit=' . (int)$_POST['edit_id'] : '') . '#lhNew');
     }
     if ($lhAct === 'law_tr_apply') {
         $p = $_SESSION['lh_tr'] ?? null; unset($_SESSION['lh_tr']);
-        if (!is_array($p)) { $_SESSION['flash_error'] = 'Recommencez / أعِد الكتابة ثمّ «حفظ».'; $lhGo('?loi=transport&new=1#lhNew'); }
+        if (!is_array($p)) { $_SESSION['flash_error'] = 'Recommencez / أعِد الكتابة ثمّ «معاينة».'; $lhGo('?loi=transport&new=1#lhNew'); }
         $lhEd = (int)($p['edit'] ?? 0);
         if ($lhEd > 0) {   // ✏️ «تعديل» = يرجع القانون القديم كما كان قبله ثمّ يُكتب الجديد — بنفس مسارَي التراجع والاعتماد (لا مسار ثالث)
             if (!lawsHubTransportPlan($db, lawEngineFromYm((string)$p['from']), (float)$p['amount'], (array)($p['cats'] ?? []))) { $_SESSION['flash_error'] = 'Valeur ou mois invalide / قيمة أو شهر غير صالح — لم يتغيّر شيء.'; $lhGo('?loi=transport#lhLoi'); }
@@ -64,9 +66,9 @@ if (strpos($lhAct, 'law_') === 0) {
             if (session_status() !== PHP_SESSION_ACTIVE) @session_start();
             if (!$okU) { $_SESSION['flash_error'] = (string)$rU . ' — لم يتغيّر شيء / rien n’a changé.'; $lhGo('?loi=transport#lhLoi'); }
         }
-        [$ok, $r] = lawsHubTransportApply($db, (string)$p['from'], (float)$p['amount'], $lhWho, $p['paper'] ?? null, (string)($p['issued'] ?? ''), (array)($p['cats'] ?? []));
+        [$ok, $r] = lawsHubTransportApply($db, (string)$p['from'], (float)$p['amount'], $lhWho, $p['paper'] ?? null, (string)($p['issued'] ?? ''), (array)($p['cats'] ?? []), (string)($p['from_d'] ?? ''));
         if (session_status() !== PHP_SESSION_ACTIVE) @session_start();
-        if ($ok) $_SESSION['flash_success'] = '✅ Transport : ' . formatLBP($p['amount']) . ' par jour à partir de ' . $p['from'] . ' — les mois payés restent inchangés / النقل اليومي ' . formatLBP($p['amount']) . ' ابتداءً من ' . $p['from'] . ' — ' . lawsHubCatsLabel((array)($p['cats'] ?? []) ?: array_keys(lawsHubCats()), 'ar')
+        if ($ok) $_SESSION['flash_success'] = '✅ Transport : ' . formatLBP($p['amount']) . ' par jour à partir du ' . lawsHubDmy((string)($p['from_d'] ?? $p['from'])) . ' — les mois payés restent inchangés / النقل اليومي ' . formatLBP($p['amount']) . ' ابتداءً من ' . lawsHubDmy((string)($p['from_d'] ?? $p['from'])) . ' — ' . lawsHubCatsLabel((array)($p['cats'] ?? []) ?: array_keys(lawsHubCats()), 'ar')
             . ' — الأشهر المدفوعة لم تُمسّ.' . (lawEngineFromYm((string)$p['from']) !== (string)$p['from'] ? ' ⏪ مفعول رجعي: الأشهر التي مرّت بقيت كما قُبضت — فرقها يطلع بصفحة المفعول الرجعي.' : '') . ' (' . (int)($r['res']['changed'] ?? 0) . ' سطر راتب تغيّر، ' . (int)($r['res']['paid'] ?? 0) . ' مدفوع بقي كما هو)';
         else $_SESSION['flash_error'] = (string)$r;
         $lhGo('?loi=transport#lhLoi');
@@ -78,12 +80,12 @@ if (strpos($lhAct, 'law_') === 0) {
         $lhGo('?loi=transport#lhLoi');
     }
     if ($lhAct === 'law_fa_preview') {
-        $cats = array_values(array_intersect(is_array($_POST['dc'] ?? null) ? $_POST['dc'] : [], array_keys(lawsHubCats())));
-        $from = trim((string)($_POST['dfrom'] ?? '')); $ch = $lhNum($_POST['dchild'] ?? ''); $sp = $lhNum($_POST['dspouse'] ?? '');
-        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $from)) $_SESSION['flash_error'] = 'Choisissez le mois de début / اختَر «ابتداءً من» أيّ شهر.';
+        $dReg = (string)($_POST['dreg'] ?? ''); $cats = $dReg === 'tous' ? array_keys(lawsHubCats()) : lawsHubRegimeCats($dReg);   // ⚖️ 15/12/2026: قانون العمل أو قانون المعلمين
+        $fromD = lawsHubDate((string)($_POST['dfrom'] ?? '')); $from = lawsHubDateYm($fromD); $ch = $lhNum($_POST['dchild'] ?? ''); $sp = $lhNum($_POST['dspouse'] ?? '');
+        if ($from === '') $_SESSION['flash_error'] = 'Écrivez la date d’application (jour/mois/année) / اكتب تاريخ التطبيق (يوم/شهر/سنة).';
         elseif ($ch === null && $sp === null) $_SESSION['flash_error'] = 'Saisissez le montant par enfant et/ou celui de l’épouse / اكتب تعويض الولد أو تعويض الزوجة (أو الاثنين).';
-        elseif (!$cats) $_SESSION['flash_error'] = 'Cochez au moins une catégorie / اختَر فئة واحدة على الأقلّ.';
-        else { unset($_SESSION['lh_tr']); $_SESSION['lh_fa'] = ['from' => $from, 'child' => $ch, 'spouse' => $sp, 'cats' => $cats, 'paper' => $lhPaper, 'issued' => preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string)($_POST['issued'] ?? '')) ? (string)$_POST['issued'] : date('Y-m')]; unset($_SESSION['lh_fa_pre']); }
+        elseif (!$cats) $_SESSION['flash_error'] = 'Choisissez : Code du travail ou Loi des enseignants / اختَر: قانون العمل أو قانون المعلمين.';
+        else { unset($_SESSION['lh_tr']); $_SESSION['lh_fa'] = ['from' => $from, 'child' => $ch, 'spouse' => $sp, 'cats' => $cats, 'paper' => $lhPaper, 'from_d' => $fromD, 'issued' => lawsHubDate((string)($_POST['issued'] ?? '')) ?: date('Y-m-d')]; unset($_SESSION['lh_fa_pre']); }
         $lhGo(isset($_SESSION['lh_fa']) ? '?loi=family#lhNew' : '?loi=family&new=1#lhNew');
     }
     if ($lhAct === 'law_fa_edit') {   // ✏️ «تعديل» قرار عائلي: يرجع القرار كما كان قبله (نفس مسار التراجع) ثمّ تُفتح الخانات معبّأة بأرقامه ليُكتب من جديد ويُحفظ
@@ -93,21 +95,21 @@ if (strpos($lhAct, 'law_') === 0) {
         $res = familyAllowanceDecisionUndo($db, $id, $lhWho);
         if (session_status() !== PHP_SESSION_ACTIVE) @session_start();
         unset($_SESSION['lh_tr'], $_SESSION['lh_fa']);
-        $_SESSION['lh_fa_pre'] = ['dfrom' => substr((string)(($dRow['apply_from'] ?? '') ?: $dRow['from_month']), 0, 7), 'dchild' => $dRow['child_lbp'] !== null ? (int)$dRow['child_lbp'] : '', 'dspouse' => $dRow['spouse_lbp'] !== null ? (int)$dRow['spouse_lbp'] : '',
-            'cats' => array_values(array_filter(explode(',', (string)$dRow['cats']))), 'issued' => substr((string)($dRow['issued_on'] ?? ''), 0, 7) ?: date('Y-m')];
-        $_SESSION['flash_success'] = '✏️ Décision remise comme avant (' . (int)$res['reverted'] . ' ligne(s)). Ses chiffres sont dans le formulaire : modifiez puis « Enregistrer » / القرار رجع متل ما كان قبلو (' . (int)$res['reverted'] . ' سطر). أرقامو تحت بالخانات: عدّل واكبس «حفظ».';
+        $_SESSION['lh_fa_pre'] = ['dfrom' => substr((string)((($dRow['law_date'] ?? '') ?: ($dRow['apply_from'] ?? '')) ?: $dRow['from_month']), 0, 10), 'dchild' => $dRow['child_lbp'] !== null ? (int)$dRow['child_lbp'] : '', 'dspouse' => $dRow['spouse_lbp'] !== null ? (int)$dRow['spouse_lbp'] : '',
+            'cats' => array_values(array_filter(explode(',', (string)$dRow['cats']))), 'issued' => substr((string)($dRow['issued_on'] ?? ''), 0, 10) ?: date('Y-m-d')];
+        $_SESSION['flash_success'] = '✏️ Décision remise comme avant (' . (int)$res['reverted'] . ' ligne(s)). Ses chiffres sont dans le formulaire : modifiez puis « Aperçu » / القرار رجع متل ما كان قبلو (' . (int)$res['reverted'] . ' سطر). أرقامو تحت بالخانات: عدّل واكبس «معاينة».';
         $lhGo('?loi=family&new=1#lhNew');
     }
     if ($lhAct === 'law_fa_apply') {
         $p = $_SESSION['lh_fa'] ?? null; unset($_SESSION['lh_fa']);
-        if (!is_array($p)) { $_SESSION['flash_error'] = 'Recommencez / أعِد الكتابة ثمّ «حفظ».'; $lhGo('?loi=family&new=1#lhNew'); }
+        if (!is_array($p)) { $_SESSION['flash_error'] = 'Recommencez / أعِد الكتابة ثمّ «معاينة».'; $lhGo('?loi=family&new=1#lhNew'); }
         $eng = lawEngineFromYm((string)$p['from']);   // 📅 الأشهر التي مرّت لا تُعاد كتابتها
         $sy = schoolYearOfMonth((int)substr($eng, 0, 4), (int)substr($eng, 5, 2));
         $plan = array_filter(familyAllowanceDecisionPlan($db, $eng, $p['child'], $p['spouse'], $p['cats'], $lhScopeSql, []), fn($r) => !isSchoolYearLocked((int)$r['school_id'], $sy));
         $keys = array_map('strval', is_array($_POST['dk'] ?? null) ? $_POST['dk'] : []);
-        $res = familyAllowanceDecisionApply($db, $plan, $keys, $eng, $p['child'], $p['spouse'], $p['cats'], 'كل المدارس', $lhWho, (string)$p['from'], (string)($p['issued'] ?? ''));
+        $res = familyAllowanceDecisionApply($db, $plan, $keys, $eng, $p['child'], $p['spouse'], $p['cats'], 'كل المدارس', $lhWho, (string)$p['from'], (string)($p['issued'] ?? ''), (string)($p['from_d'] ?? ''));
         if (session_status() !== PHP_SESSION_ACTIVE) @session_start();
-        if ($res['emps'] > 0) $_SESSION['flash_success'] = '✅ Décision appliquée à ' . $res['emps'] . ' employé(s) à partir de ' . $p['from'] . ' — les mois précédents et les mois payés restent inchangés / طُبّق القرار على ' . $res['emps'] . ' موظف ابتداءً من ' . $p['from'] . ' — الأشهر التي قبله والأشهر المدفوعة لم تُمسّ.' . ($eng !== $p['from'] ? ' ⏪ مفعول رجعي: الأشهر من ' . $p['from'] . ' حتى قبل ' . $eng . ' بقيت كما قُبضت — فرقها يطلع بصفحة المفعول الرجعي / Rétroactif : les mois passés ne sont pas modifiés.' : '');
+        if ($res['emps'] > 0) $_SESSION['flash_success'] = '✅ Décision appliquée à ' . $res['emps'] . ' employé(s) à partir du ' . lawsHubDmy((string)($p['from_d'] ?? $p['from'])) . ' — les mois précédents et les mois payés restent inchangés / طُبّق القرار على ' . $res['emps'] . ' موظف ابتداءً من ' . lawsHubDmy((string)($p['from_d'] ?? $p['from'])) . ' — الأشهر التي قبله والأشهر المدفوعة لم تُمسّ.' . ($eng !== $p['from'] ? ' ⏪ مفعول رجعي: الأشهر من ' . $p['from'] . ' حتى قبل ' . $eng . ' بقيت كما قُبضت — فرقها يطلع بصفحة المفعول الرجعي / Rétroactif : les mois passés ne sont pas modifiés.' : '');
         else $_SESSION['flash_error'] = 'Aucun employé sélectionné — rien n’a changé / لم يُختَر أيّ موظف — لم يتغيّر شيء.';
         $lhGo('?loi=family#lhLoi');
     }
@@ -213,10 +215,10 @@ if ($lhDocId > 0) { $q = $db->prepare("SELECT * FROM law_papers WHERE id = ?"); 
 if ($lhDoc) { $lhRead = json_decode((string)$lhDoc['lecture'], true) ?: []; if (empty($lhRead['erreur'])) $lhRead = lawsHubNormalize($lhRead); }
 $lhReadOk = $lhRead && empty($lhRead['erreur']);
 $lhOpen = $lhTr ? 'transport' : ($lhFa ? 'family' : ($lhReadOk ? (['transport' => 'transport', 'allocations_familiales' => 'family'][$lhRead['type']] ?? '') : ''));
-$lhPre = ['tfrom' => $lhTr['from'] ?? '', 'tamount' => $lhTr['amount'] ?? '', 'dfrom' => $lhFa['from'] ?? '', 'dchild' => $lhFa['child'] ?? '', 'dspouse' => $lhFa['spouse'] ?? '', 'cats' => $lhFa['cats'] ?? array_keys(lawsHubCats()), 'issued' => ($lhTr['issued'] ?? null) ?: (($lhFa['issued'] ?? null) ?: date('Y-m'))];
+$lhPre = ['tfrom' => $lhTr['from_d'] ?? '', 'tamount' => $lhTr['amount'] ?? '', 'dfrom' => $lhFa['from_d'] ?? '', 'dchild' => $lhFa['child'] ?? '', 'dspouse' => $lhFa['spouse'] ?? '', 'cats' => $lhFa['cats'] ?? array_keys(lawsHubCats()), 'issued' => ($lhTr['issued'] ?? null) ?: (($lhFa['issued'] ?? null) ?: date('Y-m-d'))];
 if ($lhReadOk && !$lhTr && !$lhFa) {
-    $ym = $lhRead['date_effet'] ? substr($lhRead['date_effet'], 0, 7) : '';
-    if (!empty($lhRead['date_parution'])) $lhPre['issued'] = substr((string)$lhRead['date_parution'], 0, 7);   /* 📅 تاريخ الصدور مقروء من الورقة — يُراجَع قبل الاعتماد */
+    $ym = $lhRead['date_effet'] ? substr($lhRead['date_effet'], 0, 10) : '';
+    if (!empty($lhRead['date_parution'])) $lhPre['issued'] = substr((string)$lhRead['date_parution'], 0, 10);   /* 📅 تاريخ الصدور مقروء من الورقة — يُراجَع قبل الاعتماد */
     if ($lhRead['type'] === 'transport') { $lhPre['tfrom'] = $ym; $lhPre['tamount'] = $lhRead['transport_jour'] ?: ''; }
     if ($lhRead['type'] === 'allocations_familiales') { $lhPre['dfrom'] = $ym; $lhPre['dchild'] = $lhRead['alloc_enfant'] ?: ''; $lhPre['dspouse'] = $lhRead['alloc_epouse'] ?: ''; if ($lhRead['categories']) $lhPre['cats'] = $lhRead['categories']; }
 }
@@ -227,10 +229,36 @@ $lhEditRow = null;
 if ($lhCan && $lhLoi === 'transport') {
     $lhEdId = (int)($lhTr['edit'] ?? ($_GET['edit'] ?? 0));
     if ($lhEdId > 0) foreach (lawsHubTransportHistory($db) as $h) if ($h['id'] === $lhEdId) $lhEditRow = $h;
-    if ($lhEditRow && !$lhTr) { $lhPre['tfrom'] = $lhEditRow['from']; $lhPre['tamount'] = $lhEditRow['amount']; if ($lhEditRow['issued'] !== '') $lhPre['issued'] = $lhEditRow['issued']; }
+    if ($lhEditRow && !$lhTr) { $lhPre['tfrom'] = ($lhEditRow['from_d'] ?? '') ?: $lhEditRow['from']; $lhPre['tamount'] = $lhEditRow['amount']; if ($lhEditRow['issued'] !== '') $lhPre['issued'] = ($lhEditRow['issued_d'] ?? '') ?: $lhEditRow['issued']; }
 }
 if ($lhCan && $lhLoi === 'family' && !$lhFa && is_array($_SESSION['lh_fa_pre'] ?? null)) $lhPre = array_merge($lhPre, $_SESSION['lh_fa_pre']);
 $lhFormOpen = $lhCan && $lhLoi !== '' && (!empty($_GET['new']) || $lhEditRow || $lhOpen === $lhLoi);
+/* 🔁 15/12/2026 «يكون في منقول متل بعضهن»: «انقل» = نفس أرقام السطر وتواريخه تنفتح بالخانات للقانون الآخر (عمل ⇄ معلمين) — لا يُحفظ شيء قبل «معاينة» ثمّ «تأكيد الحفظ» */
+$lhCopy = null; $lhCopyReg = '';
+if ($lhCan && $lhLoi !== '' && !$lhTr && !$lhFa && !$lhEditRow && (int)($_GET['copy'] ?? 0) > 0) {
+    foreach (($lhLoi === 'transport' ? lawsHubTransportHistory($db) : lawsHubFamilyHistory($db)) as $h) if ($h['id'] === (int)$_GET['copy']) $lhCopy = $h;
+    if ($lhCopy && ($rgC = lawsHubRegimeOf((array)$lhCopy['cats'])) !== '') {
+        $lhCopyReg = $rgC === 'travail' ? 'enseignants' : 'travail';
+        $cf = ($lhCopy['from_d'] ?? '') ?: $lhCopy['from']; $ci = ($lhCopy['issued_d'] ?? '') ?: $lhCopy['issued'];
+        if ($lhLoi === 'transport') { $lhPre['tfrom'] = $cf; $lhPre['tamount'] = $lhCopy['amount']; }
+        else { $lhPre['dfrom'] = $cf; $lhPre['dchild'] = $lhCopy['child'] ?? ''; $lhPre['dspouse'] = $lhCopy['spouse'] ?? ''; }
+        if ($ci !== '') $lhPre['issued'] = $ci;
+    } else $lhCopy = null;
+}
+foreach (['tfrom', 'dfrom', 'issued'] as $lhDk) $lhPre[$lhDk] = lawsHubDate((string)$lhPre[$lhDk]);   // 📅 الخانات يوم/شهر/سنة (القديم المكتوب بالشهر = أوّله)
+if ($lhPre['issued'] === '') $lhPre['issued'] = date('Y-m-d');
+/* لمَن: القانون المختار بالخانات ('' = جديد لم يُختَر بعد، 'tous' = سطر قديم للكلّ) */
+$lhRegPick = function (array $cats, bool $existing) use ($lhCopyReg): string {
+    if ($lhCopyReg !== '') return $lhCopyReg;
+    $cats = array_values(array_intersect(array_keys(lawsHubCats()), $cats));
+    if (!$cats || count($cats) === count(lawsHubCats())) return $existing ? 'tous' : '';
+    return lawsHubRegimeOf($cats);
+};
+/* 📅 تاريخ بعد أوّل الشهر ⇒ يدخل الراتب من الشهر التالي (الراتب شهري) — يُقال بالمعاينة */
+$lhDayNote = function (string $d, string $ym) use ($T): string {
+    if ($d === '' || substr($d, 8, 2) === '01') return '';
+    return '<div class="lh-sum" style="color:#b45309">' . $T('Date ', 'التاريخ ') . '<b dir="ltr">' . e(lawsHubDmy($d)) . '</b>' . $T(' : entre dans le salaire à partir du mois ', ': بيدخل الراتب من شهر ') . '<b dir="ltr">' . e(substr($ym, 5, 2) . '/' . substr($ym, 0, 4)) . '</b>' . $T(' (le salaire est mensuel).', ' (الراتب شهري).') . '</div>';
+};
 $lhFmt = fn($v) => ($v === '' || $v === null) ? '' : number_format((float)$v, 0, '', ',');
 $lhMy = fn(string $ym) => substr($ym, 5, 2) . '/' . substr($ym, 0, 4);
 // ⏪ تنبيه المفعول الرجعي بالمعاينة: الأشهر التي مرّت لا تتغيّر، فرقها بصفحة «المفعول الرجعي»
@@ -337,10 +365,11 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                 <tr<?= $cur ? '' : ' style="opacity:.7"' ?>>
                     <td class="lh-val"><?= e($hv) ?><?php if ($cur): ?> <span class="badge badge-success"><?= $T('en vigueur', 'ساري') ?></span><?php endif; ?></td>
                     <td><?= e($hw) ?></td>
-                    <td dir="ltr"><?= $h['from'] === '' ? e($T('Base', 'من الأساس')) : e($lhMy($h['from'])) ?></td>
-                    <td dir="ltr"><?= $h['to'] === null ? e($T('jusqu’à nouvelle loi', 'لحدّ قانون جديد')) : e($lhMy($h['to'])) ?></td>
-                    <td dir="ltr"><?= $h['issued'] === '' ? '—' : e($lhMy($h['issued'])) ?></td>
+                    <td dir="ltr"><?= $h['from'] === '' ? e($T('Base', 'من الأساس')) : e(lawsHubDmy(($h['from_d'] ?? '') ?: $h['from'])) ?></td>
+                    <td dir="ltr"><?= $h['to'] === null ? e($T('jusqu’à nouvelle loi', 'لحدّ قانون جديد')) : e(date('t/m/Y', strtotime($h['to'] . '-01'))) ?></td>
+                    <td dir="ltr"><?= e(lawsHubDmy(($h['issued_d'] ?? '') ?: $h['issued'])) ?></td>
                     <td class="lh-act no-print"><?php if ($lhCan && $h['id'] > 0): ?>
+                        <?php if (($lhRgO = lawsHubRegimeOf((array)$h['cats'])) !== ''): ?><a class="btn btn-info btn-sm lh-copier" href="<?= e($lhViewUrl . '&new=1&copy=' . (int)$h['id'] . '#lhNew') ?>" title="<?= $T('Ouvre les mêmes chiffres pour l’autre loi — rien n’est enregistré avant la confirmation', 'بتنفتح نفس الأرقام للقانون التاني — ما بينحفظ شي قبل التأكيد') ?>"><i class="fas fa-copy"></i> <?= $lhRgO === 'travail' ? $T('Copier → enseignants', 'انقل لقانون المعلمين') : $T('Copier → travail', 'انقل لقانون العمل') ?></a><?php endif; ?>
                         <?php if ($lhVT): ?><a class="btn btn-primary btn-sm" href="<?= e($lhViewUrl . '&edit=' . (int)$h['id'] . '#lhNew') ?>"><i class="fas fa-pen"></i> <?= $T('Modifier', 'تعديل') ?></a>
                         <?php else: ?><form method="POST" class="no-quicksave" style="display:inline;margin:0" onsubmit="return confirm('<?= $T('Modifier : la décision est d’abord remise comme avant, puis ses chiffres s’ouvrent pour être réécrits et enregistrés. Continuer ?', 'التعديل: القرار بيرجع أوّل شي متل ما كان قبلو، وبعدين بتنفتح أرقامو لتكتبها من جديد وتحفظ. كمّل؟') ?>')"><?= csrfField() ?><input type="hidden" name="action" value="law_fa_edit"><input type="hidden" name="dec_id" value="<?= (int)$h['id'] ?>"><button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-pen"></i> <?= $T('Modifier', 'تعديل') ?></button></form><?php endif; ?>
                         <form method="POST" class="no-quicksave" style="display:inline;margin:0" onsubmit="return confirm('<?= $T('Supprimer cette ligne et tout remettre comme avant ?', 'تحذف هالسطر وترجّع كل شي متل ما كان قبلو؟') ?>')"><?= csrfField() ?><input type="hidden" name="action" value="<?= $lhVT ? 'law_tr_undo' : 'law_fa_undo' ?>"><input type="hidden" name="<?= $lhVT ? 'chg_id' : 'dec_id' ?>" value="<?= (int)$h['id'] ?>"><button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-trash"></i> <?= $T('Supprimer', 'حذف') ?></button></form>
@@ -349,7 +378,7 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
             <?php endforeach; ?>
             </tbody>
         </table>
-        <div style="margin-top:6px;color:#64748b;font-size:12.5px" id="lhLoiNote"><?= $T('Chaque ligne s’applique de son mois « Du » jusqu’à la loi suivante. Les mois déjà payés ne changent jamais : leur différence sort dans « Rétroactif ».', 'كل سطر بيمشي من شهر «من» لحدّ القانون اللي بعدو. الأشهر المدفوعة ما بتتغيّر أبداً: فرقها بيطلع بـ«المفعول الرجعي».') ?></div>
+        <div style="margin-top:6px;color:#64748b;font-size:12.5px" id="lhLoiNote"><?= $T('Chaque ligne s’applique de sa date « Du » jusqu’à la loi suivante. Les mois déjà payés ne changent jamais : leur différence sort dans « Rétroactif ».', 'كل سطر بيمشي من تاريخ «من» لحدّ القانون اللي بعدو. الأشهر المدفوعة ما بتتغيّر أبداً: فرقها بيطلع بـ«المفعول الرجعي».') ?></div>
         <?php endif; ?>
 
         <div id="lhNew">
@@ -382,18 +411,18 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
             <form method="POST" class="no-quicksave">
                 <?= csrfField() ?><input type="hidden" name="action" value="law_tr_preview"><input type="hidden" name="paper_id" value="<?= (int)($lhDoc['id'] ?? 0) ?>"><input type="hidden" name="edit_id" value="<?= (int)($lhEditRow['id'] ?? 0) ?>">
                 <fieldset<?= $lhTr ? ' disabled' : '' ?> style="border:0;padding:0;margin:0;min-width:0"><div class="lh-fields">
-                    <div><label><?= $T('Date d’application (mois)', 'تاريخ التطبيق (من شهر)') ?></label><input type="month" name="tfrom" value="<?= e((string)$lhPre['tfrom']) ?>" required></div>
-                    <div><label><?= $T('Date de parution (mois)', 'تاريخ الصدور (شهر)') ?></label><input type="month" name="issued" value="<?= e((string)$lhPre['issued']) ?>"></div>
+                    <div><label><?= $T('Date d’application (jour/mois/année)', 'تاريخ التطبيق (يوم/شهر/سنة)') ?></label><input type="date" name="tfrom" value="<?= e((string)$lhPre['tfrom']) ?>" required></div>
+                    <div><label><?= $T('Date de parution (jour/mois/année)', 'تاريخ الصدور (يوم/شهر/سنة)') ?></label><input type="date" name="issued" value="<?= e((string)$lhPre['issued']) ?>"></div>
                     <div><label><?= $T('Montant par jour (L.L)', 'القيمة باليوم (ل.ل)') ?></label><input type="text" class="lh-amt" inputmode="numeric" name="tamount" value="<?= e($lhFmt($lhPre['tamount'])) ?>" required></div>
-                    <div><label><?= $T('Pour qui', 'لمَن') ?></label><div class="lh-cats" id="lhTrCats"><?php /* 👥 14/12/2026 «بدو يكون في خيار لكل فئة»: الثلاث معلَّمة = الكلّ (القانون العامّ كما كان) */ $lhTc = ($lhTr['cats'] ?? []) ?: (($lhEditRow && !$lhTr && $lhEditRow['cats']) ? $lhEditRow['cats'] : (($lhReadOk && !$lhTr && $lhRead['type'] === 'transport' && $lhRead['categories']) ? $lhRead['categories'] : array_keys(lawsHubCats()))); /* ✏️ تعديل: فئات السطر نفسه */ ?>
-                        <?php foreach (lawsHubCats() as $ck => $cl): ?><label><input type="checkbox" name="tc[]" value="<?= e($ck) ?>"<?= in_array($ck, (array)$lhTc, true) ? ' checked' : '' ?>> <?= e($cl[$lhAr ? 1 : 0]) ?></label><?php endforeach; ?>
+                    <div><label><?= $T('Pour qui', 'لمَن') ?></label><div class="lh-cats" id="lhTrCats"><?php /* 👥 14/12/2026 «بدو يكون في خيار لكل فئة»: الثلاث معلَّمة = الكلّ (القانون العامّ كما كان) */ $lhTc = ($lhTr['cats'] ?? []) ?: (($lhEditRow && !$lhTr && $lhEditRow['cats']) ? $lhEditRow['cats'] : (($lhReadOk && !$lhTr && $lhRead['type'] === 'transport' && $lhRead['categories']) ? $lhRead['categories'] : array_keys(lawsHubCats()))); /* ✏️ تعديل: فئات السطر نفسه */ $lhTReg = $lhRegPick((array)$lhTc, (bool)($lhTr || $lhEditRow)); /* ⚖️ 15/12/2026: قانون العمل أو قانون المعلمين — سطر لكلٍّ */ ?>
+                        <?php foreach (lawsHubRegimes() as $rk => $rl): ?><label><input type="radio" name="treg" value="<?= e($rk) ?>"<?= $lhTReg === $rk ? ' checked' : '' ?> required> <?= e($rl[$lhAr ? 'ar' : 'fr']) ?></label><?php endforeach; ?><?php if ($lhTReg === 'tous'): ?><label><input type="radio" name="treg" value="tous" checked> <?= $T('Tous (ancienne ligne)', 'الكلّ (سطر قديم)') ?></label><?php endif; ?>
                     </div></div>
-                    <?php if (!$lhTr): /* مرحلة التأكيد: كبستا «تأكيد الحفظ» و«إلغاء» تحت فقط */ ?><div style="display:flex;gap:8px"><button type="submit" class="btn btn-success"><i class="fas fa-floppy-disk"></i> <?= $T('Enregistrer', 'حفظ') ?></button> <a class="btn btn-secondary lh-annuler" href="<?= e($lhSelf . '?loi=transport#lhLoi') ?>"><i class="fas fa-xmark"></i> <?= $T('Annuler', 'إلغاء') ?></a></div><?php endif; ?>
+                    <?php if (!$lhTr): /* مرحلة التأكيد: كبستا «تأكيد الحفظ» و«إلغاء» تحت فقط */ ?><div style="display:flex;gap:8px"><button type="submit" class="btn btn-success"><i class="fas fa-eye"></i> <?= $T('Aperçu', 'معاينة') ?></button> <a class="btn btn-secondary lh-annuler" href="<?= e($lhSelf . '?loi=transport#lhLoi') ?>"><i class="fas fa-xmark"></i> <?= $T('Annuler', 'إلغاء') ?></a></div><?php endif; ?>
                 </div></fieldset>
             </form>
             <?php if ($lhTr): $tEng = lawEngineFromYm((string)$lhTr['from']); $tp = lawsHubTransportPlan($db, $tEng, (float)$lhTr['amount'], (array)($lhTr['cats'] ?? [])); ?>
             <div class="lh-prev">
-                <?= $lhRetroNote(lawRetroMonths((string)$lhTr['from'], $tEng), $tEng) ?>
+                <?= $lhRetroNote(lawRetroMonths((string)$lhTr['from'], $tEng), $tEng) ?><?= $lhDayNote((string)($lhTr['from_d'] ?? ''), (string)$lhTr['from']) ?>
                 <div class="lh-sum" id="lhTrWho"><?= $T('Pour : ', 'لمَن: ') ?><b><?= e(lawsHubCatsLabel(($tp['cats'] ?? []) ?: array_keys(lawsHubCats()), $lhAr ? 'ar' : 'fr')) ?></b><?php if (!empty($tp['cats'])): ?> — <?= $T('les autres catégories gardent leur valeur.', 'باقي الفئات بتضلّ على قيمتها.') ?><?php endif; ?></div>
                 <div class="lh-sum"><?= $T('Rien n’est encore enregistré. Ce qui va changer (les mois déjà payés ne sont pas touchés) :', 'بعد ما انحفظ شي. شو رح يتغيّر (الأشهر المدفوعة لا تُمسّ):') ?></div>
                 <table style="max-width:560px"><thead><tr><th><?= $T('Mois', 'الشهر') ?></th><th><?= $T('Avant', 'كان') ?></th><th><?= $T('Après', 'صار') ?></th></tr></thead><tbody>
@@ -413,18 +442,18 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
         </div>
 
         <div class="lh-new no-print" data-lh-panel="family"<?= ($lhLoi === 'family' && $lhFormOpen) ? '' : ' hidden' ?>>
-            <h4><i class="fas fa-children"></i> <?= $T('Nouveau — allocations familiales', 'جديد — التعويض العائلي') ?></h4>
+            <h4><i class="fas fa-children"></i> <?= $T('Nouveau — allocations familiales', 'جديد — التعويض العائلي') ?><?php if ($lhCopy && $lhLoi === 'family'): ?> <small style="font-weight:600;color:#0f766e">— <?= $T('copie pour : ', 'منقول لـ: ') . e(lawsHubRegimes()[$lhCopyReg][$lhAr ? 'ar' : 'fr']) ?></small><?php endif; ?></h4>
             <form method="POST" class="no-quicksave">
                 <?= csrfField() ?><input type="hidden" name="action" value="law_fa_preview"><input type="hidden" name="paper_id" value="<?= (int)($lhDoc['id'] ?? 0) ?>">
                 <fieldset<?= $lhFa ? ' disabled' : '' ?> style="border:0;padding:0;margin:0;min-width:0"><div class="lh-fields">
-                    <div><label><?= $T('Date d’application (mois)', 'تاريخ التطبيق (من شهر)') ?></label><input type="month" name="dfrom" value="<?= e((string)$lhPre['dfrom']) ?>" required></div>
-                    <div><label><?= $T('Date de parution (mois)', 'تاريخ الصدور (شهر)') ?></label><input type="month" name="issued" value="<?= e((string)$lhPre['issued']) ?>"></div>
+                    <div><label><?= $T('Date d’application (jour/mois/année)', 'تاريخ التطبيق (يوم/شهر/سنة)') ?></label><input type="date" name="dfrom" value="<?= e((string)$lhPre['dfrom']) ?>" required></div>
+                    <div><label><?= $T('Date de parution (jour/mois/année)', 'تاريخ الصدور (يوم/شهر/سنة)') ?></label><input type="date" name="issued" value="<?= e((string)$lhPre['issued']) ?>"></div>
                     <div><label><?= $T('Par enfant (L.L / mois)', 'للولد الواحد (ل.ل بالشهر)') ?></label><input type="text" class="lh-amt" inputmode="numeric" name="dchild" value="<?= e($lhFmt($lhPre['dchild'])) ?>"></div>
                     <div><label><?= $T('Épouse (L.L / mois)', 'للزوجة (ل.ل بالشهر)') ?></label><input type="text" class="lh-amt" inputmode="numeric" name="dspouse" value="<?= e($lhFmt($lhPre['dspouse'])) ?>"></div>
-                    <div><label><?= $T('Pour qui', 'لمَن') ?></label><div class="lh-cats">
-                        <?php foreach (lawsHubCats() as $ck => $cl): ?><label><input type="checkbox" name="dc[]" value="<?= e($ck) ?>"<?= in_array($ck, (array)$lhPre['cats'], true) ? ' checked' : '' ?>> <?= e($cl[$lhAr ? 1 : 0]) ?></label><?php endforeach; ?>
+                    <div><label><?= $T('Pour qui', 'لمَن') ?></label><div class="lh-cats" id="lhFaCats"><?php $lhDReg = $lhRegPick((array)$lhPre['cats'], (bool)($lhFa || !empty($_SESSION['lh_fa_pre']))); ?>
+                        <?php foreach (lawsHubRegimes() as $rk => $rl): ?><label><input type="radio" name="dreg" value="<?= e($rk) ?>"<?= $lhDReg === $rk ? ' checked' : '' ?> required> <?= e($rl[$lhAr ? 'ar' : 'fr']) ?></label><?php endforeach; ?><?php if ($lhDReg === 'tous'): ?><label><input type="radio" name="dreg" value="tous" checked> <?= $T('Tous (ancienne ligne)', 'الكلّ (سطر قديم)') ?></label><?php endif; ?>
                     </div></div>
-                    <?php if (!$lhFa): /* مرحلة التأكيد: كبستا «تأكيد الحفظ» و«إلغاء» تحت فقط */ ?><div style="display:flex;gap:8px"><button type="submit" class="btn btn-success"><i class="fas fa-floppy-disk"></i> <?= $T('Enregistrer', 'حفظ') ?></button> <a class="btn btn-secondary lh-annuler" href="<?= e($lhSelf . '?loi=family#lhLoi') ?>"><i class="fas fa-xmark"></i> <?= $T('Annuler', 'إلغاء') ?></a></div><?php endif; ?>
+                    <?php if (!$lhFa): /* مرحلة التأكيد: كبستا «تأكيد الحفظ» و«إلغاء» تحت فقط */ ?><div style="display:flex;gap:8px"><button type="submit" class="btn btn-success"><i class="fas fa-eye"></i> <?= $T('Aperçu', 'معاينة') ?></button> <a class="btn btn-secondary lh-annuler" href="<?= e($lhSelf . '?loi=family#lhLoi') ?>"><i class="fas fa-xmark"></i> <?= $T('Annuler', 'إلغاء') ?></a></div><?php endif; ?>
                 </div></fieldset>
             </form>
             <?php if ($lhFa):
@@ -432,18 +461,25 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                 $fSy = schoolYearOfMonth((int)substr($fEng, 0, 4), (int)substr($fEng, 5, 2));
                 $fPlan = familyAllowanceDecisionPlan($db, $fEng, $lhFa['child'], $lhFa['spouse'], $lhFa['cats'], $lhScopeSql, []);
                 $fLock = array_filter($fPlan, fn($p) => isSchoolYearLocked((int)$p['school_id'], $fSy)); $fPlan = array_diff_key($fPlan, $fLock);
+                // 🏫 15/12/2026 («طلع… موظفين… مش بي مكسيموس»): القانون وطني على كل المدارس، لكن أسماء المدرسة المختارة من فوق تطلع أوّلاً
+                $fSel = isAllSchools() ? [] : array_map('intval', (array)activeSchoolIds());
+                if ($fSel) $fPlan = array_filter($fPlan, fn($p) => in_array((int)$p['school_id'], $fSel, true)) + array_filter($fPlan, fn($p) => !in_array((int)$p['school_id'], $fSel, true));
                 $fOk = array_filter($fPlan, fn($p) => $p['skip'] === null); $fNo = array_filter($fPlan, fn($p) => $p['skip'] !== null);
+                $fNc = array_filter($fNo, fn($p) => $p['skip'] === 'nc'); $fNo = array_diff_key($fNo, $fNc);   // 🔒 «اذا مش ماكد ما منحط»: لائحة ظاهرة لحالها
+                $fOpt = array_filter($fOk, fn($p) => !empty($p['force']) && $p['new'] >= $p['old']);   // متعاقد لا يقبض تعويضاً اليوم: يظهر غير مختار (يُعلَّم باليد إن كان يستحقّ)
                 $fDown = array_filter($fOk, fn($p) => $p['new'] < $p['old']);   // 🛡️ مَن ينقص تعويضه بالقرار: غير مختار تلقائياً (يختاره المدير بيده إن أراد)
-                $fUp = array_diff_key($fOk, $fDown);
+                $fUp = array_diff_key($fOk, $fDown, $fOpt);
                 $fCost = array_sum(array_map(fn($p) => $p['new'] - $p['old'], $fUp)); $fEmps = count(array_unique(array_map(fn($p) => $p['id'], $fUp)));
                 $fKind = ['children' => $T('Enfants', 'الأولاد'), 'spouse' => $T('Épouse', 'الزوجة')];
                 $fType = ['enseignant_titulaire' => $T('Titulaire', 'ملاك'), 'enseignant_contractuel' => $T('Contractuel', 'متعاقد'), 'employe' => $T('Employé', 'موظف')];
-                $fSkip = ['n0' => $T('Nombre d’enfants = 0 dans sa fiche', 'عدد الأولاد 0 بملفّه'), 'same' => $T('Déjà à ce montant', 'على هذا المبلغ أصلاً'), 'off' => $T('Allocation désactivée dans sa fiche', 'لا يطلع له تعويض (مطفأ بملفّه)'), 'spw' => $T('Conjoint travaille', 'الزوج يعمل')];
+                $fSkip = ['n0' => $T('Nombre d’enfants = 0 dans sa fiche', 'عدد الأولاد 0 بملفّه'), 'same' => $T('Déjà à ce montant', 'على هذا المبلغ أصلاً'), 'off' => $T('Allocation désactivée dans sa fiche', 'لا يطلع له تعويض (مطفأ بملفّه)'), 'spw' => $T('Conjoint travaille', 'الزوج يعمل'), 'nc' => $T('« Conjoint travaille ? » non confirmé', 'خانة «الزوج/الزوجة يعمل؟» غير مأكّدة'), 'win' => $T('La période écrite dans sa fiche ne couvre pas cette date', 'مدّة التعويض المكتوبة بملفّه لا تغطّي هذا التاريخ'), 'imp' => $T('Allocation déjà stockée sans montant dans sa fiche — écrire d’abord le montant dans sa fiche', 'له تعويض مخزَّن بلا مبلغ بملفّه — يُكتب المبلغ بملفّه أوّلاً')];
             ?>
             <div class="lh-prev">
-                <?= $lhRetroNote($lhRetro, $fEng) ?>
+                <?= $lhRetroNote($lhRetro, $fEng) ?><?= $lhDayNote((string)($lhFa['from_d'] ?? ''), (string)$lhFa['from']) ?>
+                <div class="lh-sum" id="lhFaWho"><?= $T('Pour : ', 'لمَن: ') ?><b><?= e(lawsHubCatsLabel((array)$lhFa['cats'], $lhAr ? 'ar' : 'fr')) ?></b></div>
                 <div class="lh-sum"><?= $fEmps ?> <?= $T('employé(s) concerné(s) dans toutes les écoles', 'موظف معنيّ بكل المدارس') ?> · <?= $T('Coût en plus par mois : ', 'الكلفة الزايدة بالشهر: ') ?><span dir="ltr"><?= ($fCost >= 0 ? '+' : '') . formatLBP($fCost) ?></span></div>
                 <?php if ($fDown): ?><div style="font-weight:700;color:#b91c1c;margin-bottom:8px"><?= count($fDown) ?> <?= $T('ont aujourd’hui plus que la nouvelle loi : ils ne sont pas cochés (leur allocation ne baisse pas). Cochez-les seulement si vous le voulez.', 'عندهم اليوم أكتر من القانون الجديد: مش مختارين (تعويضهم ما بينقص). علّمهم بإيدك بس إذا بدّك.') ?></div><?php endif; ?>
+                <?php if ($fOpt): ?><div style="font-weight:700;color:#0f766e;margin-bottom:8px"><?= count($fOpt) ?> <?= $T('contractuel(s) sans allocation aujourd’hui : non cochés. Cochez seulement ceux qui y ont droit.', 'متعاقد ما بيقبض تعويض اليوم: مش مختارين. علّم بس اللي بيطلعلو.') ?></div><?php endif; ?>
                 <?php if (!$fOk): ?><div style="font-weight:700;color:#b91c1c"><?= $T('Personne n’est concerné — rien à appliquer.', 'ما في حدا معنيّ — لا شيء للتطبيق.') ?></div><?php endif; ?>
                 <form method="POST" class="no-quicksave">
                     <?= csrfField() ?><input type="hidden" name="action" value="law_fa_apply" id="lhFaAct">
@@ -452,13 +488,19 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                         <thead><tr><th><input type="checkbox" id="lhChkAll" checked></th><th><?= $T('Nom', 'الاسم') ?></th><th><?= $T('École', 'المدرسة') ?></th><th><?= $T('Catégorie', 'الفئة') ?></th><th><?= $T('Pour', 'عن') ?></th><th><?= $T('Avant', 'كان') ?></th><th><?= $T('Après', 'صار') ?></th></tr></thead>
                         <tbody>
                         <?php foreach ($fOk as $k => $p): ?>
-                            <?php $dn = isset($fDown[$k]); ?><tr<?= $dn ? ' class="lh-down"' : '' ?>><td><input type="checkbox" class="lh-k" name="dk[]" value="<?= e($k) ?>"<?= $dn ? '' : ' checked' ?>></td>
+                            <?php $dn = isset($fDown[$k]); ?><tr<?= $dn ? ' class="lh-down"' : '' ?>><td><input type="checkbox" class="lh-k" name="dk[]" value="<?= e($k) ?>"<?= ($dn || isset($fOpt[$k])) ? '' : ' checked' ?>></td>
                                 <td><?= e($lhAr ? $p['name'] : ($p['name_fr'] ?: $p['name'])) ?></td><td><?= e($p['school']) ?></td><td><?= e($fType[$p['type']] ?? $p['type']) ?></td>
                                 <td><?= e($fKind[$p['kind']]) ?><?= $p['kind'] === 'children' ? ' × ' . (int)$p['n'] : '' ?></td>
                                 <td class="n"><?= formatLBP($p['old']) ?></td><td class="n <?= $dn ? 'down' : 'up' ?>"><?= formatLBP($p['new']) ?></td></tr>
                         <?php endforeach; ?>
                         </tbody>
                     </table></div>
+                    <?php endif; ?>
+                    <?php if ($fNc): ?>
+                    <div id="lhFaNc" style="margin-top:10px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc">
+                        <div style="font-weight:700;color:var(--primary)"><i class="fas fa-user-check"></i> <?= count($fNc) ?> <?= $T('à confirmer : « Conjoint travaille ? » — pas d’allocation épouse tant que la case n’est pas confirmée dans leur fiche. Dès la confirmation, la loi s’applique toute seule.', 'بدّهم تأكيد: «الزوج/الزوجة يعمل؟» — ما بيطلع لهم تعويض زوجة لحدّ ما تتأكّد الخانة بملفّهم. أوّل ما تتأكّد، القانون بيطبَّق لحاله.') ?></div>
+                        <div class="lh-scroll" style="max-height:220px;margin-top:6px"><ul style="margin:0"><?php foreach ($fNc as $p): ?><li><?= e($lhAr ? $p['name'] : ($p['name_fr'] ?: $p['name'])) ?> (<?= e($p['school']) ?>)</li><?php endforeach; ?></ul></div>
+                    </div>
                     <?php endif; ?>
                     <?php if ($fNo || $fLock): ?>
                     <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700"><?= count($fNo) + count($fLock) ?> <?= $T('non concerné(s) — voir pourquoi', 'لا يشملهم القرار — شوف ليش') ?></summary>
