@@ -59,7 +59,7 @@ $rows = $cur ? lawRetroRows($db, $rtIds, $rtLaw, $rtEmp ?: null) : [];
 $isSc = lawRetroIsSalary($cur);   // سلسلة أو نسبة: فرق بأجزاء الراتب + كشوفات الدولة
 $sumD = function (array $rs, string $k): int { $t = 0; foreach ($rs as $r) $t += (int)($r['d'][$k] ?? 0); return $t; };
 ?>
-<style>
+<span data-rl-default="both" hidden></span><style>
 .rt-card .card-body { padding: 14px 16px; }
 .rt-law { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .rt-info { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; line-height: 1.9; }
@@ -78,12 +78,12 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
 .rt-acts select { height: 34px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 8px; }
 </style>
 <div class="card rt-card" id="rtCard">
-    <div class="card-header"><h3><i class="fas fa-clock-rotate-left"></i> <?= $T('Rétroactif — différence mois par mois', 'المفعول الرجعي — الفرق شهر بشهر') ?></h3></div>
+    <div class="card-header"><h3><i class="fas fa-clock-rotate-left"></i> <?= biFA('Rétroactif — différence mois par mois', 'المفعول الرجعي — الفرق شهر بشهر') ?></h3></div>
     <div class="card-body">
     <?php if (!$rtLaws): ?>
         <p style="font-weight:700"><?= $T('Aucune loi rétroactive pour le moment.', 'ما في قانون بمفعول رجعي هلّق.') ?></p>
         <p class="text-muted"><?= $T('Une loi devient rétroactive quand sa date d’application est avant le mois où elle est saisie. Elle apparaît alors ici toute seule.', 'القانون بيصير رجعي بس يكون تاريخ تطبيقو قبل الشهر اللي انكتب فيه. ساعتها بيطلع هون لحالو.') ?></p>
-        <a class="btn btn-primary btn-sm no-print" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= $T('Toutes les lois', 'كل القوانين') ?></a>
+        <a class="btn btn-primary btn-sm no-print" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= biFA('Toutes les lois', 'كل القوانين') ?></a>
     <?php else: ?>
         <?php if (count($rtLaws) > 1): ?><div class="rt-law no-print">
             <?php foreach ($rtLaws as $k => $l): ?><a class="btn btn-sm <?= $k === $rtLaw ? 'btn-primary' : 'btn-secondary' ?>" href="<?= e($rtSelf . '?law=' . urlencode($k)) ?>"><?= e($lawTitle($l)) ?> (<?= e($my($l['apply'])) ?>)</a><?php endforeach; ?>
@@ -112,53 +112,53 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
             <h4 style="margin:0 0 4px" id="rtEtatTitle"><?= $rtPar ? $T('Liste des différences (une ligne par personne) — ', 'لائحة الفروقات (سطر لكل واحد) — ') : $T('État nominatif complémentaire — ', 'كشف اسمي تكميلي — ') ?><?= e($etL[0]) ?> — <span dir="ltr"><?= e($rtYm !== '' ? $my($rtYm) : implode(' · ', array_map($my, $rtMs))) ?></span></h4>
             <p class="text-muted" style="margin:0 0 10px"><?= $T('Différence due à : ', 'الفرق بسبب: ') ?><?= e($lawTitle($cur)) ?></p>
             <form method="GET" class="rt-acts no-print no-quicksave"><input type="hidden" name="law" value="<?= e($rtLaw) ?>"><input type="hidden" name="etat" value="<?= e($rtEtat) ?>"><?php if ($rtPar): ?><input type="hidden" name="par" value="emp"><?php endif; ?>
-                <select name="ym"><option value=""><?= $T('Tous les mois', 'كل الأشهر') ?></option><?php foreach ($rtMs as $m): ?><option value="<?= e($m) ?>"<?= $m === $rtYm ? ' selected' : '' ?>><?= e($my($m)) ?></option><?php endforeach; ?></select> <button type="submit" class="btn btn-success btn-sm" id="rtEtatGo"><i class="fas fa-eye"></i> <?= $T('Afficher', 'عرض') ?></button>
+                <select name="ym"><option value=""><?= $T('Tous les mois', 'كل الأشهر') ?></option><?php foreach ($rtMs as $m): ?><option value="<?= e($m) ?>"<?= $m === $rtYm ? ' selected' : '' ?>><?= e($my($m)) ?></option><?php endforeach; ?></select> <button type="submit" class="btn btn-success btn-sm" id="rtEtatGo"><i class="fas fa-eye"></i> <?= biFA('Afficher', 'عرض') ?></button>
                 <a class="btn btn-primary btn-sm" id="rtParTog" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw) . '&etat=' . $rtEtat . ($rtPar ? '' : '&par=emp') . ($rtYm !== '' ? '&ym=' . $rtYm : '')) ?>"><i class="fas fa-<?= $rtPar ? 'calendar-days' : 'list-ol' ?>"></i> <?= $rtPar ? $T('Mois par mois', 'شهر بشهر') : $T('Une ligne par personne', 'سطر لكل واحد') ?></a>
-                <a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw)) ?>"><i class="fas fa-users"></i> <?= $T('Tous les employés', 'كل الموظفين') ?></a></form>
+                <a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw)) ?>"><i class="fas fa-users"></i> <?= biFA('Tous les employés', 'كل الموظفين') ?></a></form>
             <?php if (!$rtPar && $rtEtat === 'cnss' && $et): /* 🧾 ورقة التصريح الشهري نفسها (190A) بأرقام الفرق — ورقة لكل شهر + خيار أشهر مع بعض */
                 $u190 = BASE_URL . 'pages/official_export.php?form=cnss_contrib_monthly&retro=' . urlencode($rtLaw); ?>
-            <div class="rt-info no-print" id="rt190"><b><?= $T('Déclaration complémentaire CNSS (formulaire 190A, rempli avec la différence) — une feuille par mois :', 'تصريح الضمان التكميلي (نفس ورقة التصريح الشهري 190A، معبّاية بالفرق) — ورقة لكل شهر:') ?></b><br>
+            <div class="rt-info no-print" id="rt190"><b><?= biFA('Déclaration complémentaire CNSS (formulaire 190A, rempli avec la différence) — une feuille par mois :', 'تصريح الضمان التكميلي (نفس ورقة التصريح الشهري 190A، معبّاية بالفرق) — ورقة لكل شهر:') ?></b><br>
                 <?php foreach ($cur['months'] as $m): $um = $u190 . '&month=' . (int)substr($m, 5, 2) . '&year=' . (int)substr($m, 0, 4); ?>
                 <span class="rt-m" style="display:inline-flex;gap:6px;align-items:center;margin:6px 0 0 14px"><span dir="ltr" style="font-weight:700"><?= e($my($m)) ?></span>
-                    <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($um . '&format=pdf') ?>"><i class="fas fa-print"></i> <?= $T('Imprimer', 'طباعة') ?></a>
+                    <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($um . '&format=pdf') ?>"><i class="fas fa-print"></i> <?= biFA('Imprimer', 'طباعة') ?></a>
                     <a class="btn btn-success btn-sm" href="<?= e($um . '&format=xlsx') ?>"><i class="fas fa-file-excel"></i> Excel</a></span>
                 <?php endforeach; ?>
                 <?php if (count($cur['months']) > 1): ?>
-                <div class="rt-combo" data-base="<?= e($u190) ?>" data-fmt="&format=pdf" style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b><?= $T('Ou plusieurs mois sur une seule feuille :', 'أو أشهر مع بعض بورقة وحدة:') ?></b>
+                <div class="rt-combo" data-base="<?= e($u190) ?>" data-fmt="&format=pdf" style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b><?= biFA('Ou plusieurs mois sur une seule feuille :', 'أو أشهر مع بعض بورقة وحدة:') ?></b>
                     <?php foreach ($cur['months'] as $m): ?><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" class="rt-cm" value="<?= e($m) ?>"> <span dir="ltr"><?= e($my($m)) ?></span></label><?php endforeach; ?>
-                    <a class="btn btn-primary btn-sm rt-combo-go" target="_blank" href="#"><i class="fas fa-layer-group"></i> <?= $T('Une feuille pour les mois cochés', 'ورقة وحدة للأشهر المشيَّكة') ?></a></div>
+                    <a class="btn btn-primary btn-sm rt-combo-go" target="_blank" href="#"><i class="fas fa-layer-group"></i> <?= biFA('Une feuille pour les mois cochés', 'ورقة وحدة للأشهر المشيَّكة') ?></a></div>
                 <?php endif; ?>
                 <small class="text-muted"><?= $T('La déclaration d’origine du mois n’est pas modifiée. La feuille suit les écoles choisies en haut (un numéro CNSS).', 'التصريح الأصلي للشهر ما بيتغيّر. الورقة بتتبع المدارس المختارة من فوق (رقم ضمان واحد).') ?></small></div>
             <?php endif; ?>
             <?php if (!$rtPar && $rtEtat === 'tax' && $et): /* 🧾 ورقة ر10 نفسها بضريبة الفرق — ورقة لكل شهر + خيار أشهر مع بعض */
                 $uR = BASE_URL . 'pages/official_export.php?form=mof_r10&retro=' . urlencode($rtLaw); ?>
-            <div class="rt-info no-print" id="rtR10"><b><?= $T('R10 complémentaire (même formulaire R10, rempli avec l’impôt sur la différence) — une feuille par mois :', 'ر10 التكميلية (نفس ورقة ر10، معبّاية بضريبة الفرق) — ورقة لكل شهر:') ?></b><br>
+            <div class="rt-info no-print" id="rtR10"><b><?= biFA('R10 complémentaire (même formulaire R10, rempli avec l’impôt sur la différence) — une feuille par mois :', 'ر10 التكميلية (نفس ورقة ر10، معبّاية بضريبة الفرق) — ورقة لكل شهر:') ?></b><br>
                 <?php foreach ($cur['months'] as $m): ?>
                 <span class="rt-m" style="display:inline-flex;gap:6px;align-items:center;margin:6px 0 0 14px"><span dir="ltr" style="font-weight:700"><?= e($my($m)) ?></span>
-                    <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($uR . '&rm=' . $m) ?>"><i class="fas fa-print"></i> <?= $T('Imprimer', 'طباعة') ?></a>
+                    <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($uR . '&rm=' . $m) ?>"><i class="fas fa-print"></i> <?= biFA('Imprimer', 'طباعة') ?></a>
                     <a class="btn btn-success btn-sm" href="<?= e($uR . '&rm=' . $m . '&format=xlsx') ?>"><i class="fas fa-file-excel"></i> Excel</a></span>
                 <?php endforeach; ?>
                 <?php if (count($cur['months']) > 1): ?>
-                <div class="rt-combo" data-base="<?= e($uR) ?>" data-fmt="" style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b><?= $T('Ou plusieurs mois sur une seule feuille :', 'أو أشهر مع بعض بورقة وحدة:') ?></b>
+                <div class="rt-combo" data-base="<?= e($uR) ?>" data-fmt="" style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b><?= biFA('Ou plusieurs mois sur une seule feuille :', 'أو أشهر مع بعض بورقة وحدة:') ?></b>
                     <?php foreach ($cur['months'] as $m): ?><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" class="rt-cm" value="<?= e($m) ?>"> <span dir="ltr"><?= e($my($m)) ?></span></label><?php endforeach; ?>
-                    <a class="btn btn-primary btn-sm rt-combo-go" target="_blank" href="#"><i class="fas fa-layer-group"></i> <?= $T('Une feuille pour les mois cochés', 'ورقة وحدة للأشهر المشيَّكة') ?></a></div>
+                    <a class="btn btn-primary btn-sm rt-combo-go" target="_blank" href="#"><i class="fas fa-layer-group"></i> <?= biFA('Une feuille pour les mois cochés', 'ورقة وحدة للأشهر المشيَّكة') ?></a></div>
                 <?php endif; ?>
                 <small class="text-muted"><?= $T('Le R10 d’origine du trimestre n’est pas modifié. La feuille suit l’école choisie en haut.', 'ر10 الأصلية للفصل ما بتتغيّر. الورقة بتتبع المدرسة المختارة من فوق.') ?></small></div>
             <?php endif; ?>
             <?php if (!$rtPar && $rtEtat === 'eoc' && $et): /* 🏛️🧾 ورقة البيان المالي الفصلي نفسها بأرقام الفرق — ورقة لكل شهر + خيار أشهر الفصل مع بعض */
                 $rtQ = []; foreach ($rtMs as $m) { $qy = (int)substr($m, 0, 4); $qm = (int)substr($m, 5, 2); $rtQ[$qm >= 10 ? ($qy + 1) . '01' : $qy . '0' . (intdiv($qm - 1, 3) + 2)][] = $m; } ?>
-            <div class="rt-info no-print" id="rtEocSheet"><b><?= $T('État financier complémentaire de la Caisse (même feuille trimestrielle, remplie avec la différence) — une feuille par mois :', 'بيان الصندوق المالي التكميلي (نفس ورقة البيان المالي الفصلي، معبّاية بالفرق) — ورقة لكل شهر:') ?></b>
+            <div class="rt-info no-print" id="rtEocSheet"><b><?= biFA('État financier complémentaire de la Caisse (même feuille trimestrielle, remplie avec la différence) — une feuille par mois :', 'بيان الصندوق المالي التكميلي (نفس ورقة البيان المالي الفصلي، معبّاية بالفرق) — ورقة لكل شهر:') ?></b>
                 <?php foreach ($rtQ as $qc => $qms): $uE = BASE_URL . 'pages/eoc_portal.php?tab=financial&period=' . $qc . '&export=sheet&retro=' . urlencode($rtLaw); ?>
                 <div style="margin-top:8px"><span style="font-weight:700;color:var(--primary)"><?= $T('Trimestre ', 'الفصل ') ?><span dir="ltr"><?= e($qc) ?></span></span><br>
                     <?php foreach ($qms as $m): ?>
                     <span class="rt-m" style="display:inline-flex;gap:6px;align-items:center;margin:6px 0 0 14px"><span dir="ltr" style="font-weight:700"><?= e($my($m)) ?></span>
-                        <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($uE . '&rm=' . $m) ?>"><i class="fas fa-print"></i> <?= $T('Imprimer', 'طباعة') ?></a>
+                        <a class="btn btn-primary btn-sm" target="_blank" href="<?= e($uE . '&rm=' . $m) ?>"><i class="fas fa-print"></i> <?= biFA('Imprimer', 'طباعة') ?></a>
                         <a class="btn btn-success btn-sm" href="<?= e($uE . '&rm=' . $m . '&fmt=pdf') ?>"><i class="fas fa-file-pdf"></i> PDF</a></span>
                     <?php endforeach; ?>
                     <?php if (count($qms) > 1): ?>
-                    <div class="rt-combo" data-base="<?= e($uE) ?>" data-fmt="" style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b><?= $T('Ou plusieurs mois sur une seule feuille :', 'أو أشهر مع بعض بورقة وحدة:') ?></b>
+                    <div class="rt-combo" data-base="<?= e($uE) ?>" data-fmt="" style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b><?= biFA('Ou plusieurs mois sur une seule feuille :', 'أو أشهر مع بعض بورقة وحدة:') ?></b>
                         <?php foreach ($qms as $m): ?><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" class="rt-cm" value="<?= e($m) ?>"> <span dir="ltr"><?= e($my($m)) ?></span></label><?php endforeach; ?>
-                        <a class="btn btn-primary btn-sm rt-combo-go" target="_blank" href="#"><i class="fas fa-layer-group"></i> <?= $T('Une feuille pour les mois cochés', 'ورقة وحدة للأشهر المشيَّكة') ?></a></div>
+                        <a class="btn btn-primary btn-sm rt-combo-go" target="_blank" href="#"><i class="fas fa-layer-group"></i> <?= biFA('Une feuille pour les mois cochés', 'ورقة وحدة للأشهر المشيَّكة') ?></a></div>
                     <?php endif; ?></div>
                 <?php endforeach; ?>
                 <?php if ($rtFx): ?><div style="margin-top:8px;color:#b45309;font-weight:600"><?= $T('Mois ', 'شهر ') ?><span dir="ltr"><?= e(implode(' · ', array_map($my, $rtFx))) ?></span><?= $T(' : l’augmentation est déjà dans le salaire, mais l’état trimestriel d’origine est calculé sur le salaire du premier mois du trimestre — sa différence est donc due à la Caisse ici.', ': الزيادة داخلة بالراتب أصلاً، بس البيان الفصلي الأصلي محسوب على راتب أوّل شهر بالفصل — ففرقو بينصرَّح للصندوق هون.') ?></div><?php endif; ?>
@@ -168,7 +168,7 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
                 $pe = lawRetroEtatParEmp($et); $bp = []; foreach ($pe as $x) $bp[$x['school_id']][] = $x; ?>
             <?php if ($rtEtat === 'eoc'): ?><div class="rt-info" id="rtListeInfo"><?= $T('Liste gardée dans le programme : rien n’est envoyé au site de la Caisse. Mêmes chiffres que l’état complémentaire mois par mois.', 'لائحة بتضلّ بالبرنامج: ما في شي بيتبعت على موقع الصندوق. نفس أرقام الكشف التكميلي شهر بشهر.') ?></div><?php endif; ?>
             <table class="rt-table" id="rtListe">
-                <thead><tr><th class="n">#</th><th><?= $T('Nom', 'الاسم') ?></th><th><?= e($etL[1]) ?></th><th><?= $T('Mois', 'الأشهر') ?></th><th class="n"><?= $T('Différence de salaire', 'فرق الراتب') ?></th><th class="n"><?= e($etL[2]) ?></th><?php if ($hasSch): ?><th class="n"><?= e($etL[3]) ?></th><th class="n"><?= $T('Total', 'المجموع') ?></th><?php endif; ?></tr></thead>
+                <thead><tr><th class="n">#</th><th><?= biFA('Nom', 'الاسم') ?></th><th><?= e($etL[1]) ?></th><th><?= biFA('Mois', 'الأشهر') ?></th><th class="n"><?= biFA('Différence de salaire', 'فرق الراتب') ?></th><th class="n"><?= e($etL[2]) ?></th><?php if ($hasSch): ?><th class="n"><?= e($etL[3]) ?></th><th class="n"><?= biFA('Total', 'المجموع') ?></th><?php endif; ?></tr></thead>
                 <tbody>
                 <?php $g = [0, 0, 0, 0]; foreach ($bp as $sid => $xs): $t = [0, 0, 0, 0]; $i = 0; ?>
                     <tr><td colspan="<?= $hasSch ? 8 : 6 ?>" style="background:#eef2ff;font-weight:700"><?= e($xs[0]['school']) ?></td></tr>
@@ -182,7 +182,7 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
             </table>
             <?php else: ?>
             <table class="rt-table">
-                <thead><tr><th class="n">#</th><th><?= $T('Nom', 'الاسم') ?></th><th><?= e($etL[1]) ?></th><th><?= $T('Mois', 'الشهر') ?></th><th class="n"><?= $T('Différence de salaire', 'فرق الراتب') ?></th><th class="n"><?= e($etL[2]) ?></th><?php if ($hasSch): ?><th class="n"><?= e($etL[3]) ?></th><th class="n"><?= $T('Total', 'المجموع') ?></th><?php endif; ?></tr></thead>
+                <thead><tr><th class="n">#</th><th><?= biFA('Nom', 'الاسم') ?></th><th><?= e($etL[1]) ?></th><th><?= biFA('Mois', 'الشهر') ?></th><th class="n"><?= biFA('Différence de salaire', 'فرق الراتب') ?></th><th class="n"><?= e($etL[2]) ?></th><?php if ($hasSch): ?><th class="n"><?= e($etL[3]) ?></th><th class="n"><?= biFA('Total', 'المجموع') ?></th><?php endif; ?></tr></thead>
                 <tbody>
                 <?php $g = [0, 0, 0, 0]; foreach ($bs as $sid => $xs): $t = [0, 0, 0, 0]; $i = 0; ?>
                     <tr><td colspan="<?= $hasSch ? 8 : 6 ?>" style="background:#eef2ff;font-weight:700"><?= e($xs[0]['school']) ?></td></tr>
@@ -198,13 +198,13 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
         <?php elseif ($rtEmp && $rows): $r0 = $rows[0]; /* ===== بطاقة موظف ===== */ ?>
             <h4 style="margin:0 0 8px"><?= $T('Fiche rétroactif — ', 'بطاقة مفعول رجعي — ') ?><?= e($rtAr ? $r0['name'] : $r0['name_fr']) ?> <small class="text-muted">(<?= e($typeLbl[$r0['type']] ?? $r0['type']) ?> — <?= e($r0['school']) ?>)</small></h4>
             <table class="rt-table">
-                <thead><tr><th><?= $T('Mois', 'الشهر') ?></th><th><?= $T('Pour', 'عن') ?></th><th class="n"><?= $T('Était', 'كان') ?></th><th class="n"><?= $T('Devient', 'صار') ?></th><?php if ($isSc): ?><th class="n"><?= $T('Différence brute', 'فرق الراتب') ?></th><th class="n"><?= $T('CNSS', 'الضمان') ?></th><th class="n"><?= $T('Caisse', 'الصندوق') ?></th><th class="n"><?= $T('Impôt', 'الضريبة') ?></th><?php endif; ?><th class="n"><?= $isSc ? $T('Net à payer', 'الصافي اللي بيندفع') : $T('Différence à payer', 'الفرق اللي بدّو يندفع') ?></th><th><?= $T('Payé ?', 'مدفوع؟') ?></th></tr></thead>
+                <thead><tr><th><?= biFA('Mois', 'الشهر') ?></th><th><?= biFA('Pour', 'عن') ?></th><th class="n"><?= biFA('Était', 'كان') ?></th><th class="n"><?= biFA('Devient', 'صار') ?></th><?php if ($isSc): ?><th class="n"><?= biFA('Différence brute', 'فرق الراتب') ?></th><th class="n"><?= biFA('CNSS', 'الضمان') ?></th><th class="n"><?= biFA('Caisse', 'الصندوق') ?></th><th class="n"><?= biFA('Impôt', 'الضريبة') ?></th><?php endif; ?><th class="n"><?= $isSc ? $T('Net à payer', 'الصافي اللي بيندفع') : $T('Différence à payer', 'الفرق اللي بدّو يندفع') ?></th><th><?= biFA('Payé ?', 'مدفوع؟') ?></th></tr></thead>
                 <tbody>
                 <?php $tw = $tb = $td = $tp = 0; foreach ($rows as $r): $tw += $r['was']; $tb += $r['became']; $td += $r['diff']; if ($r['paid']) $tp += $r['diff']; ?>
                     <tr><td dir="ltr"><?= e($my($r['ym'])) ?></td><td><?= e($kindLbl[$r['kind']] ?? $r['kind']) ?></td><td class="n"><?= formatLBP($r['was']) ?></td><td class="n"><?= formatLBP($r['became']) ?></td>
                         <?php if ($isSc): ?><td class="n"><?= formatLBP($r['d']['gross']) ?></td><td class="n"><?= formatLBP($r['d']['cnss']) ?></td><td class="n"><?= formatLBP($r['d']['eoc']) ?></td><td class="n"><?= formatLBP($r['d']['tax']) ?></td><?php endif; ?>
                         <td class="n d<?= $r['diff'] < 0 ? ' neg' : '' ?>"><?= formatLBP($r['diff']) ?></td>
-                        <td><?php if ($r['paid']): ?><span class="rt-ok">✓ <?= $T('payé le ', 'مدفوع ') ?><span dir="ltr"><?= e(substr((string)$r['paid_at'], 0, 10)) ?></span></span><?php else: ?><span class="rt-no"><?= $T('à payer', 'بعد ما اندفع') ?></span><?php endif; ?>
+                        <td><?php if ($r['paid']): ?><span class="rt-ok">✓ <?= $T('payé le ', 'مدفوع ') ?><span dir="ltr"><?= e(substr((string)$r['paid_at'], 0, 10)) ?></span></span><?php else: ?><span class="rt-no"><?= biFA('à payer', 'بعد ما اندفع') ?></span><?php endif; ?>
                             <?php if ($rtCan): ?><form method="POST" class="no-quicksave no-print" style="display:inline;margin:0 6px"><?= csrfField() ?><input type="hidden" name="action" value="retro_pay"><input type="hidden" name="law" value="<?= e($rtLaw) ?>"><input type="hidden" name="emp" value="<?= $rtEmp ?>"><input type="hidden" name="ym" value="<?= e($r['ym']) ?>"><input type="hidden" name="kind" value="<?= e($r['kind']) ?>"><input type="hidden" name="paid" value="<?= $r['paid'] ? '0' : '1' ?>">
                                 <button type="submit" class="btn btn-sm <?= $r['paid'] ? 'btn-secondary' : 'btn-success' ?>"><?= $r['paid'] ? $T('Annuler', 'تراجع') : $T('Marquer payé', 'علّمو مدفوع') ?></button></form><?php endif; ?></td></tr>
                 <?php endforeach; ?>
@@ -215,9 +215,9 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
             <div class="rt-info" id="rtLeftCadre"><b><?= $T('Titulaire parti le ', 'ملاك ترك بتاريخ ') ?><span dir="ltr"><?= e(date('d/m/Y', strtotime($r0['left']))) ?></span></b> — <?= $T('la différence de son indemnité de fin de service est à la charge de la Caisse des indemnités (déclarée par l’état complémentaire de la Caisse). L’école ne lui paie que la différence de salaire ci-dessus.', 'فرق تعويض نهاية خدمته على صندوق التعويضات (بينبلَّغ بالبيان التكميلي للصندوق). المدرسة بتدفعلو فرق الراتب اللي فوق بس.') ?></div>
             <?php endif; ?>
             <?php if (array_filter($rows, fn($x) => $x['kind'] === 'salary_m13')): ?>
-            <div class="rt-info" id="rtM13"><b><?= $T('Différence d’indemnité de fin de service (13e mois)', 'فرق تعويض نهاية الخدمة (الشهر 13)') ?></b> — <?= $T('le 13e mois de cette année a été payé sur l’ancien salaire ; cette ligne est sa différence, sans retenues, à la charge de l’école.', 'الشهر 13 تبع هالسنة اندفع على الراتب القديم؛ هالسطر هو فرقو، بلا محسومات، وعلى المدرسة.') ?></div>
+            <div class="rt-info" id="rtM13"><b><?= biFA('Différence d’indemnité de fin de service (13e mois)', 'فرق تعويض نهاية الخدمة (الشهر 13)') ?></b> — <?= $T('le 13e mois de cette année a été payé sur l’ancien salaire ; cette ligne est sa différence, sans retenues, à la charge de l’école.', 'الشهر 13 تبع هالسنة اندفع على الراتب القديم؛ هالسطر هو فرقو، بلا محسومات، وعلى المدرسة.') ?></div>
             <?php endif; ?>
-            <div class="rt-acts no-print"><a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw)) ?>"><i class="fas fa-users"></i> <?= $T('Tous les employés', 'كل الموظفين') ?></a></div>
+            <div class="rt-acts no-print"><a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw)) ?>"><i class="fas fa-users"></i> <?= biFA('Tous les employés', 'كل الموظفين') ?></a></div>
         <?php elseif (!$rows): ?>
             <p style="font-weight:700"><?= $T('Aucune différence pour les écoles affichées.', 'ما في فرق للمدارس المعروضة.') ?></p>
         <?php else: /* ===== لائحة الموظفين ===== */
@@ -226,27 +226,27 @@ table.rt-table tfoot td { font-weight: 700; background: #f8fafc; }
             <?php if ($rtCan): ?><div class="rt-acts no-print">
                 <form method="POST" class="no-quicksave" onsubmit="return confirm('<?= $T('Marquer ce mois payé pour tous les employés affichés ?', 'تعلّم هالشهر مدفوع لكل الموظفين المعروضين؟') ?>')"><?= csrfField() ?><input type="hidden" name="action" value="retro_pay"><input type="hidden" name="law" value="<?= e($rtLaw) ?>"><input type="hidden" name="paid" value="1">
                     <select name="ym"><?php foreach ($cur['months'] as $m): ?><option value="<?= e($m) ?>"><?= e($my($m)) ?></option><?php endforeach; ?><option value=""><?= $T('Tous les mois', 'كل الأشهر') ?></option></select>
-                    <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> <?= $T('Payé pour tous', 'دفعناه للكل') ?></button></form>
+                    <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> <?= biFA('Payé pour tous', 'دفعناه للكل') ?></button></form>
             </div><?php endif; ?>
             <?php if ($gd < 0): /* نسبة زادت على الموظف ⇒ الصافي بالناقص */ ?><div id="rtNeg" style="margin:0 0 10px;padding:10px 14px;border-radius:12px;background:#fef2f2;border:1px solid #fca5a5;font-weight:700;color:#991b1b"><?= $T('Montant négatif = dû par l’employé (retenue supplémentaire sur lui), et non payé à lui.', 'الرقم بالناقص = على الموظف (حسم زيادة عليه)، مش دفعة إلو.') ?></div><?php endif; ?>
             <table class="rt-table">
-                <thead><tr><th><?= $T('Nom', 'الاسم') ?></th><th><?= $T('École', 'المدرسة') ?></th><th><?= $T('Catégorie', 'الفئة') ?></th><th class="n"><?= $T('Mois', 'عدد الأشهر') ?></th><?php if ($isSc): ?><th class="n"><?= $T('Différence brute', 'فرق الراتب') ?></th><th class="n"><?= $T('Retenues', 'المحسومات') ?></th><?php endif; ?><th class="n"><?= $isSc ? $T('Net à payer', 'الصافي اللي بيندفع') : $T('Différence', 'الفرق') ?></th><th class="n"><?= $T('Payé', 'المدفوع') ?></th><th class="n"><?= $T('Reste', 'الباقي') ?></th><th class="no-print"></th></tr></thead>
+                <thead><tr><th><?= biFA('Nom', 'الاسم') ?></th><th><?= biFA('École', 'المدرسة') ?></th><th><?= biFA('Catégorie', 'الفئة') ?></th><th class="n"><?= biFA('Mois', 'عدد الأشهر') ?></th><?php if ($isSc): ?><th class="n"><?= biFA('Différence brute', 'فرق الراتب') ?></th><th class="n"><?= biFA('Retenues', 'المحسومات') ?></th><?php endif; ?><th class="n"><?= $isSc ? $T('Net à payer', 'الصافي اللي بيندفع') : $T('Différence', 'الفرق') ?></th><th class="n"><?= biFA('Payé', 'المدفوع') ?></th><th class="n"><?= biFA('Reste', 'الباقي') ?></th><th class="no-print"></th></tr></thead>
                 <tbody>
                 <?php foreach ($by as $eid => $b): $r = $b['r']; ?>
                     <tr><td><?= e($rtAr ? $r['name'] : $r['name_fr']) ?></td><td><?= e($r['school']) ?></td><td><?= e($typeLbl[$r['type']] ?? $r['type']) ?></td><td class="n"><?= count($b['months']) ?></td><?php if ($isSc): ?><td class="n"><?= formatLBP($b['gross']) ?></td><td class="n"><?= formatLBP($b['ret']) ?></td><?php endif; ?>
                         <td class="n d<?= $b['diff'] < 0 ? ' neg' : '' ?>"><?= formatLBP($b['diff']) ?></td><td class="n"><?= formatLBP($b['paid']) ?></td><td class="n"><?= formatLBP($b['diff'] - $b['paid']) ?></td>
-                        <td class="no-print"><a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw) . '&emp=' . (int)$eid) ?>"><i class="fas fa-id-card"></i> <?= $T('Fiche', 'البطاقة') ?></a></td></tr>
+                        <td class="no-print"><a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw) . '&emp=' . (int)$eid) ?>"><i class="fas fa-id-card"></i> <?= biFA('Fiche', 'البطاقة') ?></a></td></tr>
                 <?php endforeach; ?>
                 </tbody>
                 <tfoot><tr><td colspan="3"><?= $T('Total', 'المجموع') ?> (<?= count($by) ?>)</td><td></td><?php if ($isSc): ?><td class="n"><?= formatLBP(array_sum(array_column($by, 'gross'))) ?></td><td class="n"><?= formatLBP(array_sum(array_column($by, 'ret'))) ?></td><?php endif; ?><td class="n"><?= formatLBP($gd) ?></td><td class="n"><?= formatLBP($gp) ?></td><td class="n"><?= formatLBP($gd - $gp) ?></td><td class="no-print"></td></tr></tfoot>
             </table>
             <?php if ($isSc): $bm = []; foreach ($rows as $r) { if ($r['kind'] === 'salary_m13') continue; $bm[$r['ym']][] = $r; } ksort($bm);   /* 🎁 فرق الشهر 13 بلا محسومات ⇒ لا يدخل جدول «للدولة» */ ?>
-            <div class="rt-acts no-print" id="rtEtatBtns"><b><?= $T('États nominatifs complémentaires :', 'الكشوفات الاسمية التكميلية:') ?></b>
+            <div class="rt-acts no-print" id="rtEtatBtns"><b><?= biFA('États nominatifs complémentaires :', 'الكشوفات الاسمية التكميلية:') ?></b>
                 <?php foreach (['cnss' => $T('CNSS', 'الضمان'), 'eoc' => $T('Caisse des indemnités', 'صندوق التعويضات'), 'tax' => $T('Impôt sur le revenu', 'ضريبة الدخل')] as $k => $l): ?><a class="btn btn-primary btn-sm" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw) . '&etat=' . $k) ?>"><i class="fas fa-file-lines"></i> <?= e($l) ?></a><?php endforeach; ?>
-                <a class="btn btn-success btn-sm" id="rtListeBtn" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw) . '&etat=eoc&par=emp') ?>"><i class="fas fa-list-ol"></i> <?= $T('Liste Caisse — une ligne par enseignant', 'لائحة الصندوق — سطر لكل أستاذ') ?></a></div>
-            <h4 style="margin:18px 0 8px" id="rtEtat"><?= $T('À déclarer et payer à l’État sur la différence (déclaration complémentaire) — mois par mois', 'اللي بينصرَّح وبيندفع للدولة عن الفرق (تصريح تكميلي) — شهر بشهر') ?></h4>
+                <a class="btn btn-success btn-sm" id="rtListeBtn" href="<?= e($rtSelf . '?law=' . urlencode($rtLaw) . '&etat=eoc&par=emp') ?>"><i class="fas fa-list-ol"></i> <?= biFA('Liste Caisse — une ligne par enseignant', 'لائحة الصندوق — سطر لكل أستاذ') ?></a></div>
+            <h4 style="margin:18px 0 8px" id="rtEtat"><?= biFA('À déclarer et payer à l’État sur la différence (déclaration complémentaire) — mois par mois', 'اللي بينصرَّح وبيندفع للدولة عن الفرق (تصريح تكميلي) — شهر بشهر') ?></h4>
             <table class="rt-table">
-                <thead><tr><th><?= $T('Mois', 'الشهر') ?></th><th class="n"><?= $T('Différence brute', 'فرق الرواتب') ?></th><th class="n"><?= $T('CNSS — employé', 'الضمان — عن الموظف') ?></th><th class="n"><?= $T('CNSS — école', 'الضمان — على المدرسة') ?></th><th class="n"><?= $T('Caisse — enseignant', 'الصندوق — عن الأستاذ') ?></th><th class="n"><?= $T('Caisse — école', 'الصندوق — على المدرسة') ?></th><th class="n"><?= $T('Impôt sur le revenu', 'ضريبة الدخل') ?></th></tr></thead>
+                <thead><tr><th><?= biFA('Mois', 'الشهر') ?></th><th class="n"><?= biFA('Différence brute', 'فرق الرواتب') ?></th><th class="n"><?= biFA('CNSS — employé', 'الضمان — عن الموظف') ?></th><th class="n"><?= biFA('CNSS — école', 'الضمان — على المدرسة') ?></th><th class="n"><?= biFA('Caisse — enseignant', 'الصندوق — عن الأستاذ') ?></th><th class="n"><?= biFA('Caisse — école', 'الصندوق — على المدرسة') ?></th><th class="n"><?= biFA('Impôt sur le revenu', 'ضريبة الدخل') ?></th></tr></thead>
                 <tbody>
                 <?php $tt = array_fill(0, 6, 0); foreach ($bm as $ym => $rs): $v = [$sumD($rs, 'gross'), $sumD($rs, 'cnss'), $sumD($rs, 's_cnss') + $sumD($rs, 's_fam') + $sumD($rs, 's_eos'), $sumD($rs, 'eoc'), $sumD($rs, 's_eoc'), $sumD($rs, 'tax')]; foreach ($v as $i => $x) $tt[$i] += $x; ?>
                     <tr><td dir="ltr"><?= e($my($ym)) ?></td><?php foreach ($v as $x): ?><td class="n"><?= formatLBP($x) ?></td><?php endforeach; ?></tr>

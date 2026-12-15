@@ -155,10 +155,10 @@ include __DIR__ . '/../includes/header.php';
 </div>
 
 <?php /* 👁️ 14/12/2026 «حط معاينة… جديد او تعديل او حزف وبعدين حفظ» + «كبسة كنسل»: نفس شكل صفحة النقل — الخانات مسكّرة حتى «جديد»/«تعديل» */ ?>
-<?php /* ⚖️ 15/12/2026: الساري اليوم بسطرين — قانون العمل / قانون المعلمين (عرض فقط) */ require_once __DIR__ . '/../includes/laws_hub.php'; if (('scale') !== '') echo lawsHubRegimeBox($db, $lang, 'scale'); ?>
+<span data-rl-default="both" hidden></span><?php /* ⚖️ 15/12/2026: الساري اليوم بسطرين — قانون العمل / قانون المعلمين (عرض فقط) */ require_once __DIR__ . '/../includes/laws_hub.php'; if (('scale') !== '') echo lawsHubRegimeBox($db, $lang, 'scale'); ?>
 <div class="no-print" id="loiBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-    <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= $lang === 'ar' ? 'كل القوانين' : 'Toutes les lois' ?></a>
-    <a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= BASE_URL ?>pages/salary_scales.php?new=1#loiForm"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد' : 'Nouveau' ?></a>
+    <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= biFA('Toutes les lois', 'كل القوانين') ?></a>
+    <a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= BASE_URL ?>pages/salary_scales.php?new=1#loiForm"><i class="fas fa-plus"></i> <?= biFA('Nouveau', 'جديد') ?></a>
 </div>
 <div class="card">
     <div class="card-header"><h3><i class="fas fa-layer-group"></i> <span dir="ltr">Versions</span><div style="font-size:0.85em;font-weight:600;opacity:0.9">الإصدارات</div></h3></div>
@@ -175,9 +175,9 @@ include __DIR__ . '/../includes/header.php';
                     <td><?= $v['rows_cnt'] ?></td>
                     <td><?= $v['is_active'] ? '✅' : '—' ?></td>
                     <td style="white-space:nowrap">
-                        <a href="?edit=<?= $v['id'] ?>#editzone" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= $lang === 'ar' ? 'تعديل' : 'Modifier' ?></a>
+                        <a href="?edit=<?= $v['id'] ?>#editzone" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= biFA('Modifier', 'تعديل') ?></a>
                         <?php if ((int)$v['id'] !== 1): ?>
-                            <a href="?delete_version=<?= $v['id'] ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer cette version ? / حذف الإصدار؟"><i class="fas fa-trash"></i> <?= $lang === 'ar' ? 'حذف' : 'Supprimer' ?></a>
+                            <a href="?delete_version=<?= $v['id'] ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer cette version ? / حذف الإصدار؟"><i class="fas fa-trash"></i> <?= biFA('Supprimer', 'حذف') ?></a>
                         <?php endif; ?>
                     </td>
                 </tr>

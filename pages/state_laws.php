@@ -273,7 +273,7 @@ $lhTypeLbl = ['transport' => $T('Transport journalier', 'النقل اليومي
     'cnss' => $T('Sécurité sociale', 'الضمان الاجتماعي'), 'caisse_indemnites' => $T('Caisse d’indemnités', 'صندوق التعويضات'), 'salaire_minimum' => $T('Salaire minimum', 'الحدّ الأدنى للأجور'), 'grille_salaires' => $T('Grille des salaires', 'سلسلة الرواتب'), 'autre' => $T('Autre', 'غير ذلك')];
 $lhTypeLink = ['bareme_impot' => 'tax_brackets.php', 'cnss' => 'rates_history.php', 'caisse_indemnites' => 'rates_history.php', 'salaire_minimum' => 'rates_history.php', 'grille_salaires' => 'salary_scales.php'];
 ?>
-<style>
+<span data-rl-default="both" hidden></span><style>
 .lh-card .card-body { padding: 14px 16px; }
 .lh-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .lh-top form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0; }
@@ -282,7 +282,7 @@ table.lh-table { width: 100%; border-collapse: collapse; }
 table.lh-table th { text-align: start; font-size: 12.5px; color: #475569; padding: 6px 10px; border-bottom: 2px solid #e2e8f0; white-space: nowrap; }
 table.lh-table td { padding: 9px 10px; border-bottom: 1px solid #eef2f7; vertical-align: middle; }
 table.lh-table td.lh-name { font-weight: 700; border-bottom: 2px solid #cbd5e1; }
-table.lh-cols { table-layout: fixed; }
+table.lh-cols { table-layout: fixed; } table.lh-cols td.lh-reg { white-space: normal; }
 table.lh-cols th { border-bottom: 0; padding-inline: 16px 10px; }
 .lh-box { border: 2px solid var(--lhc); border-inline-start-width: 10px; border-radius: 12px; margin: 0 0 14px; overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgba(15,23,42,.08); break-inside: avoid; }
 .lh-box table.lh-table td { border-bottom: 1px solid #e2e8f0; }
@@ -326,7 +326,7 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
 .lh-hist tr.undone td:last-child { text-decoration: none; }
 </style>
 <div class="card lh-card" id="lhCard">
-    <div class="card-header"><h3><i class="fas fa-scale-balanced"></i> <?= $T('Toutes les lois en un seul endroit', 'كل القوانين بمكان واحد') ?></h3></div>
+    <div class="card-header"><h3><i class="fas fa-scale-balanced"></i> <?= biFA('Toutes les lois en un seul endroit', 'كل القوانين بمكان واحد') ?></h3></div>
     <div class="card-body">
         <?php if ($lhLoi === ''): /* ===== لائحة كل القوانين ===== */ ?>
         <?php if ($lhCan): ?>
@@ -334,29 +334,29 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
             <form method="POST" enctype="multipart/form-data" class="no-quicksave">
                 <?= csrfField() ?><input type="hidden" name="action" value="law_upload">
                 <input type="file" name="paper" accept="image/*,application/pdf" required>
-                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-file-arrow-up"></i> <?= $T('Lire la page de la loi', 'اقرأ ورقة القانون') ?></button>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-file-arrow-up"></i> <?= biFA('Lire la page de la loi', 'اقرأ ورقة القانون') ?></button>
             </form>
-            <span class="lh-hint"><?= $T('Envoyez la page au lieu de taper les chiffres. Rien n’est appliqué avant « Confirmer ».', 'ارفع الورقة بدل ما تكتب الأرقام. لا شيء يُطبَّق قبل كبسة «تأكيد الحفظ».') ?></span>
+            <span class="lh-hint"><?= biFA('Envoyez la page au lieu de taper les chiffres. Rien n’est appliqué avant « Confirmer ».', 'ارفع الورقة بدل ما تكتب الأرقام. لا شيء يُطبَّق قبل كبسة «تأكيد الحفظ».') ?></span>
         </div>
         <?php endif; ?>
 
-        <div class="no-print" style="margin-bottom:10px"><a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/law_retro.php"><i class="fas fa-clock-rotate-left"></i> <?= $T('Rétroactif — différences à payer', 'المفعول الرجعي — الفروقات اللي بدّها تندفع') ?></a></div>
+        <div class="no-print" style="margin-bottom:10px"><a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/law_retro.php"><i class="fas fa-clock-rotate-left"></i> <?= biFA('Rétroactif — différences à payer', 'المفعول الرجعي — الفروقات اللي بدّها تندفع') ?></a></div>
         <?php /* 🎨 15/12/2026 «لازم كل حالة تكون بمربع لحالها ومفرق عن غيرها»: كل قانون مربّع مستقلّ بلونه (لا أحمر ولا برتقالي) */
         $lhCol = ['transport' => '#2563eb', 'family' => '#0d9488', 'deduction' => '#7c3aed', 'tax' => '#4338ca', 'cnss' => '#15803d', 'eoc' => '#0e7490', 'minwage' => '#475569', 'scale' => '#a21caf']; ?>
-        <table class="lh-table lh-cols"><colgroup><col style="width:27%"><col style="width:22%"><col><col style="width:11%"><col class="no-print" style="width:9%"></colgroup>
-            <thead><tr><th><?= $T('Loi', 'القانون') ?></th><th><?= $T('Quelle loi', 'لأيّ قانون') ?></th><th><?= $T('En vigueur', 'الساري') ?></th><th><?= $T('Depuis', 'من تاريخ') ?></th><th class="no-print"></th></tr></thead></table>
+        <table class="lh-table lh-cols"><colgroup><col style="width:25%"><col style="width:21%"><col><col style="width:11%"><col class="no-print" style="width:14%"></colgroup>
+            <thead><tr><th><?= biFA('Loi', 'القانون') ?></th><th><?= biFA('Quelle loi', 'لأيّ قانون') ?></th><th><?= biFA('En vigueur', 'الساري') ?></th><th><?= biFA('Depuis', 'من تاريخ') ?></th><th class="no-print"></th></tr></thead></table>
             <?php foreach ($lhRows as $r): $lhLn = $r['lines']; $lhN = count($lhLn); ?>
-            <div class="lh-box" data-lh-box="<?= e($r['key']) ?>" style="--lhc:<?= $lhCol[$r['key']] ?? '#475569' ?>"><table class="lh-table lh-cols"><colgroup><col style="width:27%"><col style="width:22%"><col><col style="width:11%"><col class="no-print" style="width:9%"></colgroup><tbody>
+            <div class="lh-box" data-lh-box="<?= e($r['key']) ?>" style="--lhc:<?= $lhCol[$r['key']] ?? '#475569' ?>"><table class="lh-table lh-cols"><colgroup><col style="width:25%"><col style="width:21%"><col><col style="width:11%"><col class="no-print" style="width:14%"></colgroup><tbody>
             <?php /* ⚖️ 15/12/2026: سطر لقانون العمل + سطر لقانون المعلمين (الضريبة = سطر مشترك) */ ?>
                 <?php foreach ($lhLn as $li => $l): ?>
                 <tr class="lh-reg-<?= e($l['reg']) ?><?= $li === $lhN - 1 ? ' lh-last' : '' ?><?= !empty($l['off']) ? ' lh-off' : '' ?>">
-                    <?php if ($li === 0): ?><td class="lh-name" rowspan="<?= $lhN ?>"><i class="fas <?= e($r['icon']) ?>"></i> <?= e($r['name']) ?></td><?php endif; ?>
+                    <?php if ($li === 0): ?><td class="lh-name" rowspan="<?= $lhN ?>"><i class="fas <?= e($r['icon']) ?>"></i> <?= nl2br(e($r['name'])) ?></td><?php endif; ?>
                     <td class="lh-reg"><?= e($l['label']) ?></td>
                     <td class="lh-val"><?= e($l['value']) ?><?php if ($l['note'] !== ''): ?><small><?= e($l['note']) ?></small><?php endif; ?></td>
                     <td dir="ltr" style="text-align:start"><?= e(!empty($l['off']) ? '—' : (preg_match('/^\d{4}-/', (string)$l['since']) ? lawsHubDmy((string)$l['since']) : ((string)$l['since'] ?: '—'))) ?></td>
                     <?php if ($li === 0): ?><td class="lh-act no-print" rowspan="<?= $lhN ?>">
-                        <?php if ($r['form']): ?><a class="btn btn-primary btn-sm" data-lh-open="<?= e($r['form']) ?>" href="<?= e($lhSelf . '?loi=' . $r['form'] . '#lhLoi') ?>"><i class="fas fa-eye"></i> <?= $T('Aperçu', 'معاينة') ?></a>
-                        <?php elseif ($r['link']): ?><a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/<?= e($r['link']) ?>"><i class="fas fa-eye"></i> <?= $T('Aperçu', 'معاينة') ?></a><?php endif; ?>
+                        <?php if ($r['form']): ?><a class="btn btn-primary btn-sm" data-lh-open="<?= e($r['form']) ?>" href="<?= e($lhSelf . '?loi=' . $r['form'] . '#lhLoi') ?>"><i class="fas fa-eye"></i> <?= biFA('Aperçu', 'معاينة') ?></a>
+                        <?php elseif ($r['link']): ?><a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/<?= e($r['link']) ?>"><i class="fas fa-eye"></i> <?= biFA('Aperçu', 'معاينة') ?></a><?php endif; ?>
                     </td><?php endif; ?>
                 </tr>
                 <?php endforeach; ?>
@@ -367,29 +367,29 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
             $lhRowMeta = null; foreach ($lhRows as $r) if ($r['key'] === $lhLoi) $lhRowMeta = $r;
             $lhAllCats = array_keys(lawsHubCats()); $lhViewUrl = $lhSelf . '?loi=' . $lhLoi; ?>
         <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-            <a class="btn btn-primary btn-sm" href="<?= e($lhSelf) ?>"><i class="fas fa-scale-balanced"></i> <?= $T('Toutes les lois', 'كل القوانين') ?></a>
-            <?php if ($lhCan): ?><a class="btn btn-success btn-sm" id="lhNewBtn" href="<?= e($lhViewUrl . '&new=1#lhNew') ?>"><i class="fas fa-plus"></i> <?= $T('Nouveau', 'جديد') ?></a><?php endif; ?>
+            <a class="btn btn-primary btn-sm" href="<?= e($lhSelf) ?>"><i class="fas fa-scale-balanced"></i> <?= biFA('Toutes les lois', 'كل القوانين') ?></a>
+            <?php if ($lhCan): ?><a class="btn btn-success btn-sm" id="lhNewBtn" href="<?= e($lhViewUrl . '&new=1#lhNew') ?>"><i class="fas fa-plus"></i> <?= biFA('Nouveau', 'جديد') ?></a><?php endif; ?>
         </div>
         <h4 id="lhLoi" style="margin:0 0 8px;color:var(--primary)"><i class="fas <?= e($lhRowMeta['icon'] ?? 'fa-scale-balanced') ?>"></i> <?= e($lhRowMeta['name'] ?? '') ?></h4>
         <?= lawsHubRegimeBox($db, $lang, $lhLoi, $lhTax) ?>
         <table class="lh-table" id="lhLoiTable">
-            <thead><tr><th><?= $T('Valeur', 'القيمة') ?></th><th><?= $T('Pour qui', 'لمَن') ?></th><th><?= $T('Du', 'من') ?></th><th><?= $T('Au', 'إلى') ?></th><th><?= $T('Parution', 'تاريخ الصدور') ?></th><th class="no-print"></th></tr></thead>
+            <thead><tr><th><?= biFA('Valeur', 'القيمة') ?></th><th><?= biFA('Pour qui', 'لمَن') ?></th><th><?= biFA('Du', 'من') ?></th><th><?= biFA('Au', 'إلى') ?></th><th><?= biFA('Parution', 'تاريخ الصدور') ?></th><th class="no-print"></th></tr></thead>
             <tbody>
             <?php foreach ($lhH as $h): $cur = ($h['from'] === '' || $h['from'] <= $lhNowYm) && ($h['to'] === null || $h['to'] >= $lhNowYm);
                 if ($lhVT) $hv = formatLBP($h['amount']) . ' ' . $T('par jour', 'باليوم');
                 else { $v = []; if ($h['child'] !== null) $v[] = formatLBP($h['child']) . ' ' . $T('par enfant', 'للولد'); if ($h['spouse'] !== null) $v[] = formatLBP($h['spouse']) . ' ' . $T('épouse', 'للزوجة'); $hv = $v ? implode(' · ', $v) : $T('Selon la fiche de chaque employé', 'حسب ملفّ كل موظف'); }
                 $hw = lawsHubCatsLabel($h['cats'] ?: $lhAllCats, $lang) . ((!$lhVT && $h['id'] > 0) ? ' — ' . $h['scope'] . ' (' . (int)$h['n'] . ')' : ''); ?>
                 <tr<?= $cur ? '' : ' style="opacity:.7"' ?>>
-                    <td class="lh-val"><?= e($hv) ?><?php if ($cur): ?> <span class="badge badge-success"><?= $T('en vigueur', 'ساري') ?></span><?php endif; ?></td>
+                    <td class="lh-val"><?= e($hv) ?><?php if ($cur): ?> <span class="badge badge-success"><?= biFA('en vigueur', 'ساري') ?></span><?php endif; ?></td>
                     <td><?= e($hw) ?></td>
                     <td dir="ltr"><?= $h['from'] === '' ? e($T('Base', 'من الأساس')) : e(lawsHubDmy(($h['from_d'] ?? '') ?: $h['from'])) ?></td>
                     <td dir="ltr"><?= $h['to'] === null ? e($T('jusqu’à nouvelle loi', 'لحدّ قانون جديد')) : e(date('t/m/Y', strtotime($h['to'] . '-01'))) ?></td>
                     <td dir="ltr"><?= e(lawsHubDmy(($h['issued_d'] ?? '') ?: $h['issued'])) ?></td>
                     <td class="lh-act no-print"><?php if ($lhCan && $h['id'] > 0): ?>
                         <?php if (($lhRgO = lawsHubRegimeOf((array)$h['cats'])) !== ''): ?><a class="btn btn-info btn-sm lh-copier" href="<?= e($lhViewUrl . '&new=1&copy=' . (int)$h['id'] . '#lhNew') ?>" title="<?= $T('Ouvre les mêmes chiffres pour l’autre loi — rien n’est enregistré avant la confirmation', 'بتنفتح نفس الأرقام للقانون التاني — ما بينحفظ شي قبل التأكيد') ?>"><i class="fas fa-copy"></i> <?= $lhRgO === 'travail' ? $T('Copier → enseignants', 'انقل لقانون المعلمين') : $T('Copier → travail', 'انقل لقانون العمل') ?></a><?php endif; ?>
-                        <?php if ($lhVT): ?><a class="btn btn-primary btn-sm" href="<?= e($lhViewUrl . '&edit=' . (int)$h['id'] . '#lhNew') ?>"><i class="fas fa-pen"></i> <?= $T('Modifier', 'تعديل') ?></a>
-                        <?php else: ?><form method="POST" class="no-quicksave" style="display:inline;margin:0" onsubmit="return confirm('<?= $T('Modifier : la décision est d’abord remise comme avant, puis ses chiffres s’ouvrent pour être réécrits et enregistrés. Continuer ?', 'التعديل: القرار بيرجع أوّل شي متل ما كان قبلو، وبعدين بتنفتح أرقامو لتكتبها من جديد وتحفظ. كمّل؟') ?>')"><?= csrfField() ?><input type="hidden" name="action" value="law_fa_edit"><input type="hidden" name="dec_id" value="<?= (int)$h['id'] ?>"><button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-pen"></i> <?= $T('Modifier', 'تعديل') ?></button></form><?php endif; ?>
-                        <form method="POST" class="no-quicksave" style="display:inline;margin:0" onsubmit="return confirm('<?= $T('Supprimer cette ligne et tout remettre comme avant ?', 'تحذف هالسطر وترجّع كل شي متل ما كان قبلو؟') ?>')"><?= csrfField() ?><input type="hidden" name="action" value="<?= $lhVT ? 'law_tr_undo' : 'law_fa_undo' ?>"><input type="hidden" name="<?= $lhVT ? 'chg_id' : 'dec_id' ?>" value="<?= (int)$h['id'] ?>"><button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-trash"></i> <?= $T('Supprimer', 'حذف') ?></button></form>
+                        <?php if ($lhVT): ?><a class="btn btn-primary btn-sm" href="<?= e($lhViewUrl . '&edit=' . (int)$h['id'] . '#lhNew') ?>"><i class="fas fa-pen"></i> <?= biFA('Modifier', 'تعديل') ?></a>
+                        <?php else: ?><form method="POST" class="no-quicksave" style="display:inline;margin:0" onsubmit="return confirm('<?= $T('Modifier : la décision est d’abord remise comme avant, puis ses chiffres s’ouvrent pour être réécrits et enregistrés. Continuer ?', 'التعديل: القرار بيرجع أوّل شي متل ما كان قبلو، وبعدين بتنفتح أرقامو لتكتبها من جديد وتحفظ. كمّل؟') ?>')"><?= csrfField() ?><input type="hidden" name="action" value="law_fa_edit"><input type="hidden" name="dec_id" value="<?= (int)$h['id'] ?>"><button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-pen"></i> <?= biFA('Modifier', 'تعديل') ?></button></form><?php endif; ?>
+                        <form method="POST" class="no-quicksave" style="display:inline;margin:0" onsubmit="return confirm('<?= $T('Supprimer cette ligne et tout remettre comme avant ?', 'تحذف هالسطر وترجّع كل شي متل ما كان قبلو؟') ?>')"><?= csrfField() ?><input type="hidden" name="action" value="<?= $lhVT ? 'law_tr_undo' : 'law_fa_undo' ?>"><input type="hidden" name="<?= $lhVT ? 'chg_id' : 'dec_id' ?>" value="<?= (int)$h['id'] ?>"><button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-trash"></i> <?= biFA('Supprimer', 'حذف') ?></button></form>
                     <?php endif; ?></td>
                 </tr>
             <?php endforeach; ?>
@@ -401,16 +401,16 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
         <div id="lhNew">
         <?php if ($lhDoc): ?>
             <div class="lh-paper">
-                <b><i class="fas fa-file-lines"></i> <?= $T('Page lue :', 'الورقة المقروءة:') ?></b>
+                <b><i class="fas fa-file-lines"></i> <?= biFA('Page lue :', 'الورقة المقروءة:') ?></b>
                 <a href="<?= e(BASE_URL . $lhDoc['file']) ?>" target="_blank"><?= e($lhDoc['orig_name'] ?: basename($lhDoc['file'])) ?></a>
                 <?php if (!$lhReadOk): ?>
                     <div style="margin-top:6px;color:#b91c1c;font-weight:700"><?= e((string)($lhRead['erreur'] ?? '')) ?></div>
                 <?php else: ?>
-                    <div style="margin-top:6px"><b><?= $T('Type :', 'النوع:') ?></b> <?= e($lhTypeLbl[$lhRead['type']] ?? $lhRead['type']) ?><?php if ($lhRead['reference'] !== ''): ?> — <?= e($lhRead['reference']) ?><?php endif; ?></div>
+                    <div style="margin-top:6px"><b><?= biFA('Type :', 'النوع:') ?></b> <?= e($lhTypeLbl[$lhRead['type']] ?? $lhRead['type']) ?><?php if ($lhRead['reference'] !== ''): ?> — <?= e($lhRead['reference']) ?><?php endif; ?></div>
                     <?php $lhDmy = fn($d) => $d ? substr($d, 8, 2) . '/' . substr($d, 5, 2) . '/' . substr($d, 0, 4) : '—'; /* 📅 التاريخان المقروءان ظاهران للمراجعة */ ?>
-                    <div style="margin-top:4px" id="lhReadDates"><b><?= $T('Date de parution :', 'تاريخ الصدور:') ?></b> <span dir="ltr"><?= e($lhDmy((string)($lhRead['date_parution'] ?? ''))) ?></span> · <b><?= $T('Date d’application :', 'تاريخ التطبيق:') ?></b> <span dir="ltr"><?= e($lhDmy((string)($lhRead['date_effet'] ?? ''))) ?></span></div>
+                    <div style="margin-top:4px" id="lhReadDates"><b><?= biFA('Date de parution :', 'تاريخ الصدور:') ?></b> <span dir="ltr"><?= e($lhDmy((string)($lhRead['date_parution'] ?? ''))) ?></span> · <b><?= biFA('Date d’application :', 'تاريخ التطبيق:') ?></b> <span dir="ltr"><?= e($lhDmy((string)($lhRead['date_effet'] ?? ''))) ?></span></div>
                     <?php if ($lhRead['resume'] !== ''): ?><div style="margin-top:4px"><?= e($lhRead['resume']) ?></div><?php endif; ?>
-                    <?php if ($lhRead['remarques'] !== ''): ?><div style="margin-top:4px;color:#b45309"><b><?= $T('À vérifier :', 'للتحقّق بالعين:') ?></b> <?= e($lhRead['remarques']) ?></div><?php endif; ?>
+                    <?php if ($lhRead['remarques'] !== ''): ?><div style="margin-top:4px;color:#b45309"><b><?= biFA('À vérifier :', 'للتحقّق بالعين:') ?></b> <?= e($lhRead['remarques']) ?></div><?php endif; ?>
                     <?php if (isset($lhTypeLink[$lhRead['type']])): ?>
                         <div style="margin-top:8px"><?= $T('Cette loi se saisit dans sa page datée :', 'هذا القانون يُكتب بصفحته المؤرّخة:') ?> <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/<?= e($lhTypeLink[$lhRead['type']]) ?>"><?= e($lhTypeLbl[$lhRead['type']]) ?></a></div>
                     <?php elseif ($lhRead['type'] === 'autre'): ?>
@@ -428,13 +428,13 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
             <form method="POST" class="no-quicksave">
                 <?= csrfField() ?><input type="hidden" name="action" value="law_tr_preview"><input type="hidden" name="paper_id" value="<?= (int)($lhDoc['id'] ?? 0) ?>"><input type="hidden" name="edit_id" value="<?= (int)($lhEditRow['id'] ?? 0) ?>">
                 <fieldset<?= $lhTr ? ' disabled' : '' ?> style="border:0;padding:0;margin:0;min-width:0"><div class="lh-fields">
-                    <div><label><?= $T('Date d’application (jour/mois/année)', 'تاريخ التطبيق (يوم/شهر/سنة)') ?></label><input type="date" name="tfrom" value="<?= e((string)$lhPre['tfrom']) ?>" required></div>
-                    <div><label><?= $T('Date de parution (jour/mois/année)', 'تاريخ الصدور (يوم/شهر/سنة)') ?></label><input type="date" name="issued" value="<?= e((string)$lhPre['issued']) ?>"></div>
-                    <div><label><?= $T('Montant par jour (L.L)', 'القيمة باليوم (ل.ل)') ?></label><input type="text" class="lh-amt" inputmode="numeric" name="tamount" value="<?= e($lhFmt($lhPre['tamount'])) ?>" required></div>
-                    <div><label><?= $T('Pour qui', 'لمَن') ?></label><div class="lh-cats" id="lhTrCats"><?php /* 👥 14/12/2026 «بدو يكون في خيار لكل فئة»: الثلاث معلَّمة = الكلّ (القانون العامّ كما كان) */ $lhTc = ($lhTr['cats'] ?? []) ?: (($lhEditRow && !$lhTr && $lhEditRow['cats']) ? $lhEditRow['cats'] : (($lhReadOk && !$lhTr && $lhRead['type'] === 'transport' && $lhRead['categories']) ? $lhRead['categories'] : array_keys(lawsHubCats()))); /* ✏️ تعديل: فئات السطر نفسه */ $lhTReg = $lhRegPick((array)$lhTc, (bool)($lhTr || $lhEditRow)); /* ⚖️ 15/12/2026: قانون العمل أو قانون المعلمين — سطر لكلٍّ */ ?>
-                        <?php foreach (lawsHubRegimes() as $rk => $rl): ?><label><input type="radio" name="treg" value="<?= e($rk) ?>"<?= $lhTReg === $rk ? ' checked' : '' ?> required> <?= e($rl[$lhAr ? 'ar' : 'fr']) ?></label><?php endforeach; ?><?php if ($lhTReg === 'tous'): ?><label><input type="radio" name="treg" value="tous" checked> <?= $T('Tous (ancienne ligne)', 'الكلّ (سطر قديم)') ?></label><?php endif; ?>
+                    <div><label><?= biFA('Date d’application (jour/mois/année)', 'تاريخ التطبيق (يوم/شهر/سنة)') ?></label><input type="date" name="tfrom" value="<?= e((string)$lhPre['tfrom']) ?>" required></div>
+                    <div><label><?= biFA('Date de parution (jour/mois/année)', 'تاريخ الصدور (يوم/شهر/سنة)') ?></label><input type="date" name="issued" value="<?= e((string)$lhPre['issued']) ?>"></div>
+                    <div><label><?= biFA('Montant par jour (L.L)', 'القيمة باليوم (ل.ل)') ?></label><input type="text" class="lh-amt" inputmode="numeric" name="tamount" value="<?= e($lhFmt($lhPre['tamount'])) ?>" required></div>
+                    <div><label><?= biFA('Pour qui', 'لمَن') ?></label><div class="lh-cats" id="lhTrCats"><?php /* 👥 14/12/2026 «بدو يكون في خيار لكل فئة»: الثلاث معلَّمة = الكلّ (القانون العامّ كما كان) */ $lhTc = ($lhTr['cats'] ?? []) ?: (($lhEditRow && !$lhTr && $lhEditRow['cats']) ? $lhEditRow['cats'] : (($lhReadOk && !$lhTr && $lhRead['type'] === 'transport' && $lhRead['categories']) ? $lhRead['categories'] : array_keys(lawsHubCats()))); /* ✏️ تعديل: فئات السطر نفسه */ $lhTReg = $lhRegPick((array)$lhTc, (bool)($lhTr || $lhEditRow)); /* ⚖️ 15/12/2026: قانون العمل أو قانون المعلمين — سطر لكلٍّ */ ?>
+                        <?php foreach (lawsHubRegimes() as $rk => $rl): ?><label><input type="radio" name="treg" value="<?= e($rk) ?>"<?= $lhTReg === $rk ? ' checked' : '' ?> required> <?= e($rl[$lhAr ? 'ar' : 'fr']) ?></label><?php endforeach; ?><?php if ($lhTReg === 'tous'): ?><label><input type="radio" name="treg" value="tous" checked> <?= biFA('Tous (ancienne ligne)', 'الكلّ (سطر قديم)') ?></label><?php endif; ?>
                     </div></div>
-                    <?php if (!$lhTr): /* مرحلة التأكيد: كبستا «تأكيد الحفظ» و«إلغاء» تحت فقط */ ?><div style="display:flex;gap:8px"><button type="submit" class="btn btn-success"><i class="fas fa-eye"></i> <?= $T('Aperçu', 'معاينة') ?></button> <a class="btn btn-secondary lh-annuler" href="<?= e($lhSelf . '?loi=transport#lhLoi') ?>"><i class="fas fa-xmark"></i> <?= $T('Annuler', 'إلغاء') ?></a></div><?php endif; ?>
+                    <?php if (!$lhTr): /* مرحلة التأكيد: كبستا «تأكيد الحفظ» و«إلغاء» تحت فقط */ ?><div style="display:flex;gap:8px"><button type="submit" class="btn btn-success"><i class="fas fa-eye"></i> <?= biFA('Aperçu', 'معاينة') ?></button> <a class="btn btn-secondary lh-annuler" href="<?= e($lhSelf . '?loi=transport#lhLoi') ?>"><i class="fas fa-xmark"></i> <?= biFA('Annuler', 'إلغاء') ?></a></div><?php endif; ?>
                 </div></fieldset>
             </form>
             <?php if ($lhTr): $tEng = lawEngineFromYm((string)$lhTr['from']); $tp = lawsHubTransportPlan($db, $tEng, (float)$lhTr['amount'], (array)($lhTr['cats'] ?? [])); ?>
@@ -442,7 +442,7 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                 <?= $lhRetroNote(lawRetroMonths((string)$lhTr['from'], $tEng), $tEng) ?><?= $lhDayNote((string)($lhTr['from_d'] ?? ''), (string)$lhTr['from']) ?>
                 <div class="lh-sum" id="lhTrWho"><?= $T('Pour : ', 'لمَن: ') ?><b><?= e(lawsHubCatsLabel(($tp['cats'] ?? []) ?: array_keys(lawsHubCats()), $lhAr ? 'ar' : 'fr')) ?></b><?php if (!empty($tp['cats'])): ?> — <?= $T('les autres catégories gardent leur valeur.', 'باقي الفئات بتضلّ على قيمتها.') ?><?php endif; ?></div>
                 <div class="lh-sum"><?= $T('Rien n’est encore enregistré. Ce qui va changer (les mois déjà payés ne sont pas touchés) :', 'بعد ما انحفظ شي. شو رح يتغيّر (الأشهر المدفوعة لا تُمسّ):') ?></div>
-                <table style="max-width:560px"><thead><tr><th><?= $T('Mois', 'الشهر') ?></th><th><?= $T('Avant', 'كان') ?></th><th><?= $T('Après', 'صار') ?></th></tr></thead><tbody>
+                <table style="max-width:560px"><thead><tr><th><?= biFA('Mois', 'الشهر') ?></th><th><?= biFA('Avant', 'كان') ?></th><th><?= biFA('Après', 'صار') ?></th></tr></thead><tbody>
                 <?php foreach ($tp['months'] ?? [] as $mrow): ?>
                     <tr><td><?= sprintf('%02d/%04d', $mrow['ym'] % 100, intdiv($mrow['ym'], 100)) ?></td><td class="n"><?php $ov = array_unique(array_map('intval', $mrow['olds'] ?? [$mrow['old']])); if (count($ov) <= 1): ?><?= formatLBP($mrow['old']) ?><?php else: foreach ($mrow['olds'] as $ock => $ovv): ?><div><?= e(lawsHubCats()[$ock][$lhAr ? 1 : 0]) ?>: <?= formatLBP($ovv) ?></div><?php endforeach; endif; ?></td><td class="n up"><?= formatLBP($mrow['new']) ?></td></tr>
                 <?php endforeach; ?>
@@ -451,8 +451,8 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                 <div style="margin-top:6px;color:#64748b;font-size:12.5px"><?= $T('Les années suivantes gardent cette valeur jusqu’à la prochaine loi.', 'السنين الجاية بتبقى على هذه القيمة لحدّ القانون الجديد.') ?></div>
                 <form method="POST" class="no-quicksave lh-btns">
                     <?= csrfField() ?><input type="hidden" name="action" value="law_tr_apply" id="lhTrAct">
-                    <button type="submit" class="btn btn-success"><i class="fas fa-check"></i> <?= $T('Confirmer l’enregistrement', 'تأكيد الحفظ') ?></button>
-                    <button type="submit" class="btn btn-secondary" onclick="document.getElementById('lhTrAct').value='law_cancel'"><i class="fas fa-xmark"></i> <?= $T('Annuler', 'إلغاء') ?></button>
+                    <button type="submit" class="btn btn-success"><i class="fas fa-check"></i> <?= biFA('Confirmer l’enregistrement', 'تأكيد الحفظ') ?></button>
+                    <button type="submit" class="btn btn-secondary" onclick="document.getElementById('lhTrAct').value='law_cancel'"><i class="fas fa-xmark"></i> <?= biFA('Annuler', 'إلغاء') ?></button>
                 </form>
             </div>
             <?php endif; ?>
@@ -463,14 +463,14 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
             <form method="POST" class="no-quicksave">
                 <?= csrfField() ?><input type="hidden" name="action" value="law_fa_preview"><input type="hidden" name="paper_id" value="<?= (int)($lhDoc['id'] ?? 0) ?>">
                 <fieldset<?= $lhFa ? ' disabled' : '' ?> style="border:0;padding:0;margin:0;min-width:0"><div class="lh-fields">
-                    <div><label><?= $T('Date d’application (jour/mois/année)', 'تاريخ التطبيق (يوم/شهر/سنة)') ?></label><input type="date" name="dfrom" value="<?= e((string)$lhPre['dfrom']) ?>" required></div>
-                    <div><label><?= $T('Date de parution (jour/mois/année)', 'تاريخ الصدور (يوم/شهر/سنة)') ?></label><input type="date" name="issued" value="<?= e((string)$lhPre['issued']) ?>"></div>
-                    <div><label><?= $T('Par enfant (L.L / mois)', 'للولد الواحد (ل.ل بالشهر)') ?></label><input type="text" class="lh-amt" inputmode="numeric" name="dchild" value="<?= e($lhFmt($lhPre['dchild'])) ?>"></div>
-                    <div><label><?= $T('Épouse (L.L / mois)', 'للزوجة (ل.ل بالشهر)') ?></label><input type="text" class="lh-amt" inputmode="numeric" name="dspouse" value="<?= e($lhFmt($lhPre['dspouse'])) ?>"></div>
-                    <div><label><?= $T('Pour qui', 'لمَن') ?></label><div class="lh-cats" id="lhFaCats"><?php $lhDReg = $lhRegPick((array)$lhPre['cats'], (bool)($lhFa || !empty($_SESSION['lh_fa_pre']))); ?>
-                        <?php foreach (lawsHubRegimes() as $rk => $rl): ?><label><input type="radio" name="dreg" value="<?= e($rk) ?>"<?= $lhDReg === $rk ? ' checked' : '' ?> required> <?= e($rl[$lhAr ? 'ar' : 'fr']) ?></label><?php endforeach; ?><?php if ($lhDReg === 'tous'): ?><label><input type="radio" name="dreg" value="tous" checked> <?= $T('Tous (ancienne ligne)', 'الكلّ (سطر قديم)') ?></label><?php endif; ?>
+                    <div><label><?= biFA('Date d’application (jour/mois/année)', 'تاريخ التطبيق (يوم/شهر/سنة)') ?></label><input type="date" name="dfrom" value="<?= e((string)$lhPre['dfrom']) ?>" required></div>
+                    <div><label><?= biFA('Date de parution (jour/mois/année)', 'تاريخ الصدور (يوم/شهر/سنة)') ?></label><input type="date" name="issued" value="<?= e((string)$lhPre['issued']) ?>"></div>
+                    <div><label><?= biFA('Par enfant (L.L / mois)', 'للولد الواحد (ل.ل بالشهر)') ?></label><input type="text" class="lh-amt" inputmode="numeric" name="dchild" value="<?= e($lhFmt($lhPre['dchild'])) ?>"></div>
+                    <div><label><?= biFA('Épouse (L.L / mois)', 'للزوجة (ل.ل بالشهر)') ?></label><input type="text" class="lh-amt" inputmode="numeric" name="dspouse" value="<?= e($lhFmt($lhPre['dspouse'])) ?>"></div>
+                    <div><label><?= biFA('Pour qui', 'لمَن') ?></label><div class="lh-cats" id="lhFaCats"><?php $lhDReg = $lhRegPick((array)$lhPre['cats'], (bool)($lhFa || !empty($_SESSION['lh_fa_pre']))); ?>
+                        <?php foreach (lawsHubRegimes() as $rk => $rl): ?><label><input type="radio" name="dreg" value="<?= e($rk) ?>"<?= $lhDReg === $rk ? ' checked' : '' ?> required> <?= e($rl[$lhAr ? 'ar' : 'fr']) ?></label><?php endforeach; ?><?php if ($lhDReg === 'tous'): ?><label><input type="radio" name="dreg" value="tous" checked> <?= biFA('Tous (ancienne ligne)', 'الكلّ (سطر قديم)') ?></label><?php endif; ?>
                     </div></div>
-                    <?php if (!$lhFa): /* مرحلة التأكيد: كبستا «تأكيد الحفظ» و«إلغاء» تحت فقط */ ?><div style="display:flex;gap:8px"><button type="submit" class="btn btn-success"><i class="fas fa-eye"></i> <?= $T('Aperçu', 'معاينة') ?></button> <a class="btn btn-secondary lh-annuler" href="<?= e($lhSelf . '?loi=family#lhLoi') ?>"><i class="fas fa-xmark"></i> <?= $T('Annuler', 'إلغاء') ?></a></div><?php endif; ?>
+                    <?php if (!$lhFa): /* مرحلة التأكيد: كبستا «تأكيد الحفظ» و«إلغاء» تحت فقط */ ?><div style="display:flex;gap:8px"><button type="submit" class="btn btn-success"><i class="fas fa-eye"></i> <?= biFA('Aperçu', 'معاينة') ?></button> <a class="btn btn-secondary lh-annuler" href="<?= e($lhSelf . '?loi=family#lhLoi') ?>"><i class="fas fa-xmark"></i> <?= biFA('Annuler', 'إلغاء') ?></a></div><?php endif; ?>
                 </div></fieldset>
             </form>
             <?php if ($lhFa):
@@ -503,7 +503,7 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                     <?= csrfField() ?><input type="hidden" name="action" value="law_fa_apply" id="lhFaAct">
                     <?php if ($fOk): ?>
                     <div class="lh-scroll"><table>
-                        <thead><tr><th><input type="checkbox" id="lhChkAll" checked></th><th><?= $T('Nom', 'الاسم') ?></th><th><?= $T('École', 'المدرسة') ?></th><th><?= $T('Catégorie', 'الفئة') ?></th><th><?= $T('Pour', 'عن') ?></th><th><?= $T('Avant', 'كان') ?></th><th><?= $T('Après', 'صار') ?></th></tr></thead>
+                        <thead><tr><th><input type="checkbox" id="lhChkAll" checked></th><th><?= biFA('Nom', 'الاسم') ?></th><th><?= biFA('École', 'المدرسة') ?></th><th><?= biFA('Catégorie', 'الفئة') ?></th><th><?= biFA('Pour', 'عن') ?></th><th><?= biFA('Avant', 'كان') ?></th><th><?= biFA('Après', 'صار') ?></th></tr></thead>
                         <tbody>
                         <?php foreach ($fOk as $k => $p): ?>
                             <?php $dn = isset($fDown[$k]); ?><tr<?= $dn ? ' class="lh-down"' : '' ?>><td><input type="checkbox" class="lh-k" name="dk[]" value="<?= e($k) ?>"<?= ($dn || isset($fOpt[$k])) ? '' : ' checked' ?>></td>
@@ -516,7 +516,7 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                     <?php endif; ?>
                     <?php if ($fNd): ?>
                     <div id="lhFaNd" style="margin-top:10px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc">
-                        <div style="font-weight:700;color:var(--primary)"><i class="fas fa-cake-candles"></i> <?= count($fNd) ?> <?= $T('sans dates de naissance des enfants — pas d’allocation enfant par la loi tant que les dates ne sont pas dans leur fiche (page « Décisions d’abattement »). Dès qu’elles y sont, la loi s’applique toute seule.', 'ناقص تاريخ ولادة الأولاد — ما بيطلع لهم تعويض الولد بالقانون لحدّ ما تنكتب التواريخ بملفّهم (صفحة «قرارات التنزيل»). أوّل ما تنكتب، القانون بيطبَّق لحاله.') ?> <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/tax_suggestions.php"><i class="fas fa-children"></i> <?= $T('Ouvrir', 'افتح الصفحة') ?></a></div>
+                        <div style="font-weight:700;color:var(--primary)"><i class="fas fa-cake-candles"></i> <?= count($fNd) ?> <?= $T('sans dates de naissance des enfants — pas d’allocation enfant par la loi tant que les dates ne sont pas dans leur fiche (page « Décisions d’abattement »). Dès qu’elles y sont, la loi s’applique toute seule.', 'ناقص تاريخ ولادة الأولاد — ما بيطلع لهم تعويض الولد بالقانون لحدّ ما تنكتب التواريخ بملفّهم (صفحة «قرارات التنزيل»). أوّل ما تنكتب، القانون بيطبَّق لحاله.') ?> <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/tax_suggestions.php"><i class="fas fa-children"></i> <?= biFA('Ouvrir', 'افتح الصفحة') ?></a></div>
                         <div class="lh-scroll" style="max-height:220px;margin-top:6px"><ul style="margin:0"><?php foreach ($fNd as $p): ?><li><?= e($lhAr ? $p['name'] : ($p['name_fr'] ?: $p['name'])) ?> (<?= e($p['school']) ?>)<?= $p['old'] > 0 ? ' — ' . $T('garde ', 'بيضلّ على ') . formatLBP($p['old']) : '' ?></li><?php endforeach; ?></ul></div>
                     </div>
                     <?php endif; ?>
@@ -527,14 +527,14 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                     </div>
                     <?php endif; ?>
                     <?php if ($fNo || $fLock): ?>
-                    <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700"><?= count($fNo) + count($fLock) ?> <?= $T('non concerné(s) — voir pourquoi', 'لا يشملهم القرار — شوف ليش') ?></summary>
+                    <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700"><?= count($fNo) + count($fLock) ?> <?= biFA('non concerné(s) — voir pourquoi', 'لا يشملهم القرار — شوف ليش') ?></summary>
                         <ul style="margin:6px 0 0"><?php foreach ($fNo as $p): ?><li><?= e($lhAr ? $p['name'] : ($p['name_fr'] ?: $p['name'])) ?> (<?= e($p['school']) ?>) — <?= e($fKind[$p['kind']]) ?> : <?= e($fSkip[$p['skip']] ?? $p['skip']) ?></li><?php endforeach; ?>
                         <?php foreach ($fLock as $p): ?><li><?= e($lhAr ? $p['name'] : ($p['name_fr'] ?: $p['name'])) ?> (<?= e($p['school']) ?>) — <?= $T('année verrouillée', 'السنة مقفلة') ?></li><?php endforeach; ?></ul>
                     </details>
                     <?php endif; ?>
                     <div class="lh-btns">
-                        <button type="submit" class="btn btn-success"><i class="fas fa-check"></i> <?= $T('Confirmer l’enregistrement', 'تأكيد الحفظ') ?></button>
-                        <button type="submit" class="btn btn-secondary" onclick="document.getElementById('lhFaAct').value='law_cancel'"><i class="fas fa-xmark"></i> <?= $T('Annuler', 'إلغاء') ?></button>
+                        <button type="submit" class="btn btn-success"><i class="fas fa-check"></i> <?= biFA('Confirmer l’enregistrement', 'تأكيد الحفظ') ?></button>
+                        <button type="submit" class="btn btn-secondary" onclick="document.getElementById('lhFaAct').value='law_cancel'"><i class="fas fa-xmark"></i> <?= biFA('Annuler', 'إلغاء') ?></button>
                     </div>
                 </form>
             </div>
@@ -552,7 +552,7 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
         if ($lhHist && $lhLoi === ''): ?>
         <details class="lh-hist no-print" id="lhHist"<?= (count(array_filter($lhHist, fn($h) => !$h['undone'])) ? ' open' : '') ?>>
             <summary><?= $T('Lois appliquées d’ici', 'القوانين المعتمدة من هنا') ?> (<?= count($lhHist) ?>)</summary>
-            <table><thead><tr><th><?= $T('Loi', 'القانون') ?></th><th><?= $T('Valeur', 'القيمة') ?></th><th><?= $T('Depuis', 'من تاريخ') ?></th><th><?= $T('Pour qui', 'لمَن') ?></th><th><?= $T('Saisi le', 'انكتب بتاريخ') ?></th><th></th></tr></thead><tbody>
+            <table><thead><tr><th><?= biFA('Loi', 'القانون') ?></th><th><?= biFA('Valeur', 'القيمة') ?></th><th><?= biFA('Depuis', 'من تاريخ') ?></th><th><?= biFA('Pour qui', 'لمَن') ?></th><th><?= biFA('Saisi le', 'انكتب بتاريخ') ?></th><th></th></tr></thead><tbody>
             <?php foreach ($lhHist as $h): ?>
                 <tr class="<?= $h['undone'] ? 'undone' : '' ?>"><td><?= e($h['what']) ?></td><td dir="ltr"><?= e($h['val']) ?></td><td><?= e($lhMon($h['from'])) ?><?= !empty($h['retro']) ? ' ⏪' : '' ?></td><td><?= e($h['who']) ?></td><td><?= e(substr($h['at'], 0, 16)) ?> — <?= e($h['by']) ?></td>
                     <td><?= $h['undone'] ? $T('supprimée', 'انحذف') : $T('en vigueur', 'معتمَد') ?></td></tr>

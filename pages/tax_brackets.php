@@ -306,11 +306,11 @@ if ($editSet) {
 ?>
 
 <?php /* 👁️ 14/12/2026 «حط معاينة… جديد او تعديل او حزف وبعدين حفظ» + «كبسة كنسل»: نفس شكل صفحة النقل — الخانات مسكّرة حتى «جديد»/«تعديل» */ ?>
-<?php /* ⚖️ 15/12/2026: الساري اليوم بسطرين — قانون العمل / قانون المعلمين (عرض فقط) */ require_once __DIR__ . '/../includes/laws_hub.php'; if (($tbVue) !== '') echo lawsHubRegimeBox($db, $lang, $tbVue); ?>
+<span data-rl-default="both" hidden></span><?php /* ⚖️ 15/12/2026: الساري اليوم بسطرين — قانون العمل / قانون المعلمين (عرض فقط) */ require_once __DIR__ . '/../includes/laws_hub.php'; if (($tbVue) !== '') echo lawsHubRegimeBox($db, $lang, $tbVue); ?>
 <div class="no-print" id="loiBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-    <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= $lang === 'ar' ? 'كل القوانين' : 'Toutes les lois' ?></a>
-    <?php if ($tbVue !== 'deduction'): ?><a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= e(BASE_URL . 'pages/tax_brackets.php?new=set' . $tbA) ?>#loiFormSet"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد — شطور' : 'Nouveau — tranches' ?></a><?php endif; ?>
-    <?php if ($tbVue !== 'tax'): ?><a class="btn btn-success btn-sm" id="loiNewDedBtn" href="<?= e(BASE_URL . 'pages/tax_brackets.php?new=ded' . $tbA) ?>#loiFormDed"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد — تنزيل عائلي' : 'Nouveau — abattement familial' ?></a><?php endif; ?>
+    <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= biFA('Toutes les lois', 'كل القوانين') ?></a>
+    <?php if ($tbVue !== 'deduction'): ?><a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= e(BASE_URL . 'pages/tax_brackets.php?new=set' . $tbA) ?>#loiFormSet"><i class="fas fa-plus"></i> <?= biFA('Nouveau — tranches', 'جديد — شطور') ?></a><?php endif; ?>
+    <?php if ($tbVue !== 'tax'): ?><a class="btn btn-success btn-sm" id="loiNewDedBtn" href="<?= e(BASE_URL . 'pages/tax_brackets.php?new=ded' . $tbA) ?>#loiFormDed"><i class="fas fa-plus"></i> <?= biFA('Nouveau — abattement familial', 'جديد — تنزيل عائلي') ?></a><?php endif; ?>
 </div>
 <?php if ($tbVue !== 'deduction'): /* ===== قسم الشطور (ورقة المالية + الخانات + المجموعات) ===== */ ?>
 <?php /* ===== 📎⚖️ ورقة وزارة المالية ===== */
@@ -499,9 +499,9 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
             <div style="font-size:0.85em;font-weight:600;opacity:0.9">ضريبة الرواتب والأجور (الباب الثاني) — سارية من <?= formatDate($date) ?><?= $to ? (' — إلى ' . formatDate($to)) : ' <span class="badge badge-success">سارية</span>' ?></div>
         </h3>
         <div style="white-space:nowrap">
-            <?php $txR = taxLawRetroSets()[$date] ?? null; if ($txR): ?><a class="rh-retro btn btn-sm btn-light" href="<?= e(BASE_URL . 'pages/law_retro.php?law=tx:' . $date) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($txR['apply'], 5, 2) . '/' . substr($txR['apply'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?>
-            <a href="?edit_set=<?= e($date) ?><?= e($tbA) ?>#loiFormSet" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= $lang === 'ar' ? 'تعديل' : 'Modifier' ?></a>
-            <a href="?delete_set=<?= e($date) ?><?= e($tbA) ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف كل شطور هذه المجموعة؟"><i class="fas fa-trash"></i> <?= $lang === 'ar' ? 'حذف' : 'Supprimer' ?></a>
+            <?php $txR = taxLawRetroSets()[$date] ?? null; if ($txR): ?><a class="rh-retro btn btn-sm btn-light" href="<?= e(BASE_URL . 'pages/law_retro.php?law=tx:' . $date) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($txR['apply'], 5, 2) . '/' . substr($txR['apply'], 0, 4)) ?></span> — <?= biFA('Rétroactif', 'المفعول الرجعي') ?></a><?php endif; ?>
+            <a href="?edit_set=<?= e($date) ?><?= e($tbA) ?>#loiFormSet" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= biFA('Modifier', 'تعديل') ?></a>
+            <a href="?delete_set=<?= e($date) ?><?= e($tbA) ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف كل شطور هذه المجموعة؟"><i class="fas fa-trash"></i> <?= biFA('Supprimer', 'حذف') ?></a>
         </div>
     </div>
     <div class="card-body">
@@ -576,7 +576,7 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
         <h4 style="margin-top:20px">
             <span dir="ltr">Dès <?= formatDate($date) ?></span>
             <div style="font-size:0.85em;font-weight:600;opacity:0.9">سارية من <?= formatDate($date) ?></div>
-            <?php $txR = taxLawRetroSets()[$date] ?? null; if ($txR): ?><a class="rh-retro btn btn-sm btn-light" href="<?= e(BASE_URL . 'pages/law_retro.php?law=tx:' . $date) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($txR['apply'], 5, 2) . '/' . substr($txR['apply'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?>
+            <?php $txR = taxLawRetroSets()[$date] ?? null; if ($txR): ?><a class="rh-retro btn btn-sm btn-light" href="<?= e(BASE_URL . 'pages/law_retro.php?law=tx:' . $date) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($txR['apply'], 5, 2) . '/' . substr($txR['apply'], 0, 4)) ?></span> — <?= biFA('Rétroactif', 'المفعول الرجعي') ?></a><?php endif; ?>
         </h4>
         <table class="table">
             <thead><tr><th>Situation / الوضع العائلي</th><th>Déduction / التنزيل السنوي</th><th style="width:220px"></th></tr></thead>
@@ -586,8 +586,8 @@ $loiN = fn($v) => $v ? number_format((int)$v) : '';
                     <td><?= e(socialStatusLabel($r['social_status'],$lang)) ?></td>
                     <td><strong><?= formatLBP($r['annual_deduction']) ?></strong></td>
                     <td style="white-space:nowrap">
-                        <a href="?edit_ded=<?= $r['id'] ?><?= e($tbA) ?>#loiFormDed" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= $lang === 'ar' ? 'تعديل' : 'Modifier' ?></a>
-                        <a href="?delete_ded=<?= $r['id'] ?><?= e($tbA) ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i> <?= $lang === 'ar' ? 'حذف' : 'Supprimer' ?></a>
+                        <a href="?edit_ded=<?= $r['id'] ?><?= e($tbA) ?>#loiFormDed" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= biFA('Modifier', 'تعديل') ?></a>
+                        <a href="?delete_ded=<?= $r['id'] ?><?= e($tbA) ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i> <?= biFA('Supprimer', 'حذف') ?></a>
                     </td>
                 </tr>
                 <?php endforeach; ?>

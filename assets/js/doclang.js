@@ -163,7 +163,8 @@
     // مستند بلغته الخاصّة (إفادة/بطاقة: كبسات .doc-langs العربية/Français/English) ⇒ نصّه واتجاهه من كبساته هو، لا من لغة البرنامج ولا من حبّة
     var OWN = !!document.querySelector('.export-toolbar .doc-langs');
     var PGKEY = 'msa_rl_pg:' + UI + ':' + location.pathname + location.search;
-    var state = { lang: OWN ? 'both' : UI, side: '' };
+    var DEF_BOTH = !!document.querySelector('[data-rl-default="both"]');   // 🌐 15/12/2026 «اتفقنا فرنسي عربي»: صفحات القوانين تفتح باللغتين (الحبّة تبقى للاختيار)
+    var state = { lang: (OWN || DEF_BOTH) ? 'both' : UI, side: '' };
     try {
         ['msa_rl', 'msa_rs', 'msa_rl_ui'].forEach(function (k) { localStorage.removeItem(k); });   // تنظيف الحفظ القديم على الجهاز
         document.cookie = 'msa_rl=;path=/;max-age=0;SameSite=Lax'; document.cookie = 'msa_rs=;path=/;max-age=0;SameSite=Lax';

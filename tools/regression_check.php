@@ -8431,8 +8431,8 @@ $lhTh = function_exists('lawsHubTransportHistory') ? lawsHubTransportHistory($db
 $hLhV = renderPage('pages/state_laws.php', ['loi' => 'transport'], []);
 $cLh('apercu-loi', count($lhTo) === 4 && $lhTo[0]['to'] === '2027-05' && $lhTo[1]['to'] === '2027-05' && $lhTo[2]['to'] === null && $lhTo[3]['to'] === null
     && ($lhTh[0]['id'] ?? null) === 0 && abs((float)$lhTh[0]['amount'] - transportLawDailyLbp()) < 0.001 && function_exists('lawsHubFamilyHistory') && (lawsHubFamilyHistory($db)[0]['id'] ?? null) === 0
-    && strpos($lhPg, "\$T('Aperçu', 'معاينة')") !== false && substr_count($lhPg, "\$T('Enregistrer', 'حفظ')") === 0 && substr_count($lhPg, "\$T('Aperçu', 'معاينة')") >= 3 /* 15/12/2026: كبسة الخانات = «معاينة» (الحفظ الحقيقي = «تأكيد الحفظ») */ && substr_count($lhPg, 'class="btn btn-secondary lh-annuler"') === 2
-    && substr_count($lhPg, "\$T('Confirmer l’enregistrement', 'تأكيد الحفظ')") === 2 && strpos($lhPg, "if (\$lhAct === 'law_fa_edit')") !== false && strpos($lhPg, '[$okU, $rU] = lawsHubTransportUndo($db, $lhEd, $lhWho);') !== false
+    && strpos($lhPg, "biFA('Aperçu', 'معاينة')") !== false && substr_count($lhPg, "biFA('Enregistrer', 'حفظ')") === 0 && substr_count($lhPg, "biFA('Aperçu', 'معاينة')") >= 3 /* 15/12/2026: كبسة الخانات = «معاينة» (الحفظ الحقيقي = «تأكيد الحفظ») */ && substr_count($lhPg, 'class="btn btn-secondary lh-annuler"') === 2
+    && substr_count($lhPg, "biFA('Confirmer l’enregistrement', 'تأكيد الحفظ')") === 2 && strpos($lhPg, "if (\$lhAct === 'law_fa_edit')") !== false && strpos($lhPg, '[$okU, $rU] = lawsHubTransportUndo($db, $lhEd, $lhWho);') !== false
     && strpos($lhPg, "unset(\$_SESSION['lh_tr'], \$_SESSION['lh_fa'], \$_SESSION['lh_fa_pre']); \$lhGo(") !== false
     && strpos($hLhV, 'id="lhLoiTable"') !== false && strpos($hLhV, 'id="lhNewBtn"') !== false && strpos($hLhV, 'مستقل لحاله') === false && stripos($hLhV, 'Fatal error') === false);
 // 👁️ 14/12/2026 «3 ليش ما وحدت شكلهن»: الستّة الباقون (تنزيل عائلي، شطور، ضمان، صندوق، حدّ أدنى، سلسلة) بنفس الشكل — «معاينة» تفتح القانون وحده (?vue=)،

@@ -126,11 +126,11 @@ include __DIR__ . '/../includes/header.php';
 </div>
 
 <?php /* 👁️ 14/12/2026 «حط معاينة وبتفتح الصفحة وبقلبها يكون في اذا جديد او تعديل او حزف وبعدين حفظ» + «كبسة كنسل»: نفس شكل صفحة النقل — الخانات مسكّرة حتى «جديد»/«تعديل» */ ?>
-<?php /* ⚖️ 15/12/2026: الساري اليوم بسطرين — قانون العمل / قانون المعلمين (عرض فقط) */ require_once __DIR__ . '/../includes/laws_hub.php'; if (($ssVue) !== '') echo lawsHubRegimeBox($db, $lang, $ssVue); ?>
+<span data-rl-default="both" hidden></span><?php /* ⚖️ 15/12/2026: الساري اليوم بسطرين — قانون العمل / قانون المعلمين (عرض فقط) */ require_once __DIR__ . '/../includes/laws_hub.php'; if (($ssVue) !== '') echo lawsHubRegimeBox($db, $lang, $ssVue); ?>
 <div class="no-print" id="loiBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-    <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= $lang === 'ar' ? 'كل القوانين' : 'Toutes les lois' ?></a>
-    <a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= e(BASE_URL . 'pages/social_security.php?new=1' . ($ssVue !== '' ? '&vue=' . $ssVue : '')) ?>#loiForm"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد' : 'Nouveau' ?></a>
-    <?php if ($ssVue !== ''): ?><a class="btn btn-primary btn-sm" href="<?= e(BASE_URL . 'pages/rates_history.php?vue=' . $ssVue) ?>"><i class="fas fa-percent"></i> <?= $lang === 'ar' ? 'النِّسَب' : 'Taux' ?></a><?php endif; ?>
+    <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= biFA('Toutes les lois', 'كل القوانين') ?></a>
+    <a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= e(BASE_URL . 'pages/social_security.php?new=1' . ($ssVue !== '' ? '&vue=' . $ssVue : '')) ?>#loiForm"><i class="fas fa-plus"></i> <?= biFA('Nouveau', 'جديد') ?></a>
+    <?php if ($ssVue !== ''): ?><a class="btn btn-primary btn-sm" href="<?= e(BASE_URL . 'pages/rates_history.php?vue=' . $ssVue) ?>"><i class="fas fa-percent"></i> <?= biFA('Taux', 'النِّسَب') ?></a><?php endif; ?>
 </div>
 <div class="card" id="loiForm"<?= ($editRow || $ssCopy || !empty($_GET['new'])) ? '' : ' hidden' ?>>
     <div class="card-header"><h3>
@@ -160,10 +160,10 @@ include __DIR__ . '/../includes/header.php';
             </div>
             <?php /* ⚖️ 15/12/2026: لأيّ قانون (فرع المرض والأمومة فقط) — تظهر وتُطلَب لحالها حسب الفرع المختار */ ?>
             <div class="form-group" id="ssRegPick" style="padding:10px 14px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc" hidden>
-                <label class="form-label"><?= $lang === 'ar' ? 'لأيّ قانون' : 'Quelle loi' ?></label>
+                <label class="form-label"><?= biFA('Quelle loi', 'لأيّ قانون') ?></label>
                 <div style="display:flex;gap:18px;flex-wrap:wrap">
                     <?php foreach ($ssRegLbl as $rk => $rl): ?><label style="font-weight:700"><input type="radio" name="reg" value="<?= $rk ?>" <?= $ssFormReg === $rk ? 'checked' : '' ?>> <?= e($rl[$lang === 'ar' ? 1 : 0]) ?></label><?php endforeach; ?>
-                    <?php if ($editRow && $ssFormReg === ''): ?><label style="font-weight:700"><input type="radio" name="reg" value="" checked> <?= $lang === 'ar' ? 'للقانونين (سطر قديم مشترك)' : 'Les deux lois (ancienne ligne commune)' ?></label><?php endif; ?>
+                    <?php if ($editRow && $ssFormReg === ''): ?><label style="font-weight:700"><input type="radio" name="reg" value="" checked> <?= biFA('Les deux lois (ancienne ligne commune)', 'للقانونين (سطر قديم مشترك)') ?></label><?php endif; ?>
                 </div>
                 <?php if ($ssCopy): ?><div style="margin-top:6px;color:#0369a1;font-weight:600"><i class="fas fa-copy"></i> <?= $lang === 'ar' ? 'منقول: نفس الأرقام للقانون التاني — ما بينحفظ شي قبل كبسة «حفظ».' : 'Copié : mêmes chiffres pour l’autre loi — rien n’est enregistré avant « Enregistrer ».' ?></div><?php endif; ?>
             </div>
@@ -236,11 +236,11 @@ foreach ($ssGroups as [$ssReg, $ssGp]): ?>
                         <td><?= $r['max_salary_lbp'] !== null ? '<strong>'.formatLBP($r['max_salary_lbp']).'</strong>' : '<span class="text-muted">sans plafond / بلا سقف</span>' ?></td>
                         <td><?= ($r['min_salary_lbp'] ?? null) !== null ? '<strong>'.formatLBP($r['min_salary_lbp']).'</strong>' : '<span class="text-muted">—</span>' ?></td>
                         <td><small><?= e($r['notes']) ?></small>
-                            <?php if (!empty($r['apply_from']) && $r['apply_from'] < $r['effective_from']): ?><br><a class="rh-retro" href="<?= e(BASE_URL . 'pages/law_retro.php?law=cb:' . (int)$r['id']) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($r['apply_from'], 5, 2) . '/' . substr($r['apply_from'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?></td>
+                            <?php if (!empty($r['apply_from']) && $r['apply_from'] < $r['effective_from']): ?><br><a class="rh-retro" href="<?= e(BASE_URL . 'pages/law_retro.php?law=cb:' . (int)$r['id']) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($r['apply_from'], 5, 2) . '/' . substr($r['apply_from'], 0, 4)) ?></span> — <?= biFA('Rétroactif', 'المفعول الرجعي') ?></a><?php endif; ?></td>
                         <td style="white-space:nowrap">
                             <?php if (!empty($r['regime'])): ?><a href="?copy=<?= $r['id'] ?><?= $ssVue !== '' ? '&vue=' . $ssVue : '' ?>#loiForm" class="btn btn-sm btn-info rh-copier" title="<?= $lang === 'ar' ? 'بتنفتح نفس الأرقام للقانون التاني — ما بينحفظ شي قبل كبسة «حفظ»' : 'Ouvre les mêmes chiffres pour l’autre loi — rien n’est enregistré avant « Enregistrer »' ?>"><i class="fas fa-copy"></i> <?= $r['regime'] === 'travail' ? ($lang === 'ar' ? 'انقل لقانون المعلمين' : 'Copier → enseignants') : ($lang === 'ar' ? 'انقل لقانون العمل' : 'Copier → Code du travail') ?></a><?php endif; ?>
-                            <a href="?edit=<?= $r['id'] ?><?= $ssVue !== '' ? '&vue=' . $ssVue : '' ?>#loiForm" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= $lang === 'ar' ? 'تعديل' : 'Modifier' ?></a>
-                            <a href="?delete=<?= $r['id'] ?><?= $ssVue !== '' ? '&vue=' . $ssVue : '' ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i> <?= $lang === 'ar' ? 'حذف' : 'Supprimer' ?></a>
+                            <a href="?edit=<?= $r['id'] ?><?= $ssVue !== '' ? '&vue=' . $ssVue : '' ?>#loiForm" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= biFA('Modifier', 'تعديل') ?></a>
+                            <a href="?delete=<?= $r['id'] ?><?= $ssVue !== '' ? '&vue=' . $ssVue : '' ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i> <?= biFA('Supprimer', 'حذف') ?></a>
                         </td>
                     </tr>
                 <?php endforeach; endif; ?>

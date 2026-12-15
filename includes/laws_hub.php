@@ -1,4 +1,5 @@
 <?php
+
 /**
  * 🏛️ القوانين بمكان واحد (12/12/2026 — بكلماته: «كل شي بقانون لازم ينكتب مرة وحدة بمكان واحد ومن هونيك ورايح بيطبق على كل واحد
  * بيتبع اي قانون» + «ما تنسى الفئة او الفئات اللي بيطبق عليها القانون وتاريخو» + «محل اقدر ارفعلك صفحة القوانين وانت طبقها اذا ما بدي
@@ -262,7 +263,7 @@ function lawsHubRows(PDO $db, string $lang, ?array $taxNow = null): array {
     $pct = fn($r) => $r ? nfc((float)$r['value'], 2, true) . '%' : '—';
 
     $tr = lawsHubTransportNow($db);
-    $rows[] = ['key' => 'transport', 'icon' => 'fa-bus', 'name' => $T('Indemnité de transport (par jour de présence)', 'تعويض النقل (عن كل يوم حضور)'),
+    $rows[] = ['key' => 'transport', 'icon' => 'fa-bus', 'name' => 'Indemnité de transport (par jour de présence)' . "\n" . 'تعويض النقل (عن كل يوم حضور)',
         'value' => formatLBP($tr['value']), 'since' => $tr['since'], 'who' => $T('Tous ceux qui ont un transport journalier', 'كلّ مَن له نقل يومي'),
         'note' => implode(' · ', array_map(fn($ck) => lawsHubCats()[$ck][$ar ? 1 : 0] . ': ' . formatLBP($tr['by_cat'][$ck]), array_keys(array_filter($tr['by_cat'], fn($v) => abs($v - $tr['value']) > 0.001))))
                 . ((array_filter($tr['by_cat'], fn($v) => abs($v - $tr['value']) > 0.001) && ($tr['next'] || $tr['schools_own'])) ? ' · ' : '')
@@ -274,39 +275,39 @@ function lawsHubRows(PDO $db, string $lang, ?array $taxNow = null): array {
     $faVal = []; $faSince = null; $faCats = [];
     foreach (['child' => $T('par enfant', 'للولد'), 'spouse' => $T('épouse', 'للزوجة')] as $k => $lbl)
         if ($fa[$k]) { $faVal[] = formatLBP($fa[$k]['value']) . ' ' . $lbl; $faSince = max((string)$faSince, $fa[$k]['since']); $faCats = array_merge($faCats, $fa[$k]['cats']); }
-    $rows[] = ['key' => 'family', 'icon' => 'fa-children', 'name' => $T('Allocations familiales (enfant / épouse)', 'التعويض العائلي (الولد / الزوجة)'),
+    $rows[] = ['key' => 'family', 'icon' => 'fa-children', 'name' => 'Allocations familiales (enfant / épouse)' . "\n" . 'التعويض العائلي (الولد / الزوجة)',
         'value' => $faVal ? implode(' · ', $faVal) : $T('Selon la fiche de chaque employé', 'حسب ملفّ كل موظف'), 'since' => $faSince,
         'who' => $faVal ? lawsHubCatsLabel(array_unique($faCats), $lang) : $T('Ceux qui y ont droit', 'مَن يطلع له تعويض'), 'note' => '', 'form' => 'family', 'link' => null];
 
     $u = familyDeductionUnits($today);
     try { $fdS = $db->prepare("SELECT MAX(effective_from) FROM family_tax_deductions WHERE effective_from <= ?"); $fdS->execute([$today]); $fdS = $fdS->fetchColumn() ?: null; } catch (Throwable $e) { $fdS = null; }
-    $rows[] = ['key' => 'deduction', 'icon' => 'fa-people-roof', 'name' => $T('Abattement familial (impôt sur le revenu)', 'التنزيل العائلي (ضريبة الدخل)'),
+    $rows[] = ['key' => 'deduction', 'icon' => 'fa-people-roof', 'name' => 'Abattement familial (impôt sur le revenu)' . "\n" . 'التنزيل العائلي (ضريبة الدخل)',
         'value' => formatLBP($u['personal']) . ' ' . $T('personnel', 'شخصي') . ' · ' . formatLBP($u['spouse']) . ' ' . $T('épouse', 'للزوجة') . ' · ' . formatLBP($u['child']) . ' ' . $T('par enfant', 'للولد'),
         'since' => $fdS, 'who' => $all, 'note' => $T('par an', 'بالسنة'), 'form' => null, 'link' => 'tax_brackets.php?vue=deduction'];
 
     $tb = $taxNow;   // الشطور تُقرأ بصفحتها (المصدر الواحد: لا قراءة للجدول هنا) وتُمرَّر جاهزة
-    $rows[] = ['key' => 'tax', 'icon' => 'fa-file-invoice-dollar', 'name' => $T('Impôt sur le revenu (tranches)', 'ضريبة الدخل (الشطور)'),
+    $rows[] = ['key' => 'tax', 'icon' => 'fa-file-invoice-dollar', 'name' => 'Impôt sur le revenu (tranches)' . "\n" . 'ضريبة الدخل (الشطور)',
         'value' => $tb ? (int)$tb['n'] . ' ' . $T('tranches', 'شطور') . ' · ' . nfc((float)$tb['lo'], 2, true) . '% → ' . nfc((float)$tb['hi'], 2, true) . '%' : '—',
         'since' => $tb['effective_from'] ?? null, 'who' => $all, 'note' => '', 'form' => null, 'link' => 'tax_brackets.php?vue=tax'];
 
     $ce = $rate('cnss_employee_rate'); $cr = $rate('cnss_employer_rate'); $fc = $rate('family_compensation_rate'); $es = $rate('end_of_service_rate');
-    $rows[] = ['key' => 'cnss', 'icon' => 'fa-shield-alt', 'name' => $T('Sécurité sociale (CNSS)', 'الضمان الاجتماعي'),
+    $rows[] = ['key' => 'cnss', 'icon' => 'fa-shield-alt', 'name' => 'Sécurité sociale (CNSS)' . "\n" . 'الضمان الاجتماعي',
         'value' => $T('Employé ', 'الموظف ') . $pct($ce) . ' · ' . $T('École ', 'المدرسة ') . $pct($cr) . ' · ' . $T('Alloc. fam. ', 'عائلي ') . $pct($fc) . ' · ' . $T('Fin de service ', 'نهاية خدمة ') . $pct($es),
         'since' => max(array_map(fn($r) => (string)($r['effective_from'] ?? ''), [$ce ?: [], $cr ?: [], $fc ?: [], $es ?: []])) ?: null,
         'who' => $T('Les inscrits à la CNSS', 'المسجَّلون بالضمان'), 'note' => '', 'form' => null, 'link' => 'rates_history.php?vue=cnss'];
 
     $oe = $rate('eoc_employee_rate'); $or = $rate('eoc_employer_rate');
-    $rows[] = ['key' => 'eoc', 'icon' => 'fa-building-columns', 'name' => $T('Caisse d’indemnités (enseignants)', 'صندوق التعويضات (المعلّمون)'),
+    $rows[] = ['key' => 'eoc', 'icon' => 'fa-building-columns', 'name' => 'Caisse d’indemnités (enseignants)' . "\n" . 'صندوق التعويضات (المعلّمون)',
         'value' => $T('Enseignant ', 'الأستاذ ') . $pct($oe) . ' · ' . $T('École ', 'المدرسة ') . $pct($or),
         'since' => max((string)($oe['effective_from'] ?? ''), (string)($or['effective_from'] ?? '')) ?: null, 'who' => $T('Titulaires', 'الملاك'), 'note' => '', 'form' => null, 'link' => 'rates_history.php?vue=eoc'];
 
     $mw = $rate('minimum_wage_lbp');
-    $rows[] = ['key' => 'minwage', 'icon' => 'fa-coins', 'name' => $T('Salaire minimum', 'الحدّ الأدنى للأجور'),
+    $rows[] = ['key' => 'minwage', 'icon' => 'fa-coins', 'name' => 'Salaire minimum' . "\n" . 'الحدّ الأدنى للأجور',
         'value' => $mw ? formatLBP($mw['value']) : '—', 'since' => $mw['effective_from'] ?? null, 'who' => $all, 'note' => '', 'form' => null, 'link' => 'rates_history.php?vue=minwage'];
 
     try { $sc = $db->prepare("SELECT name_ar, name_fr, effective_from FROM salary_scale_versions WHERE effective_from <= ? ORDER BY effective_from DESC LIMIT 1"); $sc->execute([$today]); $sc = $sc->fetch(PDO::FETCH_ASSOC) ?: null; }
     catch (Throwable $e) { $sc = null; }
-    $rows[] = ['key' => 'scale', 'icon' => 'fa-stairs', 'name' => $T('Grille des salaires (et grade par diplôme)', 'سلسلة الرواتب (والدرجة حسب الشهادة)'),
+    $rows[] = ['key' => 'scale', 'icon' => 'fa-stairs', 'name' => 'Grille des salaires (et grade par diplôme)' . "\n" . 'سلسلة الرواتب (والدرجة حسب الشهادة)',
         'value' => $sc ? (string)($ar ? ($sc['name_ar'] ?: $sc['name_fr']) : ($sc['name_fr'] ?: $sc['name_ar'])) : '—', 'since' => $sc['effective_from'] ?? null,
         'who' => $T('Titulaires', 'الملاك'), 'note' => '', 'form' => null, 'link' => 'salary_scales.php'];
 
@@ -348,9 +349,9 @@ function lawsHubRegimeBox(PDO $db, string $lang, string $key, ?array $taxNow = n
     try { foreach (lawsHubRows($db, $lang, $taxNow) as $r) if ($r['key'] === $key) $row = $r; } catch (Throwable $e) { return ''; }
     if (!$row) return '';
     $h = '<table class="lh-reg" id="lhRegBox" style="width:100%;border-collapse:collapse;margin:0 0 10px;border:1px solid #cbd5e1;border-radius:8px"><thead><tr>'
-       . '<th style="text-align:start;padding:6px 10px;font-size:12.5px;color:#475569;border-bottom:2px solid #e2e8f0">' . ($ar ? 'لأيّ قانون' : 'Quelle loi') . '</th>'
-       . '<th style="text-align:start;padding:6px 10px;font-size:12.5px;color:#475569;border-bottom:2px solid #e2e8f0">' . ($ar ? 'الساري اليوم' : 'En vigueur aujourd’hui') . '</th>'
-       . '<th style="text-align:start;padding:6px 10px;font-size:12.5px;color:#475569;border-bottom:2px solid #e2e8f0">' . ($ar ? 'من تاريخ' : 'Depuis') . '</th></tr></thead><tbody>';
+       . '<th style="text-align:start;padding:6px 10px;font-size:12.5px;color:#475569;border-bottom:2px solid #e2e8f0">' . biFA('Quelle loi', 'لأيّ قانون') . '</th>'
+       . '<th style="text-align:start;padding:6px 10px;font-size:12.5px;color:#475569;border-bottom:2px solid #e2e8f0">' . biFA('En vigueur aujourd’hui', 'الساري اليوم') . '</th>'
+       . '<th style="text-align:start;padding:6px 10px;font-size:12.5px;color:#475569;border-bottom:2px solid #e2e8f0">' . biFA('Depuis', 'من تاريخ') . '</th></tr></thead><tbody>';
     foreach ($row['lines'] as $l) {
         if ($l['value'] === '—' && $l['reg'] === 'commun') $l['value'] = $ar ? 'نفس الأرقام للقانونين' : 'Mêmes chiffres pour les deux lois';
         $h .= '<tr data-reg="' . e($l['reg']) . '"' . (!empty($l['off']) ? ' style="color:#94a3b8"' : '') . '><td style="padding:7px 10px;font-weight:700;border-bottom:1px solid #eef2f7">' . e($l['label']) . '</td>'

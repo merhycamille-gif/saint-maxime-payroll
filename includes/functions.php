@@ -1,4 +1,6 @@
 <?php
+/* 🌐 15/12/2026 «اتفقنا فرنسي عربي… ليش ما في عربي تحت Aperçu»: كل كبسة/عنوان/رأس عمود بصفحات القوانين = فرنسي فوق وعربي تحته */
+if (!function_exists('biFA')) { function biFA(string $fr, string $ar): string { return $fr . ' <span class="bi-ar" style="display:block;font-size:.88em;font-weight:600;line-height:1.25">' . $ar . '</span>'; } }
 /**
  * Helper Functions
  */
