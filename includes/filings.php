@@ -179,13 +179,13 @@ function filingsCnssLines(PDO $db, array $ids, int $year, array $months): array 
                 WHERE $where AND e.is_deleted = 0" . $yf . " AND ms.year = ? AND ms.month IN ($ms) AND ms.school_id IN ($in)");
             $st->execute(array_merge($yp, [$year])); return $st->fetch(PDO::FETCH_ASSOC) ?: [];
         };
-        $a = $run("COUNT(DISTINCT CASE WHEN (ms.cnss_amount_lbp+ms.school_cnss_8_lbp)>0 THEN ms.employee_id END) n, COALESCE(SUM(ms.cnss_amount_lbp + ms.school_cnss_8_lbp),0) c", "e.cnss_subject = 1");
+        $a = $run("COUNT(DISTINCT CASE WHEN (ms.cnss_amount_lbp+ms.school_cnss_8_lbp)>0 THEN ms.employee_id END) n, COALESCE(SUM(ms.cnss_amount_lbp + ms.school_cnss_8_lbp),0) c, " . cnssTravSumSql('ms.cnss_amount_lbp + ms.school_cnss_8_lbp') . " ct", "e.cnss_subject = 1"); $b1t = (int)($a['ct'] ?? 0);
         $t = $run("COUNT(DISTINCT CASE WHEN ms.school_end_of_service_8_5_lbp>0 THEN ms.employee_id END) n, COALESCE(SUM(ms.school_end_of_service_8_5_lbp),0) c", empTypeAtSql('e.') . " = 'employe'");
         $f = $run("COUNT(DISTINCT CASE WHEN ms.school_family_comp_6_lbp>0 THEN ms.employee_id END) n, COALESCE(SUM(ms.school_family_comp_6_lbp),0) c", empTypeAtSql('e.') . " = 'employe'");
         $q = $run("COALESCE(SUM(ms.family_allowance_lbp),0) c", "1 = 1" . cnssFamilyPaidTypeSql('e.'));
         $v = ['n1' => (int)($a['n'] ?? 0), 'b1' => (int)($a['c'] ?? 0), 'n2' => (int)($t['n'] ?? 0), 'b2' => (int)($t['c'] ?? 0), 'n3' => (int)($f['n'] ?? 0), 'b3' => (int)($f['c'] ?? 0), 'fp' => (int)($q['c'] ?? 0)];
     }
-    $w1 = $v['b1'] ? (int)round($v['b1'] / cnssTotalFrac($m0, $year)) : 0;
+    $w1 = cnssWageFromContrib($v['b1'], $b1t ?? 0, 'tot', $m0, $year);   // ⚖️ 15/12/2026: كل قانون على نسبته (متل بعض ⇒ كما كان)
     $w2 = $v['b2'] ? (int)round($v['b2'] / rateFrac('end_of_service_rate', $m0, $year, 8.5)) : 0;
     $w3 = $v['b3'] ? (int)round($v['b3'] / rateFrac('family_compensation_rate', $m0, $year, 6)) : 0;
     return [

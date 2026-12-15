@@ -34,6 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $keys = array_keys(ratedParams());
             $key = $_POST['param_key'] ?? '';
             if (!in_array($key, $keys, true)) throw new Exception('قيمة غير صالحة');
+            // ⚖️ 15/12/2026 (المرحلة 3): نسبتا المرض والأمومة لكل قانون سطره — قانون العمل / قانون المعلمين. سطر جديد = لقانون واحد؛ السطر القديم (بلا قانون) للاثنين.
+            $reg = (string)($_POST['reg'] ?? ''); if (!in_array($reg, cnssRegimes(), true) || !in_array($key, cnssRegKeys(), true)) $reg = '';
+            if (in_array($key, cnssRegKeys(), true) && $reg === '' && (int)($_POST['id'] ?? 0) <= 0) throw new Exception('اختَر لأيّ قانون: قانون العمل أو قانون المعلمين / Choisissez la loi : Code du travail ou Loi des enseignants');
+            $keyDb = $reg !== '' ? $key . '@' . $reg : $key;
             $value = rhNum($_POST['value'] ?? '');
             if ($value === null) throw new Exception('القيمة مطلوبة');
             $from = $_POST['effective_from'] ?: null;
@@ -45,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $id = (int)($_POST['id'] ?? 0);
             if ($id > 0) {
                 msaLookupFlush(); $db->prepare("UPDATE rate_history SET param_key=?, value=?, effective_from=?, effective_to=?, notes=? WHERE id=?")
-                   ->execute([$key, $value, $from, $to, $notes, $id]);
+                   ->execute([$keyDb, $value, $from, $to, $notes, $id]);
             } else {
                 // ⏪ (13/12/2026 «نسب الضمان متل ما اتفقنا… بس يطلع قانون منحط تاريخ وتاريخ تطبيقو» + «واللي قبلو بيضل متل ما هو»): قيمة جديدة بتاريخ ماضٍ
                 //    تدخل الحساب من شهر كتابتها، وتاريخها يُحفَظ «تاريخ تطبيق» ⇒ الأشهر التي مرّت لا يُعاد حسابها وفرقها بصفحة المفعول الرجعي.
@@ -53,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $issued = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_POST['issued_on'] ?? '')) ? $_POST['issued_on'] : null;
                 if ($applyFrom && $to && $to < $engFrom) throw new Exception('تاريخ النهاية قبل اليوم — قيمة لفترة مرّت كلّها لا تُضاف هنا / Période entièrement passée');
                 msaLookupFlush(); $db->prepare("INSERT INTO rate_history (param_key, value, effective_from, effective_to, notes, apply_from, issued_on) VALUES (?,?,?,?,?,?,?)")
-                   ->execute([$key, $value, $engFrom, $to, $notes, $applyFrom, $issued]);
+                   ->execute([$keyDb, $value, $engFrom, $to, $notes, $applyFrom, $issued]);
                 $newId = (int)$db->lastInsertId(); $retroNote = $applyFrom ? ' — ⏪ التطبيق من ' . substr($applyFrom, 5, 2) . '/' . substr($applyFrom, 0, 4) . ': الأشهر اللي مرقت ما تغيّرت، فرقها بصفحة المفعول الرجعي' : '';
                 $from = $engFrom;
             }
@@ -86,10 +90,28 @@ if (isset($_GET['edit'])) {
     $stmt->execute([(int)$_GET['edit']]);
     $editRow = $stmt->fetch() ?: null;
 }
+// ⚖️ «انقل»: نفس أرقام سطر قانون تنفتح للقانون الآخر — لا يُحفَظ شيء قبل كبسة الحفظ
+$rhCopy = null;
+if (!$editRow && isset($_GET['copy'])) {
+    $stmt = $db->prepare("SELECT * FROM rate_history WHERE id = ?"); $stmt->execute([(int)$_GET['copy']]); $rhCopy = $stmt->fetch() ?: null;
+    if ($rhCopy && strpos((string)$rhCopy['param_key'], '@') === false) $rhCopy = null;
+}
+$rhSplitKey = function ($k) { $p = explode('@', (string)$k, 2); return [$p[0], (isset($p[1]) && in_array($p[1], cnssRegimes(), true)) ? $p[1] : '']; };
+$rhFormReg = '';
+if ($editRow) { [$editRow['param_key'], $rhFormReg] = $rhSplitKey($editRow['param_key']); }
+elseif ($rhCopy) { [$rhCopy['param_key'], $rhFormReg] = $rhSplitKey($rhCopy['param_key']); $rhFormReg = $rhFormReg === 'travail' ? 'enseignants' : 'travail'; }
+$rhPre = $editRow ?: $rhCopy;   // ما تتعبّى به الخانات
+$rhRegLbl = ['travail' => ['Code du travail (employés)', 'قانون العمل (الموظفون)'], 'enseignants' => ['Loi des enseignants (titulaires + contractuels)', 'قانون المعلمين (ملاك + متعاقد)']];
 
 $rows = $db->query("SELECT * FROM rate_history ORDER BY param_key, effective_from DESC, id DESC")->fetchAll();
 $byKey = [];
-foreach ($rows as $r) $byKey[$r['param_key']][] = $r;
+foreach ($rows as $r) { [$bk, $rg] = $rhSplitKey($r['param_key']); $r['reg'] = $rg; $byKey[$bk][] = $r; }
+// سطور نسبة لقانون: المشتركة (بلا قانون) + سطور هذا القانون ('' = الكلّ)، الأحدث أوّلاً
+$rhRowsFor = function (string $key, string $reg) use ($byKey) {
+    $l = array_values(array_filter($byKey[$key] ?? [], fn($r) => $reg === '' || $r['reg'] === '' || $r['reg'] === $reg));
+    usort($l, fn($a, $b) => [$b['effective_from'], $b['reg'] !== '', $b['id']] <=> [$a['effective_from'], $a['reg'] !== '', $a['id']]);
+    return $l;
+};
 
 // عرض القيمة بشكل لطيف (ليرة بلا كسور، نسبة مختصرة)
 function fmtRate($key, $val) {
@@ -116,7 +138,7 @@ include __DIR__ . '/../includes/header.php';
     <a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= e(BASE_URL . 'pages/rates_history.php?new=1' . ($rhVue !== '' ? '&vue=' . $rhVue : '')) ?>#loiForm"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد' : 'Nouveau' ?></a>
     <?php if ($rhVue === 'cnss' || $rhVue === 'eoc'): ?><a class="btn btn-primary btn-sm" href="<?= e(BASE_URL . 'pages/social_security.php?vue=' . $rhVue) ?>"><i class="fas fa-sliders"></i> <?= $lang === 'ar' ? 'الحدود (السقف والحدّ الأدنى)' : 'Plafonds et minimums' ?></a><?php endif; ?>
 </div>
-<div class="card" id="loiForm"<?= ($editRow || !empty($_GET['new'])) ? '' : ' hidden' ?>>
+<div class="card" id="loiForm"<?= ($editRow || $rhCopy || !empty($_GET['new'])) ? '' : ' hidden' ?>>
     <div class="card-header"><h3>
         <span dir="ltr"><i class="fas fa-<?= $editRow ? 'pen' : 'plus' ?>"></i> <?= $editRow ? 'Modifier une valeur' : 'Nouvelle valeur' ?></span>
         <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= $editRow ? 'تعديل قيمة' : 'جديد — قيمة' ?></div>
@@ -130,7 +152,7 @@ include __DIR__ . '/../includes/header.php';
                     <label class="form-label">Valeur / القيمة</label>
                     <select name="param_key" class="form-select" required>
                         <?php foreach (($editRow && !isset($rhParams[$editRow['param_key']]) ? ratedParams() : $rhParams) as $key => $info): ?>
-                            <option value="<?= $key ?>" <?= ($editRow && $editRow['param_key'] === $key) ? 'selected' : '' ?>>
+                            <option value="<?= $key ?>" <?= ($rhPre && $rhPre['param_key'] === $key) ? 'selected' : '' ?>>
                                 <?= e($info['ar']) ?> — <?= e($info['fr']) ?>
                             </option>
                         <?php endforeach; ?>
@@ -138,19 +160,30 @@ include __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="form-group">
                     <label class="form-label">Montant / المقدار</label>
-                    <input type="number" name="value" class="form-control" step="0.0001" value="<?= e($editRow['value'] ?? '') ?>" required>
+                    <input type="number" name="value" class="form-control" step="0.0001" value="<?= e($rhPre['value'] ?? '') ?>" required>
                 </div>
                 <div class="form-group">
                     <label class="form-label">Du / من تاريخ</label>
-                    <input type="date" name="effective_from" class="form-control" value="<?= e($editRow['effective_from'] ?? date('Y-m-d')) ?>" required>
+                    <input type="date" name="effective_from" class="form-control" value="<?= e(($rhCopy ? (($rhCopy['apply_from'] ?? '') ?: $rhCopy['effective_from']) : null) ?? $editRow['effective_from'] ?? date('Y-m-d')) ?>" required>
                 </div>
                 <?= lawAutoToNote() ?>
             </div>
+            <?php /* ⚖️ 15/12/2026: لأيّ قانون (نسبتا المرض والأمومة فقط) — تظهر وتُطلَب لحالها حسب القيمة المختارة */ ?>
+            <div class="form-group" id="rhRegPick" data-keys="<?= e(implode(',', cnssRegKeys())) ?>" style="padding:10px 14px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc" hidden>
+                <label class="form-label"><?= $lang === 'ar' ? 'لأيّ قانون' : 'Quelle loi' ?></label>
+                <div style="display:flex;gap:18px;flex-wrap:wrap">
+                    <?php foreach ($rhRegLbl as $rk => $rl): ?><label style="font-weight:700"><input type="radio" name="reg" value="<?= $rk ?>" <?= $rhFormReg === $rk ? 'checked' : '' ?>> <?= e($rl[$lang === 'ar' ? 1 : 0]) ?></label><?php endforeach; ?>
+                    <?php if ($editRow && $rhFormReg === ''): ?><label style="font-weight:700"><input type="radio" name="reg" value="" checked> <?= $lang === 'ar' ? 'للقانونين (سطر قديم مشترك)' : 'Les deux lois (ancienne ligne commune)' ?></label><?php endif; ?>
+                </div>
+                <?php if ($rhCopy): ?><div style="margin-top:6px;color:#0369a1;font-weight:600"><i class="fas fa-copy"></i> <?= $lang === 'ar' ? 'منقول: نفس الأرقام للقانون التاني — ما بينحفظ شي قبل كبسة «حفظ».' : 'Copié : mêmes chiffres pour l’autre loi — rien n’est enregistré avant « Enregistrer ».' ?></div><?php endif; ?>
+            </div>
+            <script>(function () { var b = document.getElementById('rhRegPick'), s = document.querySelector('#loiForm select[name=param_key]'); if (!b || !s) return; var ks = b.getAttribute('data-keys').split(',');
+                function up() { var on = ks.indexOf(s.value) >= 0; b.hidden = !on; b.querySelectorAll('input[name=reg]').forEach(function (r) { r.disabled = !on; r.required = on; }); } s.addEventListener('change', up); up(); })();</script>
             <?php if (!$editRow): ?>
             <div class="form-row cols-4" id="rhLaw">
                 <div class="form-group">
                     <label class="form-label">Date de parution / تاريخ الصدور <small>(اختياري)</small></label>
-                    <input type="date" name="issued_on" class="form-control" value="">
+                    <input type="date" name="issued_on" class="form-control" value="<?= e($rhCopy['issued_on'] ?? '') ?>">
                 </div>
                 <div class="form-group" style="grid-column:span 3;align-self:end">
                     <div style="padding:10px 14px;border-radius:12px;background:#fef9c3;border:1px solid #fde047;font-weight:600">
@@ -163,7 +196,7 @@ include __DIR__ . '/../includes/header.php';
             <div class="form-row cols-2">
                 <div class="form-group" style="flex:2">
                     <label class="form-label">Note / ملاحظة</label>
-                    <input type="text" name="notes" class="form-control" value="<?= e($editRow['notes'] ?? '') ?>" placeholder="<?= $lang==='ar'?'مثال: مرسوم رقم ... بتاريخ ...':'ex: décret n° ...' ?>">
+                    <input type="text" name="notes" class="form-control" value="<?= e($rhPre['notes'] ?? '') ?>" placeholder="<?= $lang==='ar'?'مثال: مرسوم رقم ... بتاريخ ...':'ex: décret n° ...' ?>">
                 </div>
                 <div class="form-group">
                     <label class="form-label">&nbsp;</label>
@@ -175,8 +208,12 @@ include __DIR__ . '/../includes/header.php';
     </div>
 </div>
 
-<?php foreach ($rhParams as $key => $info): ?>
-<div class="card">
+<?php /* ⚖️ 15/12/2026 (المرحلة 3): الضمان بسطرين — قانون العمل (3 فروع) ثمّ قانون المعلمين (المرض والأمومة فقط). باقي الصفحات كما هي. */
+$rhGroups = $rhVue === 'cnss' ? [['travail', $rhParams], ['enseignants', array_intersect_key($rhParams, array_flip(cnssRegKeys()))]] : [['', $rhParams]];
+foreach ($rhGroups as [$rhReg, $rhGp]): ?>
+<?php if ($rhReg !== ''): ?><h3 class="rh-reg-title" id="rhReg-<?= $rhReg ?>" style="margin:18px 0 8px;padding:8px 14px;border-radius:10px;background:var(--primary);color:#fff"><i class="fas fa-scale-balanced"></i> <?= e($rhRegLbl[$rhReg][$lang === 'ar' ? 1 : 0]) ?><?php if ($rhReg === 'enseignants'): ?> <small style="font-weight:400;opacity:.9">— <?= $lang === 'ar' ? 'فرع واحد: المرض والأمومة' : 'une seule branche : maladie-maternité' ?></small><?php endif; ?></h3><?php endif; ?>
+<?php foreach ($rhGp as $key => $info): $rhList = $rhRowsFor($key, $rhReg); ?>
+<div class="card" data-rh-reg="<?= e($rhReg) ?>" data-rh-key="<?= e($key) ?>">
     <div class="card-header"><h3>
         <span dir="ltr"><i class="fas fa-percent"></i> <?= e($info['fr']) ?></span>
         <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= e($info['ar']) ?></div>
@@ -185,16 +222,17 @@ include __DIR__ . '/../includes/header.php';
         <table class="table">
             <thead><tr><th>Du / من</th><th>Au / إلى</th><th>Valeur / القيمة</th><th>Note / ملاحظة</th><th>Action / إجراء</th></tr></thead>
             <tbody>
-                <?php if (empty($byKey[$key])): ?>
+                <?php if (empty($rhList)): ?>
                     <tr><td colspan="5" class="text-muted">—</td></tr>
-                <?php else: $nx = lawNextFromMap(array_column($byKey[$key], 'effective_from')); foreach ($byKey[$key] as $r): ?>
+                <?php else: $nx = lawNextFromMap(array_column($rhList, 'effective_from')); foreach ($rhList as $r): ?>
                     <tr>
-                        <td><?= formatDate($r['effective_from']) ?></td>
+                        <td><?= formatDate($r['effective_from']) ?><?php if (in_array($key, cnssRegKeys(), true)): ?><br><small class="rh-reg-badge" style="color:#64748b"><?= e($r['reg'] === '' ? ($lang === 'ar' ? 'للقانونين' : 'les deux lois') : $rhRegLbl[$r['reg']][$lang === 'ar' ? 1 : 0]) ?></small><?php endif; ?></td>
                         <td class="law-to"><?= lawAutoToCell($r['effective_to'], $nx[(string)$r['effective_from']] ?? null) ?></td>
                         <td><strong><?= fmtRate($key, $r['value']) ?></strong></td>
                         <td><small><?= e($r['notes']) ?></small>
                             <?php if (!empty($r['apply_from']) && $r['apply_from'] < $r['effective_from']): ?><br><a class="rh-retro" href="<?= e(BASE_URL . 'pages/law_retro.php?law=rt:' . (int)$r['id']) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($r['apply_from'], 5, 2) . '/' . substr($r['apply_from'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?></td>
                         <td style="white-space:nowrap">
+                            <?php if ($r['reg'] !== ''): ?><a href="?copy=<?= $r['id'] ?><?= $rhVue !== '' ? '&vue=' . $rhVue : '' ?>#loiForm" class="btn btn-sm btn-info rh-copier" title="<?= $lang === 'ar' ? 'بتنفتح نفس الأرقام للقانون التاني — ما بينحفظ شي قبل كبسة «حفظ»' : 'Ouvre les mêmes chiffres pour l’autre loi — rien n’est enregistré avant « Enregistrer »' ?>"><i class="fas fa-copy"></i> <?= $r['reg'] === 'travail' ? ($lang === 'ar' ? 'انقل لقانون المعلمين' : 'Copier → enseignants') : ($lang === 'ar' ? 'انقل لقانون العمل' : 'Copier → Code du travail') ?></a><?php endif; ?>
                             <a href="?edit=<?= $r['id'] ?><?= $rhVue !== '' ? '&vue=' . $rhVue : '' ?>#loiForm" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= $lang === 'ar' ? 'تعديل' : 'Modifier' ?></a>
                             <a href="?delete=<?= $r['id'] ?><?= $rhVue !== '' ? '&vue=' . $rhVue : '' ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i> <?= $lang === 'ar' ? 'حذف' : 'Supprimer' ?></a>
                         </td>
@@ -204,7 +242,7 @@ include __DIR__ . '/../includes/header.php';
         </table>
     </div>
 </div>
-<?php endforeach; ?>
+<?php endforeach; endforeach; ?>
 
 <?php if ($editRow): /* ✏️ 14/12/2026: كبسة «تعديل» بالسطر هي الإذن ⇒ الخانات تنفتح للكتابة دغري (نفس آلية القفل form-lock، بلا كبسة ثانية) */ ?>
 <script>window.addEventListener('load', function () { var b = document.querySelector('#loiForm .lockedit-bar .btn-warning'); if (b) b.click(); });</script>

@@ -67,6 +67,9 @@ function lawRetroLaws(PDO $db): array {
             $out['rt:' . (int)$v['id']] = ['key' => 'rt:' . (int)$v['id'], 'type' => 'rate', 'apply' => $ap, 'engine' => $en, 'issued' => $v['issued_on'] ? substr((string)$v['issued_on'], 0, 7) : '',
                 'months' => lawRetroMonths($ap, $en), 'pkey' => (string)$v['param_key'], 'value' => (float)$v['value'], 'force' => ['msa_rate_force' => [(string)$v['param_key'] => (float)$v['value']]],
                 'name_ar' => ratedParamLabel($v['param_key'], 'ar') . ' ⇐ ' . $val, 'name_fr' => ratedParamLabel($v['param_key'], 'fr') . ' ⇒ ' . $val];
+            if (strpos((string)$v['param_key'], '@') !== false) { [$bk, $rg] = explode('@', (string)$v['param_key'], 2);   // ⚖️ سطر قانون واحد (عمل / معلمين)
+                $out['rt:' . (int)$v['id']]['name_ar'] = ratedParamLabel($bk, 'ar') . ' — ' . ($rg === 'enseignants' ? 'قانون المعلمين' : 'قانون العمل') . ' ⇐ ' . $val;
+                $out['rt:' . (int)$v['id']]['name_fr'] = ratedParamLabel($bk, 'fr') . ' — ' . ($rg === 'enseignants' ? 'Loi des enseignants' : 'Code du travail') . ' ⇒ ' . $val; }
         }
     } catch (Throwable $e) {}
     try {   // 🧱 حدّ ضمان (سقف/حدّ أدنى لفرع) بتاريخ تطبيق قبل شهر دخوله الحساب (صفحة «حدود الضمان»)
@@ -76,7 +79,7 @@ function lawRetroLaws(PDO $db): array {
             $val = $v['max_salary_lbp'] !== null ? formatLBP($v['max_salary_lbp']) : '—'; if ($v['min_salary_lbp'] !== null) $val .= ' / ' . formatLBP($v['min_salary_lbp']);
             $out['cb:' . (int)$v['id']] = ['key' => 'cb:' . (int)$v['id'], 'type' => 'ceil', 'apply' => $ap, 'engine' => $en, 'issued' => $v['issued_on'] ? substr((string)$v['issued_on'], 0, 7) : '',
                 'months' => lawRetroMonths($ap, $en), 'force' => ['msa_cnss_bracket_force' => [(string)$v['branch'] => $v]],
-                'name_ar' => 'حدّ الضمان — ' . ($brs[$v['branch']]['ar'] ?? $v['branch']) . ' ⇐ ' . $val, 'name_fr' => 'Plafond CNSS — ' . ($brs[$v['branch']]['fr'] ?? $v['branch']) . ' ⇒ ' . $val];
+                'name_ar' => 'حدّ الضمان — ' . ($brs[$v['branch']]['ar'] ?? $v['branch']) . (empty($v['regime']) ? '' : ' — ' . ($v['regime'] === 'enseignants' ? 'قانون المعلمين' : 'قانون العمل')) . ' ⇐ ' . $val, 'name_fr' => 'Plafond CNSS — ' . ($brs[$v['branch']]['fr'] ?? $v['branch']) . (empty($v['regime']) ? '' : ' — ' . ($v['regime'] === 'enseignants' ? 'Loi des enseignants' : 'Code du travail')) . ' ⇒ ' . $val];
         }
     } catch (Throwable $e) {}
     try {   // 🧾 قانون ضريبة (شطور و/أو تنزيل عائلي) بتاريخ تطبيق قبل شهر دخوله الحساب — المعاينة = جدول القانون كما بتاريخ دخوله
@@ -333,6 +336,7 @@ function lawRetroCnss190(array $rows, $ym): array {   // $ym: شهر أو لائ
         if (empty($r['d']) || !in_array($r['ym'], $yms, true)) continue;
         $v = [1 => (int)($r['d']['cnss'] ?? 0) + (int)($r['d']['s_cnss'] ?? 0), 2 => (int)($r['d']['s_eos'] ?? 0), 3 => (int)($r['d']['s_fam'] ?? 0)];
         foreach ($v as $k => $x) if ($x !== 0) { $o['c' . $k] += $x; $e[$k][$r['emp_id']] = 1; }
+        if (($r['type'] ?? '') === 'employe') $o['c1t'] = ($o['c1t'] ?? 0) + $v[1];   // ⚖️ حصّة قانون العمل من فرع المرض (cnssWageFromContrib)
     }
     foreach ($e as $k => $ids) $o['n' . $k] = count($ids);
     return $o;

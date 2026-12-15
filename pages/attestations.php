@@ -899,8 +899,8 @@ if (!$emp):
             $basePlusEch = (float)($emp['contract_salary_lbp'] ?? 0);
         }
         $net=$basePlusEch; $netUsd=0;
-        $cnssBaseEst=clampCnssBase($basePlusEch, 'maladie_maternite'); // ⚖️ 26/11/2026 «طبّق القانون»: التقدير أيضاً بسقف الضمان (فرع المرض والأمومة) كما المحرّك
-        $cnssAmt=round($cnssBaseEst*rateFrac('cnss_employee_rate', null, null, 3)); $schoolCnss=round($cnssBaseEst*rateFrac('cnss_employer_rate', null, null, 8));
+        $attReg = cnssRegimeOfType($emp['employee_type'] ?? ''); $cnssBaseEst=clampCnssBase($basePlusEch, 'maladie_maternite', null, null, $attReg); // ⚖️ 26/11/2026 «طبّق القانون»: التقدير أيضاً بسقف الضمان (فرع المرض والأمومة) كما المحرّك
+        $cnssAmt=round($cnssBaseEst*rateFracReg('cnss_employee_rate', $attReg, null, null, 3)); $schoolCnss=round($cnssBaseEst*rateFracReg('cnss_employer_rate', $attReg, null, null, 8));
         $salPeriodAr=currentSchoolYear(); $salPeriodLat=$salPeriodAr;
     }
     $yAr=$yFr=$yEn='';

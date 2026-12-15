@@ -332,7 +332,7 @@ if ($form === 'cnss_contrib_monthly') {
     [$yf, $yp] = yearEmploymentFilter($periodSY, 'e.');
     $params = array_merge($yp, [$year, $month]);
     $q1 = $db->prepare("SELECT COUNT(DISTINCT CASE WHEN (ms.cnss_amount_lbp+ms.school_cnss_8_lbp)>0 THEN ms.employee_id END) n,
-            COALESCE(SUM(ms.cnss_amount_lbp + ms.school_cnss_8_lbp),0) c
+            COALESCE(SUM(ms.cnss_amount_lbp + ms.school_cnss_8_lbp),0) c, " . cnssTravSumSql('ms.cnss_amount_lbp + ms.school_cnss_8_lbp') . " ct
         FROM monthly_salaries ms JOIN employees e ON e.id=ms.employee_id
         WHERE e.cnss_subject=1 AND e.is_deleted=0" . $yf . " AND ms.year=? AND ms.month=? AND " . schoolScopeWhere('ms.school_id'));
     $q1->execute($params); $a = $q1->fetch();
@@ -351,7 +351,7 @@ if ($form === 'cnss_contrib_monthly') {
         WHERE e.is_deleted=0" . cnssFamilyPaidTypeSql('e.') . $yf . " AND ms.year=? AND ms.month=? AND " . schoolScopeWhere('ms.school_id'));
     $q3->execute($params); $fpaid = (int)$q3->fetchColumn();
 
-    $c1 = (int)$a['c']; $n1 = (int)$a['n']; $w1 = $c1 ? (int)round($c1 / cnssTotalFrac($month, $year)) : 0;
+    $c1 = (int)$a['c']; $n1 = (int)$a['n']; $w1 = cnssWageFromContrib($c1, (int)($a['ct'] ?? 0), 'tot', $month, $year);   /* ⚖️ 15/12/2026: كل قانون على نسبته */
     $c2 = (int)$t['c']; $n2 = (int)$t['n']; $w2 = $c2 ? (int)round($c2 / rateFrac('end_of_service_rate', $month, $year, 8.5)) : 0;
     $c3 = (int)$fam['c']; $n3 = (int)$fam['n']; $w3 = $c3 ? (int)round($c3 / rateFrac('family_compensation_rate', $month, $year, 6)) : 0;
     // ⏪🧾 (12/12/2026 «ورقة جديدة لنفس الشهر») التصريح التكميلي: نفس الورقة ونفس النطاق، والأرقام = فرق هذا الشهر بسبب القانون (&retro=sc:<id>) —
@@ -371,7 +371,7 @@ if ($form === 'cnss_contrib_monthly') {
         foreach ($rMs as $rM) {   // الأجور المصرَّحة = الاشتراك ÷ نسبة **ذلك الشهر**، شهراً شهراً
             $rm1 = lawRetroCnss190($rRows, $rM); $rmM = (int)substr($rM, 5, 2); $rmY = (int)substr($rM, 0, 4);
             if (!$rWg) continue;
-            if ($rm1['c1']) $w1 += (int)round($rm1['c1'] / cnssTotalFrac($rmM, $rmY));
+            if ($rm1['c1']) $w1 += cnssWageFromContrib($rm1['c1'], (int)($rm1['c1t'] ?? 0), 'tot', $rmM, $rmY);
             if ($rm1['c2']) $w2 += (int)round($rm1['c2'] / rateFrac('end_of_service_rate', $rmM, $rmY, 8.5));
             if ($rm1['c3']) $w3 += (int)round($rm1['c3'] / rateFrac('family_compensation_rate', $rmM, $rmY, 6));
         }
