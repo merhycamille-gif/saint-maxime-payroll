@@ -6460,11 +6460,12 @@ function cnssTaswiyaData($db, int $fy, array $schoolIds): array {
         WHERE e.is_deleted = 0 AND ms.year = " . (int)$fy . " AND ms.school_id IN ($in)
           AND (ms.cnss_amount_lbp + ms.school_cnss_8_lbp + ms.school_family_comp_6_lbp + ms.school_end_of_service_8_5_lbp) > 0
           AND (ms.base_plus_echelon_lbp > 0 OR ms.net_salary_lbp > 0 OR ms.total_due_lbp > 0)");
-    $persons = []; $monthly = [];
+    $persons = []; $monthly = []; $malTrav = 0;   // ⚖️ أساس المرض لموظفي قانون العمل (للتسوية حين تختلف نسبة القانونين)
     for ($m = 1; $m <= 12; $m++) $monthly[$m] = ['fin' => 0, 'fam' => 0, 'mal' => 0];
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $m = (int)$r['m'];
-        $malFrac = cnssTotalFrac($m, $fy);
+        $rgT = cnssRegimeOfType($r['employee_type'] ?? '');   // ⚖️ 15/12/2026: كل شخص على نسبة وسقف قانونه (نفس الرقم ما دام القانونان متل بعض)
+        $malFrac = cnssTotalFracReg($rgT, $m, $fy);
         $bmal = $malFrac > 0 ? (int)round(((float)$r['cn'] + (float)$r['c8']) / $malFrac) : 0;
         $ff = rateFrac('family_compensation_rate', $m, $fy, 6);
         $bfam = $ff > 0 ? (int)round((float)$r['f6'] / $ff) : 0;
@@ -6474,7 +6475,7 @@ function cnssTaswiyaData($db, int $fy, array $schoolIds): array {
         // (تنبيه المستخدم 2026-08-26): كل شهر يُسقَف بسقف فرعه الساري بتاريخه (جدول حدود
         // الضمان المؤرّخ) حتى لو كان المخزّن قد حُسب قبل إدخال السقف — فالمجموع السنوي
         // = مجموع الأشهر المسقوفة شهراً بشهر لا سقفاً واحداً ×12.
-        $bmal = (int)clampCnssBase($bmal, 'maladie_maternite', $m, $fy);
+        $bmal = (int)clampCnssBase($bmal, 'maladie_maternite', $m, $fy, $rgT);
         $bfam = (int)clampCnssBase($bfam, 'allocations_familiales', $m, $fy);
         $bfin = (int)clampCnssBase($bfin, 'fin_de_service', $m, $fy);
         $nssfDigits = preg_replace('/[^0-9]/', '', arabicDigitsFr($r['nssf_number'] ?? ''));
@@ -6493,7 +6494,7 @@ function cnssTaswiyaData($db, int $fy, array $schoolIds): array {
         // 🚪 تاريخ ترك الضمان الفعلي = الأبكر بين «ترك الضمان» و«الترك من الكل» (2026-09-18)
         if (($l = $r['left_cnss'] ?? null) && $l !== '9999-12-31' && substr($l, 0, 4) === (string)$fy && (!$p['left'] || $l > $p['left'])) $p['left'] = $l;
         if ($bmal + $bfam + $bfin > 0) $p['monthsSet'][$m] = 1;
-        $p['N'] += $bmal; $p['O'] += $bfin; $p['Q'] += $bfam;
+        $p['N'] += $bmal; $p['O'] += $bfin; $p['Q'] += $bfam; if ($rgT === 'travail') $malTrav += $bmal;
         $monthly[$m]['mal'] += $bmal; $monthly[$m]['fam'] += $bfam; $monthly[$m]['fin'] += $bfin;
         unset($p);
     }
@@ -6528,6 +6529,7 @@ function cnssTaswiyaData($db, int $fy, array $schoolIds): array {
         foreach (['N', 'O', 'P', 'Q', 'R'] as $k) $tot[$k] += $p[$k];
     }
     foreach ($monthly as $mm) { $tot['aFin'] += $mm['fin']; $tot['aFam'] += $mm['fam']; $tot['aMal'] += $mm['mal']; }
+    $tot['malTrav'] = $malTrav;
     return ['persons' => $persons, 'monthly' => $monthly, 'totals' => $tot];
 }
 
@@ -8963,7 +8965,9 @@ function contribPct(string $key, $month = null, $year = null, ?string $sy = null
     if ($sy !== null && $sy !== '' && ($month === null || $year === null)) [$month, $year] = syRateMonth($sy);
     $v = (float)getRateAsOf($key, $month ? (int)$month : null, $year ? (int)$year : null, $def[$key]);
     if ($v <= 0) return '';
-    return rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+    $fmt = fn($x) => rtrim(rtrim(number_format($x, 2, '.', ''), '0'), '.');
+    if (in_array($key, cnssRegKeys(), true)) { $v2 = (float)getRateAsOfReg($key, 'enseignants', $month ? (int)$month : null, $year ? (int)$year : null, $def[$key]); if ($v2 > 0 && abs($v2 - $v) > 1e-9) return $fmt($v) . ' / ' . $fmt($v2); }   // ⚖️ قانون العمل / قانون المعلمين
+    return $fmt($v);
 }
 /** السطر الثاني تحت عنوان العمود: <br><small class="rate-head">3 %</small> — بالتقارير؛ $tag='span' للبطاقة السنوية (بنفس خطّها) */
 function contribHead(string $key, $month = null, $year = null, ?string $sy = null, string $tag = 'small'): string {
@@ -9483,18 +9487,32 @@ function cnssBranchLabel($branch, $lang = 'fr') {
  * يختار أحدث صف effective_from ≤ التاريخ وضمن نطاق effective_to (أو مفتوح).
  */
 /** 🚀 ذاكرة الطلب (GET فقط — msaLookupOn): حدود الضمان المؤرّخة */
-function getCnssBracket($branch, $month = null, $year = null) {
+function getCnssBracket($branch, $month = null, $year = null, string $reg = '') {
+    $reg = cnssRegNorm($reg);   // ⚖️ 15/12/2026: بلا قانون = قانون العمل (كل القراءات القديمة كما هي)
     // ⏪ معاينة المفعول الرجعي لقانون سقف (lawRetroForceCalc): سقف مفروض مؤقّتاً — لا يُحفَظ ولا يدخل الذاكرة المؤقّتة
-    if (isset($GLOBALS['msa_cnss_bracket_force'][$branch])) return $GLOBALS['msa_cnss_bracket_force'][$branch];
-    if (!msaLookupOn()) return getCnssBracket__raw($branch, $month, $year);
-    $m = &msaLookupMemo(); $k = 'cb|' . $branch . '|' . ($month === null ? date('n') : (int)$month) . '|' . ($year === null ? date('Y') : (int)$year);
-    if (!array_key_exists($k, $m)) $m[$k] = getCnssBracket__raw($branch, $month, $year);
+    if (isset($GLOBALS['msa_cnss_bracket_force'][$branch]) && (empty($GLOBALS['msa_cnss_bracket_force'][$branch]['regime']) || $GLOBALS['msa_cnss_bracket_force'][$branch]['regime'] === $reg)) return $GLOBALS['msa_cnss_bracket_force'][$branch];
+    if (!msaLookupOn()) return getCnssBracket__raw($branch, $month, $year, $reg);
+    $m = &msaLookupMemo(); $k = 'cb|' . $branch . '|' . ($month === null ? date('n') : (int)$month) . '|' . ($year === null ? date('Y') : (int)$year) . '|' . $reg;
+    if (!array_key_exists($k, $m)) $m[$k] = getCnssBracket__raw($branch, $month, $year, $reg);
     return $m[$k];
 }
 function getCnssBracket__raw($branch, $month = null, $year = null) {
+    $reg = cnssRegNorm((string)(func_num_args() > 3 ? func_get_arg(3) : ''));
     if ($month === null) $month = (int)date('n');
     if ($year === null)  $year  = (int)date('Y');
     $asOf = sprintf('%04d-%02d-01', $year, $month);
+    if (cnssRegReady()) {
+        // ⚖️ سطر مشترك (regime NULL) أو سطر هذا القانون: الأحدث تاريخاً يسري، وبنفس التاريخ سطر القانون يغلب. بلا سطور خاصّة = الاستعلام القديم بالحرف.
+        $stmt = getDB()->prepare(
+            "SELECT * FROM cnss_brackets
+             WHERE branch = ? AND effective_from <= ?
+               AND (effective_to IS NULL OR effective_to >= ?) AND (regime IS NULL OR regime = ?)
+             ORDER BY effective_from DESC, (regime IS NOT NULL) DESC, id DESC LIMIT 1"
+        );
+        $stmt->execute([$branch, $asOf, $asOf, $reg]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
     $stmt = getDB()->prepare(
         "SELECT * FROM cnss_brackets
          WHERE branch = ? AND effective_from <= ?
@@ -9505,13 +9523,85 @@ function getCnssBracket__raw($branch, $month = null, $year = null) {
     $row = $stmt->fetch();
     return $row ?: null;
 }
+/**
+ * ⚖️ 15/12/2026 («اذا كمان الضمان حطيتو مستقل يعني سطر تاني ويكون في منقول متل بعضهن» + «وعندي خيار غيرو اذا بدي» ⇒ «صح»):
+ * الضمان بسطرين — قانون العمل (الموظفون: 3 فروع) وقانون المعلمين (ملاك + متعاقد: المرض والأمومة فقط).
+ * المشترك بينهما فرع المرض والأمومة: نسبة الموظف، نسبة المدرسة، والسقف. السطر القديم (بلا قانون) مشترك للاثنين؛ سطر جديد لقانون = له وحده.
+ * القاعدة المتّفق عليها للنقل نفسها: الأحدث تاريخاً يسري، وبنفس التاريخ سطر القانون يغلب. بلا سطور خاصّة ⇒ كل رقم كما كان بالمليم.
+ * التخزين: rate_history.param_key = «المفتاح@القانون» · cnss_brackets.regime. القراءة بلا قانون = قانون العمل.
+ */
+function cnssRegimes(): array { return ['travail', 'enseignants']; }
+function cnssRegNorm(string $reg): string { return $reg === 'enseignants' ? 'enseignants' : 'travail'; }
+/** قانون الموظف من فئته: موظف = قانون العمل · ملاك/متعاقد = قانون المعلمين */
+function cnssRegimeOfType(?string $type): string { return ((string)$type === 'employe') ? 'travail' : 'enseignants'; }
+/** النِّسَب التي لها سطر لكل قانون (فرع المرض والأمومة) */
+function cnssRegKeys(): array { return ['cnss_employee_rate', 'cnss_employer_rate']; }
+/** عمود القانون بجدول السقوف موجود؟ (تركيب ذاتي مرّة؛ إن تعذّر ⇒ القراءة القديمة كما هي) */
+function cnssRegReady(): bool {
+    static $ok = null; if ($ok !== null) return $ok;
+    try { $db = getDB();
+          if ((bool)$db->query("SHOW COLUMNS FROM cnss_brackets LIKE 'regime'")->fetch()) return $ok = true;
+          if ($db->inTransaction()) return false;   // 🔴 لا DDL داخل معاملة (commit ضمني): القراءة القديمة الآن، والتركيب بأوّل نداء خارج معاملة
+          $db->exec("ALTER TABLE cnss_brackets ADD COLUMN regime VARCHAR(12) NULL COMMENT 'NULL = للقانونين · travail · enseignants'");
+          $ok = (bool)$db->query("SHOW COLUMNS FROM cnss_brackets LIKE 'regime'")->fetch(); } catch (Throwable $e) { $ok = false; }
+    return $ok;
+}
+/** النسبة السارية لقانون (نِسَب المرض والأمومة فقط؛ غيرها = getRateAsOf) */
+function getRateAsOfReg($key, string $reg, $month = null, $year = null, $default = null) {
+    if (!in_array($key, cnssRegKeys(), true)) return getRateAsOf($key, $month, $year, $default);
+    $reg = cnssRegNorm($reg);
+    if (isset($GLOBALS['msa_rate_force'][$key . '@' . $reg])) return (float)$GLOBALS['msa_rate_force'][$key . '@' . $reg];
+    if (isset($GLOBALS['msa_rate_force'][$key])) return (float)$GLOBALS['msa_rate_force'][$key];
+    if (!msaLookupOn()) return getRateAsOfReg__raw($key, $reg, $month, $year, $default);
+    $m = &msaLookupMemo(); $k = 'rr|' . $key . '|' . $reg . '|' . ($month === null ? date('n') : (int)$month) . '|' . ($year === null ? date('Y') : (int)$year) . '|' . var_export($default, true);
+    if (!array_key_exists($k, $m)) $m[$k] = getRateAsOfReg__raw($key, $reg, $month, $year, $default);
+    return $m[$k];
+}
+function getRateAsOfReg__raw($key, string $reg, $month = null, $year = null, $default = null) {
+    if ($month === null) $month = (int)date('n');
+    if ($year === null)  $year  = (int)date('Y');
+    $asOf = sprintf('%04d-%02d-01', $year, $month);
+    $stmt = getDB()->prepare(
+        "SELECT value FROM rate_history
+         WHERE param_key IN (?, ?) AND effective_from <= ?
+           AND (effective_to IS NULL OR effective_to >= ?)
+         ORDER BY effective_from DESC, (param_key = ?) DESC, id DESC LIMIT 1"
+    );
+    $stmt->execute([$key, $key . '@' . $reg, $asOf, $asOf, $key . '@' . $reg]);
+    $v = $stmt->fetchColumn();
+    if ($v !== false && $v !== null) return (float)$v;
+    $fallback = getSetting($key, '');
+    if ($fallback !== '') return (float)$fallback;
+    return (float)$default;
+}
+function rateFracReg($key, string $reg, $month = null, $year = null, $default = 0) { return ((float)getRateAsOfReg($key, $reg, $month, $year, $default)) / 100.0; }
+function cnssTotalFracReg(string $reg, $month = null, $year = null) { return rateFracReg('cnss_employee_rate', $reg, $month, $year, 3) + rateFracReg('cnss_employer_rate', $reg, $month, $year, 8); }
+/** هل نسبة المرض والأمومة تختلف بين القانونين بهذا الشهر؟ (لا ⇒ كل ورقة رسمية تُحسب كما كانت بالحرف) */
+function cnssRegSplit($month = null, $year = null): bool {
+    foreach (cnssRegKeys() as $k) if (abs((float)getRateAsOfReg($k, 'travail', $month, $year, 0) - (float)getRateAsOfReg($k, 'enseignants', $month, $year, 0)) > 1e-9) return true;
+    return false;
+}
+/**
+ * 🏛️ الأجر المصرَّح = الاشتراك ÷ النسبة (أوراق الضمان). $kind: 'emp' = ÷ نسبة الموظف · 'tot' = ÷ (الموظف + المدرسة).
+ * النسبة واحدة للقانونين (الحال العادي) ⇒ نفس الحساب القديم بالحرف على المجموع. مختلفة ⇒ كل قانون على نسبته: $travPart = حصّة موظفي قانون العمل من $total.
+ */
+function cnssWageFromContrib($total, $travPart, string $kind, $month = null, $year = null): int {
+    $total = (float)$total; $travPart = (float)$travPart;
+    $f = fn(string $reg) => $kind === 'tot' ? cnssTotalFracReg($reg, $month, $year) : rateFracReg('cnss_employee_rate', $reg, $month, $year, 3);
+    if (!cnssRegSplit($month, $year)) { $fr = $f('travail'); return ($total && $fr > 0) ? (int)round($total / $fr) : 0; }
+    $ft = $f('travail'); $fe = $f('enseignants'); $ens = $total - $travPart;
+    return (($travPart && $ft > 0) ? (int)round($travPart / $ft) : 0) + (($ens && $fe > 0) ? (int)round($ens / $fe) : 0);
+}
+/** عمود SQL: حصّة موظفي قانون العمل من مجموع (لـcnssWageFromContrib) */
+function cnssTravSumSqlMs(string $expr): string { return "COALESCE(SUM(CASE WHEN (SELECT " . empTypeAtSql('e9.') . " FROM employees e9 WHERE e9.id = ms.employee_id) = 'employe' THEN $expr ELSE 0 END),0)"; }   // لاستعلام بلا JOIN على الموظفين
+function cnssTravSumSql(string $expr, string $alias = 'e.'): string { return "COALESCE(SUM(CASE WHEN " . empTypeAtSql($alias) . " = 'employe' THEN $expr ELSE 0 END),0)"; }
 
 /**
  * يطبّق الحد الأقصى (السقف) لفرع على أجر خاضع. إن لم يوجد سقف يرجع القيمة كما هي.
  * لا يوجد حد أدنى (لا أحد يُدفع أقل من الحد الأدنى للأجور أصلاً).
  */
-function clampCnssBase($base, $branch, $month = null, $year = null) {
-    $b = getCnssBracket($branch, $month, $year);
+function clampCnssBase($base, $branch, $month = null, $year = null, string $reg = '') {
+    $b = getCnssBracket($branch, $month, $year, $reg);
     if (!$b) return $base;
     if ($b['max_salary_lbp'] !== null && $base > (float)$b['max_salary_lbp']) {
         $base = (float)$b['max_salary_lbp'];
@@ -9559,6 +9649,7 @@ function getRateAsOf($key, $month = null, $year = null, $default = null) {
     return $m[$k];
 }
 function getRateAsOf__raw($key, $month = null, $year = null, $default = null) {
+    if (in_array($key, ['cnss_employee_rate', 'cnss_employer_rate'], true)) return getRateAsOfReg__raw($key, 'travail', $month, $year, $default);   // ⚖️ 15/12/2026: نسبة المرض والأمومة بلا قانون = سطر قانون العمل (بلا سطور خاصّة = كما كانت)
     if ($month === null) $month = (int)date('n');
     if ($year === null)  $year  = (int)date('Y');
     $asOf = sprintf('%04d-%02d-01', $year, $month);
@@ -9600,11 +9691,11 @@ function syncCurrentRatesToSettings() {
     foreach (array_keys(ratedParams()) as $key) {
         $stmt = getDB()->prepare(
             "SELECT value FROM rate_history
-             WHERE param_key = ? AND effective_from <= CURDATE()
+             WHERE param_key IN (?, ?) AND effective_from <= CURDATE()
                AND (effective_to IS NULL OR effective_to >= CURDATE())
-             ORDER BY effective_from DESC, id DESC LIMIT 1"
+             ORDER BY effective_from DESC, (param_key = ?) DESC, id DESC LIMIT 1"
         );
-        $stmt->execute([$key]);
+        $stmt->execute([$key, $key . '@travail', $key . '@travail']);   // ⚖️ 15/12/2026: الحالي = سطر قانون العمل (كما getRateAsOf)
         $v = $stmt->fetchColumn();
         if ($v !== false && $v !== null) {
             // أرقام الليرة بلا كسور؛ النِّسَب نحافظ على شكلها

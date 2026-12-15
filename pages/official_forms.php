@@ -570,7 +570,7 @@ if (in_array($form, $imageForms)) {
         $w = (int)($tg['taxable'] ?? 0);
         // اشتراكات الضمان من الأعمدة المخزّنة لكل فرع (لا من وعاء الضريبة × النسبة):
         // وعاء الضمان يُشتقّ من اشتراك المرض ٣٪ (يخضع له الجميع) فيبقى متّسقاً مع الحد الأقصى.
-        $bSql = "SELECT COUNT(DISTINCT employee_id) n, SUM(cnss_amount_lbp) m3, SUM(school_cnss_8_lbp) m8,
+        $bSql = "SELECT COUNT(DISTINCT employee_id) n, SUM(cnss_amount_lbp) m3, " . cnssTravSumSqlMs('cnss_amount_lbp') . " m3t, SUM(school_cnss_8_lbp) m8,
                     SUM(school_end_of_service_8_5_lbp) eos, SUM(school_family_comp_6_lbp) fam6
                  FROM monthly_salaries ms WHERE ";
         if ($form === 'cnss_contrib_monthly') {
@@ -583,7 +583,7 @@ if (in_array($form, $imageForms)) {
         $bb = $bq->fetch();
         $cnM = (int)($bb['m3'] ?? 0) + (int)($bb['m8'] ?? 0);
         $cnE = (int)($bb['eos'] ?? 0); $cnF = (int)($bb['fam6'] ?? 0);
-        if ((int)($bb['m3'] ?? 0)) $w = (int)round($bb['m3'] / rateFrac('cnss_employee_rate', $month, $year, 3));
+        if ((int)($bb['m3'] ?? 0)) $w = cnssWageFromContrib((int)$bb['m3'], (int)($bb['m3t'] ?? 0), 'emp', $month, $year);   // ⚖️ 15/12/2026: كل قانون على نسبته
         if ($form === 'cnss_contrib_monthly') $tg['n'] = $bb['n'] ?? 0;
         $data['count']      = (string)(int)($tg['n'] ?? 0);
         $data['gross']      = formatLBP((int)($tg['gross'] ?? 0), false);
@@ -602,10 +602,10 @@ if (in_array($form, $imageForms)) {
     if ($form === 'cnss_annual') {
         // أجور كل شهر تحت الفروع الثلاثة (المرض/العائلية/نهاية الخدمة)
         // وعاء الضمان لكل شهر = يُشتقّ من اشتراك المرض ٣٪ المخزّن (لا من وعاء الضريبة)
-        $mq = $db->prepare("SELECT month, SUM(cnss_amount_lbp) m3 FROM monthly_salaries ms
+        $mq = $db->prepare("SELECT month, SUM(cnss_amount_lbp) m3, " . cnssTravSumSqlMs('cnss_amount_lbp') . " m3t FROM monthly_salaries ms
                             WHERE ms.school_year=? AND " . schoolScopeWhere('ms.school_id') . $ofEmpFilterMs . " GROUP BY month");
         $mq->execute([$schoolYear]);
-        $bym = []; foreach ($mq->fetchAll() as $r) $bym[(int)$r['month']] = (int)$r['m3'] ? (int)round($r['m3']/rateFrac('cnss_employee_rate', (int)$r['month'], $year, 3)) : 0;
+        $bym = []; foreach ($mq->fetchAll() as $r) $bym[(int)$r['month']] = cnssWageFromContrib((int)$r['m3'], (int)($r['m3t'] ?? 0), 'emp', (int)$r['month'], $year);
         $ys = 24.8; $dy = 1.72; $cols = [17, 28.5, 40];
         foreach ([1,2,3,4,5,6,7,8,9,10,11,12] as $i => $mn) {
             if (empty($bym[$mn])) continue;
@@ -1236,7 +1236,7 @@ elseif ($form === 'cnss_employ' || $form === 'cnss_terminate'):
     // الاشتراكات من الأعمدة المخزّنة لكل فرع (لا من وعاء الضريبة): المرض ٣٪+٨٪، نهاية الخدمة ٨.٥٪،
     // التعويضات العائلية ٦٪. وعاء كل شهر يُشتقّ من اشتراك المرض ٣٪ (المرض يخضع له الجميع).
     $mq = $db->prepare("SELECT ms.month,
-                            SUM(ms.cnss_amount_lbp) m3, SUM(ms.school_cnss_8_lbp) m8,
+                            SUM(ms.cnss_amount_lbp) m3, " . cnssTravSumSql('ms.cnss_amount_lbp') . " m3t, SUM(ms.school_cnss_8_lbp) m8,
                             SUM(ms.school_end_of_service_8_5_lbp) eos, SUM(ms.school_family_comp_6_lbp) fam6,
                             SUM(ms.extra_lbp+ms.prime_fixe_lbp) ex, SUM(ms.aide_complementaire_lbp) ai,
                             SUM(" . extraWageUsdSql('ms.') . ") ex_usd, SUM(FLOOR(ms.aide_complementaire_lbp/NULLIF(ms.exchange_rate,0))) ai_usd
@@ -1246,7 +1246,7 @@ elseif ($form === 'cnss_employ' || $form === 'cnss_terminate'):
     $mq->execute(array_merge($yp, [$schoolYear]));
     $byMonth = []; $brM = ['m3'=>0,'m8'=>0,'eos'=>0,'fam6'=>0,'ex'=>0,'ai'=>0,'ex_usd'=>0.0,'ai_usd'=>0.0];
     foreach ($mq->fetchAll() as $r) {
-        $byMonth[(int)$r['month']] = (int)$r['m3'] ? (int)round($r['m3']/rateFrac('cnss_employee_rate', (int)$r['month'], $year, 3)) : 0;
+        $byMonth[(int)$r['month']] = cnssWageFromContrib((int)$r['m3'], (int)($r['m3t'] ?? 0), 'emp', (int)$r['month'], $year);   // ⚖️ 15/12/2026: كل قانون على نسبته
         $brM['m3']+=(int)$r['m3']; $brM['m8']+=(int)$r['m8']; $brM['eos']+=(int)$r['eos']; $brM['fam6']+=(int)$r['fam6'];
         $brM['ex']+=(int)$r['ex']; $brM['ai']+=(int)$r['ai']; $brM['ex_usd']+=(float)$r['ex_usd']; $brM['ai_usd']+=(float)$r['ai_usd'];
     }
@@ -2309,6 +2309,7 @@ elseif ($form === 'tax_r4'): // بيان معلومات من الأجير إلى
                 $rFin = rateFrac('end_of_service_rate', 12, $tsFy, 8.5);
                 $rFam = rateFrac('family_compensation_rate', 12, $tsFy, 6);
                 $rMal = cnssTotalFrac(12, $tsFy);
+                if (cnssRegSplit(12, $tsFy) && $T['R'] > 0) $rMal = (($T['malTrav'] ?? 0) * cnssTotalFracReg('travail', 12, $tsFy) + ($T['R'] - ($T['malTrav'] ?? 0)) * cnssTotalFracReg('enseignants', 12, $tsFy)) / $T['R'];   // ⚖️ نسبتان مختلفتان: النسبة موزونة بأجور كل قانون
                 $cFin = (int)round($dFin * $rFin); $cFam = (int)round($dFam * $rFam); $cMal = (int)round($dMal * $rMal); ?>
             <tr><td>أجور التسوية (الفرق)</td>
                 <td class="num"><?= formatLBP($dFin, false) ?></td>
@@ -2350,7 +2351,7 @@ elseif ($form === 'tax_r4'): // بيان معلومات من الأجير إلى
     [$yf, $yp] = yearEmploymentFilter($periodSY, 'e.');
     $params = array_merge($yp, [$year], $months);
     $q1 = $db->prepare("SELECT COUNT(DISTINCT CASE WHEN (ms.cnss_amount_lbp+ms.school_cnss_8_lbp)>0 THEN ms.employee_id END) n,
-            COALESCE(SUM(ms.cnss_amount_lbp + ms.school_cnss_8_lbp),0) c
+            COALESCE(SUM(ms.cnss_amount_lbp + ms.school_cnss_8_lbp),0) c, " . cnssTravSumSql('ms.cnss_amount_lbp + ms.school_cnss_8_lbp') . " ct
         FROM monthly_salaries ms JOIN employees e ON e.id=ms.employee_id
         WHERE e.cnss_subject=1 AND e.is_deleted=0" . $yf . $ofEmpFilter . " AND ms.year=? AND ms.month IN ($ph) AND " . schoolScopeWhere('ms.school_id'));
     $q1->execute($params); $a = $q1->fetch();
@@ -2369,7 +2370,7 @@ elseif ($form === 'tax_r4'): // بيان معلومات من الأجير إلى
         WHERE e.is_deleted=0" . cnssFamilyPaidTypeSql('e.') . $yf . $ofEmpFilter . " AND ms.year=? AND ms.month IN ($ph) AND " . schoolScopeWhere('ms.school_id'));
     $q3->execute($params); $fpaid = (int)$q3->fetchColumn();
     // الاشتراك المخزّن لكل فرع، والأجور = الاشتراك ÷ المعدل (الأساس الفعلي بعد الحد الأقصى)
-    $c1=(int)$a['c']; $n1=(int)$a['n']; $w1=$c1 ? (int)round($c1/cnssTotalFrac($month, $year)) : 0;
+    $c1=(int)$a['c']; $n1=(int)$a['n']; $w1=cnssWageFromContrib($c1, (int)($a['ct'] ?? 0), 'tot', $month, $year);   /* ⚖️ 15/12/2026: كل قانون على نسبته */
     $c2=(int)$t['c']; $n2=(int)$t['n']; $w2=$c2 ? (int)round($c2/rateFrac('end_of_service_rate', $month, $year, 8.5)) : 0;
     $c3=(int)$fam['c']; $n3=(int)$fam['n']; $w3=$c3 ? (int)round($c3/rateFrac('family_compensation_rate', $month, $year, 6)) : 0;
     $total=$c1+$c2+$c3; $net=$total-$fpaid;
@@ -3083,7 +3084,7 @@ elseif ($form === 'payment_list'):
             $m8    = (int)$r['school_cnss_8_lbp'];
             // مجموع الرواتب ضمن الحد الأقصى = وعاء الضمان الفعلي الذي احتُسب عليه الاشتراك
             // (يُشتقّ من الاشتراك المخزّن ٣٪ فيبقى متّسقاً مع باقي الأعمدة حتى عند تطبيق السقف).
-            $capped= $m3 ? (int)round($m3 / rateFrac('cnss_employee_rate', $month, $year, 3)) : (int)$r['taxable_base_lbp'];
+            $capped= $m3 ? (int)round($m3 / rateFracReg('cnss_employee_rate', cnssRegimeOfType($type), $month, $year, 3)) : (int)$r['taxable_base_lbp'];   // ⚖️ 15/12/2026: نسبة قانون صاحب السطر
             $mtot  = $m3 + $m8;
             $eos   = (int)$r['school_end_of_service_8_5_lbp'];
             $fam6  = (int)$r['school_family_comp_6_lbp'];
