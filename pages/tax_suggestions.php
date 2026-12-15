@@ -61,6 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && canEdit()) {
         // 👔 «الزوج يعمل نعم/كلا» (2026-09-06): نعم ⇒ تسقط زيادة الزوج حكماً
         $v = ((string)($_POST['val'] ?? '') === '1') ? 1 : 0;
         msaLookupFlush(); $db->prepare("UPDATE employees SET spouse_works = ?, spouse_works_confirmed = 1 WHERE id = ?")->execute([$v, $empId]);   // 🤝 11/12/2026: الكبسة = جواب مأكَّد
+        familyAllowanceLawFollow($db, $empId, (string)($_SESSION['username'] ?? ''));   // ⚖️🔁 15/12/2026: تأكّدت الخانة ⇒ القانون العائلي الساري يطبَّق له لحاله
         $recalcFrom($empId);
         $_SESSION['flash_success'] = 'الزوج/الزوجة يعمل: ' . ($v ? 'نعم ✓ (تسقط زيادة الزوج)' : 'كلا ✗') . ' — انحفظ بملفه وأُعيد الاحتساب / Enregistré et recalculé.';
     } elseif ($act === 'spouse_start' && $empOk) {

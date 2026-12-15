@@ -38,6 +38,7 @@ function lawsHubEnsure(): void {
             undone_by VARCHAR(100) NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         if (!msaHasCol($db, 'law_changes', 'apply_from')) $db->exec("ALTER TABLE law_changes ADD COLUMN apply_from DATE NULL COMMENT 'تاريخ التطبيق — قبل from_month = مفعول رجعي', ADD COLUMN issued_on DATE NULL COMMENT 'تاريخ الصدور'");
+        if (!msaHasCol($db, 'law_changes', 'law_date')) $db->exec("ALTER TABLE law_changes ADD COLUMN law_date DATE NULL COMMENT 'تاريخ التطبيق كما كُتب (يوم/شهر/سنة)'");
     } catch (Throwable $e) {}
 }
 
@@ -45,10 +46,45 @@ function lawsHubEnsure(): void {
 function lawsHubCats(): array {
     return ['employe' => ['Employés', 'الموظفون'], 'titulaire' => ['Titulaires', 'الملاك'], 'contractuel' => ['Contractuels', 'المتعاقدون']];
 }
+/**
+ * ⚖️ 15/12/2026 «بدك تفصل قانون العمل عن قانون المعلمين… دايما فئة قانون العمل اللي هي للموظفين لحالها سطر وقانون المعلمين لحالها سطر
+ * لان اوقات كتير بتكون القوانين مختلفة» + «وبكل القوانين»: القانونان اللذان يُكتب لهما كل قانون — قانون العمل = الموظفون، قانون المعلمين = الملاك + المتعاقدون.
+ * التخزين كما كان (فئات): لا جدول جديد ولا مسار حساب جديد.
+ */
+function lawsHubRegimes(): array {
+    return ['travail' => ['fr' => 'Code du travail (employés)', 'ar' => 'قانون العمل (الموظفون)', 'cats' => ['employe']],
+            'enseignants' => ['fr' => 'Loi des enseignants (titulaires + contractuels)', 'ar' => 'قانون المعلمين (ملاك + متعاقد)', 'cats' => ['titulaire', 'contractuel']]];
+}
+/** فئات القانون المختار ('' أو غير معروف = []) */
+function lawsHubRegimeCats(string $reg): array { return lawsHubRegimes()[$reg]['cats'] ?? []; }
+/** القانون الذي تطابقه هذه الفئات بالضبط ('' = الكلّ أو خليط قديم) */
+function lawsHubRegimeOf(array $cats): string {
+    $cats = array_values(array_intersect(array_keys(lawsHubCats()), $cats)); sort($cats);
+    foreach (lawsHubRegimes() as $k => $r) { $c = $r['cats']; sort($c); if ($c === $cats) return $k; }
+    return '';
+}
+/** هل سطر بهذه الفئات يسري على هذا القانون؟ ([] = الكلّ) */
+function lawsHubCoversRegime(array $cats, string $reg): bool { return !$cats || (bool)array_intersect($cats, lawsHubRegimeCats($reg)); }
+/** تاريخ قانون كما يُكتب (يوم/شهر/سنة — 15/12/2026 «دايما حط يوم شهر سنة مش شهر لحالو»): يقبل YYYY-MM-DD أو YYYY-MM القديمة؛ يرجع تاريخاً كاملاً أو '' */
+function lawsHubDate(string $v): string {
+    $v = trim($v);
+    if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]) && (int)$m[1] >= 1990 && (int)$m[1] <= 2100) return $v;
+    if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $v)) return $v . '-01';
+    return '';
+}
+/** الشهر الذي يدخل منه القانون الراتب: تاريخ بأوّل الشهر = شهره؛ بعد أوّل الشهر = الشهر التالي (نفس قاعدة النِّسَب والسقوف والشطور: الساري بأوّل الشهر). */
+function lawsHubDateYm(string $date): string {
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $m)) return '';
+    $y = (int)$m[1]; $mo = (int)$m[2];
+    if ((int)$m[3] > 1) { if (++$mo > 12) { $mo = 1; $y++; } }
+    return sprintf('%04d-%02d', $y, $mo);
+}
+function lawsHubDmy(?string $d): string { $d = (string)$d; return preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $d, $m) ? $m[3] . '/' . $m[2] . '/' . $m[1] : (preg_match('/^(\d{4})-(\d{2})$/', $d, $m) ? '01/' . $m[2] . '/' . $m[1] : '—'); }
 function lawsHubCatsLabel(array $cats, string $lang): string {
     $all = lawsHubCats(); $cats = array_values(array_intersect(array_keys($all), $cats));
     if (!$cats) return '—';
     if (count($cats) === count($all)) return $lang === 'ar' ? 'الكلّ' : 'Tous';
+    if (($rg = lawsHubRegimeOf($cats)) !== '') return lawsHubRegimes()[$rg][$lang === 'ar' ? 'ar' : 'fr'];
     return implode($lang === 'ar' ? ' + ' : ' + ', array_map(fn($c) => $all[$c][$lang === 'ar' ? 1 : 0], $cats));
 }
 
@@ -113,7 +149,7 @@ function lawsHubTransportSave(PDO $db, string $sy, array $vals, string $cat = ''
 }
 
 /** اعتماد قانون نقل جديد: يكتب سطر الشهر بالجدول العامّ عبر transportRatesSave (نفس مسار صفحة النظام) ⇒ الأشهر غير المدفوعة فقط تُعاد. */
-function lawsHubTransportApply(PDO $db, string $fromYm, float $amount, string $who, ?int $paperId = null, ?string $issuedYm = null, array $cats = []): array {
+function lawsHubTransportApply(PDO $db, string $fromYm, float $amount, string $who, ?int $paperId = null, ?string $issuedYm = null, array $cats = [], ?string $lawDate = null): array {
     lawsHubEnsure();
     $applyYm = $fromYm; $fromYm = lawEngineFromYm($fromYm);   // 📅 الأشهر التي مرّت لا تُعاد كتابتها — فرقها بصفحة المفعول الرجعي
     $cats = lawsHubTransportCats($cats);
@@ -130,9 +166,9 @@ function lawsHubTransportApply(PDO $db, string $fromYm, float $amount, string $w
         foreach (['changed', 'paid', 'locked', 'people'] as $k) $res['res'][$k] += (int)($r1['res'][$k] ?? 0);
         if ($ck === '') $prev = $pv; else $prevCat[$ck] = $pv;
     }
-    $db->prepare("INSERT INTO law_changes (kind, from_month, new_json, prev_json, paper_id, created_by, created_at, apply_from, issued_on) VALUES ('transport', ?, ?, ?, ?, ?, NOW(), ?, ?)")
+    $db->prepare("INSERT INTO law_changes (kind, from_month, new_json, prev_json, paper_id, created_by, created_at, apply_from, issued_on, law_date) VALUES ('transport', ?, ?, ?, ?, ?, NOW(), ?, ?, ?)")
        ->execute([$fromYm . '-01', json_encode(['amount' => round($amount), 'sy' => $sy, 'cats' => $cats, 'res' => $res['res'] ?? null]), json_encode(['sy' => $sy, 'vals' => $prev] + ($cats ? ['cat_vals' => $prevCat] : [])), $paperId, $who,
-                  $applyYm . '-01', preg_match('/^\d{4}-\d{2}$/', (string)$issuedYm) ? $issuedYm . '-01' : null]);
+                  $applyYm . '-01', lawsHubDate((string)$issuedYm) ?: null, lawsHubDate((string)$lawDate) ?: null]);
     return [true, $res];
 }
 
@@ -180,7 +216,8 @@ function lawsHubTransportHistory(PDO $db): array {
     try { $rs = $db->query("SELECT * FROM law_changes WHERE kind = 'transport' AND undone_at IS NULL ORDER BY COALESCE(apply_from, from_month), id")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { $rs = []; }
     foreach ($rs as $c) { $nj = json_decode((string)$c['new_json'], true) ?: [];
         $out[] = ['id' => (int)$c['id'], 'amount' => (float)($nj['amount'] ?? 0), 'cats' => lawsHubTransportCats((array)($nj['cats'] ?? [])),
-                  'from' => substr((string)(($c['apply_from'] ?? '') ?: $c['from_month']), 0, 7), 'issued' => substr((string)($c['issued_on'] ?? ''), 0, 7), 'to' => null]; }
+                  'from' => substr((string)(($c['apply_from'] ?? '') ?: $c['from_month']), 0, 7), 'issued' => substr((string)($c['issued_on'] ?? ''), 0, 7), 'to' => null,
+                  'from_d' => substr((string)((($c['law_date'] ?? '') ?: ($c['apply_from'] ?? '')) ?: $c['from_month']), 0, 10), 'issued_d' => substr((string)($c['issued_on'] ?? ''), 0, 10)]; }
     return lawsHubHistoryTo($out);
 }
 function lawsHubFamilyHistory(PDO $db): array {
@@ -190,7 +227,8 @@ function lawsHubFamilyHistory(PDO $db): array {
         $k = []; if ($d['child_lbp'] !== null) $k[] = 'child'; if ($d['spouse_lbp'] !== null) $k[] = 'spouse';
         $ds[] = ['id' => (int)$d['id'], 'child' => $d['child_lbp'] !== null ? (int)$d['child_lbp'] : null, 'spouse' => $d['spouse_lbp'] !== null ? (int)$d['spouse_lbp'] : null,
                  'cats' => array_values(array_filter(explode(',', (string)$d['cats']))), 'kinds' => $k, 'from' => substr((string)(($d['apply_from'] ?? '') ?: $d['from_month']), 0, 7),
-                 'issued' => substr((string)($d['issued_on'] ?? ''), 0, 7), 'n' => (int)$d['n_emps'], 'scope' => (string)$d['scope_label'], 'to' => null]; }
+                 'issued' => substr((string)($d['issued_on'] ?? ''), 0, 7), 'n' => (int)$d['n_emps'], 'scope' => (string)$d['scope_label'], 'to' => null,
+                 'from_d' => substr((string)((($d['law_date'] ?? '') ?: ($d['apply_from'] ?? '')) ?: $d['from_month']), 0, 10), 'issued_d' => substr((string)($d['issued_on'] ?? ''), 0, 10)]; }
     usort($ds, fn($x, $y) => [$x['from'], $x['id']] <=> [$y['from'], $y['id']]);
     return lawsHubHistoryTo(array_merge($out, $ds));
 }
