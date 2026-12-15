@@ -8203,15 +8203,9 @@ $cDec('one-source', strpos($fnDec, 'saveFamilyAllowanceChanges($db, $id, array_v
 $sgDec = fn() => md5(json_encode($db->query("SELECT COUNT(*), COALESCE(SUM(amount_lbp),0), COALESCE(MAX(id),0) FROM family_allowance_changes")->fetch(PDO::FETCH_NUM)) . json_encode($db->query("SELECT COUNT(*), COALESCE(MAX(id),0) FROM family_allowance_decisions")->fetch(PDO::FETCH_NUM)) . $db->query("SELECT COALESCE(SUM(family_allowance_force),0) FROM employees")->fetchColumn());
 $s0Dec = $sgDec();
 $plDec = familyAllowanceDecisionPlan($db, '2027-01', 1234567, 765432, ['titulaire', 'employe']);
-$emDec = []; foreach ($db->query("SELECT id, social_status, COALESCE(spouse_works,0) spouse_works, COALESCE(spouse_works_confirmed,0) spouse_works_confirmed, COALESCE(number_of_children,0) number_of_children FROM employees")->fetchAll(PDO::FETCH_ASSOC) as $rDec) $emDec[(int)$rDec['id']] = $rDec;
 $badDec = 0; foreach ($plDec as $kDec => $pDec) {
     if ($pDec['type'] === 'enseignant_contractuel') $badDec++;                                                    // فئة غير مختارة لا تدخل
-    // ⚖️ 15/12/2026 «اذا انا حاطط قانون لازم القانون يطبق» + «اذا مش ماكد ما منحط»: بلا تعويض سارٍ يدخل فقط إن كان ملفّه يستحقّ —
-    //    أولاد: عدد > 0 · زوجة: متزوّج + زوجه لا يعمل + الخانة مأكَّدة. غير المأكَّد = 'nc' ولا يتغيّر مبلغه.
-    $eDec = $emDec[$pDec['id']] ?? null;
-    if ($pDec['skip'] === null && $pDec['old'] <= 0 && (!$eDec || ($pDec['kind'] === 'children' ? (int)$eDec['number_of_children'] <= 0 : (strpos((string)$eDec['social_status'], 'marie') !== 0 || (int)$eDec['spouse_works'] === 1 || (int)$eDec['spouse_works_confirmed'] !== 1)))) $badDec++;
-    if ($pDec['kind'] === 'spouse' && $pDec['skip'] === null && (!$eDec || (int)$eDec['spouse_works_confirmed'] !== 1)) $badDec++;
-    if ($pDec['skip'] === 'nc' && ($pDec['kind'] !== 'spouse' || $pDec['new'] !== $pDec['old'] || !$eDec || (int)$eDec['spouse_works_confirmed'] === 1)) $badDec++;
+    if ($pDec['skip'] === null && $pDec['old'] <= 0) $badDec++;                                                     // ملاك/موظف بلا تعويض سارٍ لا يأخذ لحاله
     if ($pDec['skip'] === null && $pDec['kind'] === 'children' && $pDec['new'] !== 1234567 * $pDec['n']) $badDec++;   // الولد × العدد
     if ($pDec['skip'] === null && $pDec['kind'] === 'spouse' && $pDec['new'] !== 765432) $badDec++;
     if ($kDec !== $pDec['id'] . ':' . $pDec['kind']) $badDec++;
@@ -8266,25 +8260,7 @@ $cLh('transport-cat', function_exists('transportDailyLawForCat') && function_exi
     && transportDailyLawForCat(11, 2026, 0, '') === transportDailyLawForMonth(11, 2026) && transportDailyLawForCat(11, 2026, 0, 'zz') === transportDailyLawForMonth(11, 2026) && transportDailyLawForCat(1, 2001, 0, 'employe') === transportLawDailyLbp()
     && lawsHubTransportCats(['employe', 'titulaire', 'contractuel']) === [] && lawsHubTransportCats([]) === [] && lawsHubTransportCats(['titulaire', 'xx']) === ['titulaire']
     && substr_count((string)file_get_contents($PROJ . '/includes/payroll_calculator.php'), "transportCatOfType((string)(") === 2
-    && strpos((string)file_get_contents($PROJ . '/pages/state_laws.php'), 'name="treg"') !== false);   // 15/12/2026: «لمَن» = قانون العمل / قانون المعلمين (بدل خانات الفئات)
-// ⚖️ 15/12/2026 «بدك تفصل قانون العمل عن قانون المعلمين… سطر… وسطر» + «دايما حط يوم شهر سنة مش شهر لحالو» + «يكون في منقول متل بعضهن» + «اذا مش ماكد ما منحط»:
-//    لمَن = أحد القانونين (عمل = موظف · معلمين = ملاك + متعاقد)، التواريخ كاملة (بعد أوّل الشهر ⇒ الشهر التالي)، «انقل» يفتح نفس الأرقام للقانون الآخر،
-//    وبعد تأكيد الخانة بالملفّ القانون الساري يطبَّق لحاله (familyAllowanceLawFollow) بلا مسّ مبلغ كتبه المدير بيده.
-$rgPg = (string)file_get_contents($PROJ . '/pages/state_laws.php'); $rgFn = (string)file_get_contents($PROJ . '/includes/functions.php'); $rgEm = (string)file_get_contents($PROJ . '/pages/employees.php');
-$cLh('regimes', function_exists('lawsHubRegimes') && array_keys(lawsHubRegimes()) === ['travail', 'enseignants'] && lawsHubRegimeCats('travail') === ['employe'] && lawsHubRegimeCats('enseignants') === ['titulaire', 'contractuel'] && lawsHubRegimeCats('x') === []
-    && lawsHubRegimeOf(['contractuel', 'titulaire']) === 'enseignants' && lawsHubRegimeOf(['employe']) === 'travail' && lawsHubRegimeOf(['titulaire']) === '' && lawsHubRegimeOf([]) === '' && lawsHubRegimeOf(['employe', 'titulaire', 'contractuel']) === ''
-    && lawsHubCoversRegime([], 'travail') && lawsHubCoversRegime(['titulaire'], 'enseignants') && !lawsHubCoversRegime(['titulaire'], 'travail')
-    && lawsHubCatsLabel(['employe'], 'ar') === 'قانون العمل (الموظفون)' && lawsHubCatsLabel(['titulaire', 'contractuel'], 'ar') === 'قانون المعلمين (ملاك + متعاقد)' && lawsHubCatsLabel(['employe', 'titulaire', 'contractuel'], 'ar') === 'الكلّ'
-    && lawsHubDate('2026-10-15') === '2026-10-15' && lawsHubDate('2026-10') === '2026-10-01' && lawsHubDate('2026-02-31') === '' && lawsHubDate('x') === ''
-    && lawsHubDateYm('2026-10-01') === '2026-10' && lawsHubDateYm('2026-10-02') === '2026-11' && lawsHubDateYm('2026-12-15') === '2027-01' && lawsHubDateYm('') === '' && lawsHubDmy('2026-10-05') === '05/10/2026' && lawsHubDmy('') === '—'
-    && substr_count($rgPg, 'type="month"') === 0 && substr_count($rgPg, 'type="date" name="tfrom"') === 1 && substr_count($rgPg, 'type="date" name="dfrom"') === 1 && substr_count($rgPg, 'type="date" name="issued"') === 2
-    && strpos($rgPg, 'name="dreg"') !== false && strpos($rgPg, 'name="dc[]"') === false && strpos($rgPg, 'name="tc[]"') === false && strpos($rgPg, 'class="btn btn-info btn-sm lh-copier"') !== false && strpos($rgPg, 'id="lhFaNc"') !== false
-    && msaHasCol($db, 'family_allowance_decisions', 'law_date') && msaHasCol($db, 'law_changes', 'law_date')
-    && function_exists('familyAllowanceLawFollow') && familyAllowanceLawFollow($db, 0) === 0
-    && strpos($rgFn, "elseif (\$kind === 'spouse' && empty(\$e['spouse_works_confirmed'])) { \$skip = 'nc'; \$new = \$has ? \$cur : 0; }") !== false
-    && strpos($rgFn, "if (\$p['old'] > 0 && (!isset(\$mine[\$p['kind']]) || \$mine[\$p['kind']] !== (int)\$p['old'])) continue;") !== false && strpos($rgFn, "if (!empty(\$p['force'])) continue;") !== false
-    && substr_count($rgEm, "familyAllowanceLawFollow(\$db, (int)\$id,") === 2 && substr_count($rgEm, 'name="spouse_works_ok" value="1"') === 1
-    && substr_count((string)file_get_contents($PROJ . '/pages/tax_suggestions.php'), 'familyAllowanceLawFollow($db, $empId,') === 1);
+    && strpos((string)file_get_contents($PROJ . '/pages/state_laws.php'), 'name="tc[]"') !== false);
 // 📅 14/12/2026 تاريخ الصدور يُقرأ من الورقة: تاريخ حقيقي غير مستقبلي فقط، وإلا فارغ
 $cLh('normalize-parution', ($lhNz['date_parution'] ?? null) === '' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2026-11-18'])['date_parution'] === '2026-11-18' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2026-02-31'])['date_parution'] === '' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2999-01-01'])['date_parution'] === '');
 // ⏪ (12/12 «صفحة مستقلة للمفعول الرجعي… قديش كان وقديش صار وقديش الفرق») قراءة فقط للرواتب؛ الكتابة الوحيدة = علامة «دُفع الفرق»
@@ -8398,7 +8374,7 @@ $lhTh = function_exists('lawsHubTransportHistory') ? lawsHubTransportHistory($db
 $hLhV = renderPage('pages/state_laws.php', ['loi' => 'transport'], []);
 $cLh('apercu-loi', count($lhTo) === 4 && $lhTo[0]['to'] === '2027-05' && $lhTo[1]['to'] === '2027-05' && $lhTo[2]['to'] === null && $lhTo[3]['to'] === null
     && ($lhTh[0]['id'] ?? null) === 0 && abs((float)$lhTh[0]['amount'] - transportLawDailyLbp()) < 0.001 && function_exists('lawsHubFamilyHistory') && (lawsHubFamilyHistory($db)[0]['id'] ?? null) === 0
-    && strpos($lhPg, "\$T('Aperçu', 'معاينة')") !== false && substr_count($lhPg, "\$T('Enregistrer', 'حفظ')") === 0 && substr_count($lhPg, "\$T('Aperçu', 'معاينة')") >= 3 /* 15/12/2026: كبسة الخانات = «معاينة» (الحفظ الحقيقي = «تأكيد الحفظ») */ && substr_count($lhPg, 'class="btn btn-secondary lh-annuler"') === 2
+    && strpos($lhPg, "\$T('Aperçu', 'معاينة')") !== false && substr_count($lhPg, "\$T('Enregistrer', 'حفظ')") === 2 && substr_count($lhPg, 'class="btn btn-secondary lh-annuler"') === 2
     && substr_count($lhPg, "\$T('Confirmer l’enregistrement', 'تأكيد الحفظ')") === 2 && strpos($lhPg, "if (\$lhAct === 'law_fa_edit')") !== false && strpos($lhPg, '[$okU, $rU] = lawsHubTransportUndo($db, $lhEd, $lhWho);') !== false
     && strpos($lhPg, "unset(\$_SESSION['lh_tr'], \$_SESSION['lh_fa'], \$_SESSION['lh_fa_pre']); \$lhGo(") !== false
     && strpos($hLhV, 'id="lhLoiTable"') !== false && strpos($hLhV, 'id="lhNewBtn"') !== false && strpos($hLhV, 'مستقل لحاله') === false && stripos($hLhV, 'Fatal error') === false);

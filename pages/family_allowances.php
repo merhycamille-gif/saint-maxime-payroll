@@ -278,8 +278,7 @@ table.fa-dec-t { border-collapse:collapse; font-size:13px; margin:6px 0; backgro
         $decCatFr = ['titulaire' => 'Titulaires', 'contractuel' => 'Contractuels', 'employe' => 'Employés'];
         $decKind = ['children' => ['Enfants', 'الأولاد'], 'spouse' => ['Épouse', 'الزوجة']];
         $decSkip = ['n0' => ['Nombre d’enfants = 0 au dossier — à corriger dans sa fiche', 'عدد الأولاد 0 بملفّه — يُصحَّح من ملفّه'], 'same' => ['Déjà à ce montant', 'على هذا المبلغ أصلاً'],
-            'off' => ['Allocation désactivée dans sa fiche — non concerné', 'الاحتساب مطفأ بملفّه — لا يطلع له تعويض'], 'spw' => ['Conjoint travaille : pas d’allocation épouse', 'الزوج يعمل: لا تعويض زوجة'],
-            'nc' => ['« Conjoint travaille ? » non confirmé dans sa fiche — pas d’allocation épouse avant confirmation', 'خانة «الزوج/الزوجة يعمل؟» غير مأكّدة بملفّه — لا تعويض زوجة قبل التأكيد'], 'win' => ['La période écrite dans sa fiche ne couvre pas ce mois', 'مدّة التعويض المكتوبة بملفّه لا تغطّي هذا الشهر'], 'imp' => ['Allocation déjà stockée sans montant dans sa fiche — écrire d’abord le montant dans sa fiche', 'له تعويض مخزَّن بلا مبلغ بملفّه — يُكتب المبلغ بملفّه أوّلاً']];   // 15/12/2026
+            'off' => ['Allocation désactivée dans sa fiche — non concerné', 'الاحتساب مطفأ بملفّه — لا يطلع له تعويض'], 'spw' => ['Conjoint travaille : pas d’allocation épouse', 'الزوج يعمل: لا تعويض زوجة']];
         $decNote = ['off' => ['compte désactivé dans sa fiche', 'الاحتساب مطفأ بملفّه'], 'spw' => ['conjoint travaille : pas d’allocation épouse', 'الزوج يعمل: لا تعويض زوجة'], 'later' => ['a un changement ultérieur qui prendra le relais', 'عنده تغيير لاحق يسري من شهره']];
         ?>
         <div class="fa-dec no-print" id="faDec">

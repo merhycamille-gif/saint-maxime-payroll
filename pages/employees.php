@@ -619,9 +619,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['new', 'edit']))
             saveEmployeeBonuses($db, $id); // حفظ الأجر الإضافي/المكافآت من المحرّر المباشر
             applyFamilyAllowanceDates($db, $id, $data); // 👨‍👩‍👧 مدّة التعويض العائلي (بداية افتراضية إن غابت)
             if (isset($_POST['fa_chg_set'])) saveFamilyAllowanceChanges($db, (int)$id, is_array($_POST['fa_chg'] ?? null) ? array_values($_POST['fa_chg']) : []); // 📅💱 التغييرات الشهرية (2026-09-24)
-            // ⚖️🔁 15/12/2026 «اذا مش ماكد ما منحط» ⇒ التأكيد بالملفّ: علامة «مأكَّد» تثبّت خانة «الزوج/الزوجة يعمل؟»، ثمّ القانون العائلي الساري يلحق الملفّ لحاله (familyAllowanceLawFollow)
-            if ((string)($_POST['spouse_works_ok'] ?? '') === '1') { $db->prepare("UPDATE employees SET spouse_works_confirmed = 1 WHERE id = ?")->execute([(int)$id]); if (function_exists('msaLookupFlush')) msaLookupFlush(); }
-            familyAllowanceLawFollow($db, (int)$id, (string)($_SESSION['username'] ?? ''));
             recalcEmployeeYear($id); // إعادة حساب راتب السنة الحالية تلقائياً حسب القانون والمعطيات
             // 🌍⚖️ (2026-11-16 «منطبّق القانون بكل الأشهر والسنين») فروع الضمان (عائلي/نهاية خدمة — حصّة المدرسة فقط) على كل الأشهر المخزّنة؛ الفرع الذي رجع مضوّى بهذا الحفظ تُبنى حصّته
             try {
@@ -747,9 +744,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['new', 'edit']))
             }
             applyFamilyAllowanceDates($db, $id, $data); // 👨‍👩‍👧 مدّة التعويض العائلي (بداية افتراضية إن غابت)
             if (isset($_POST['fa_chg_set'])) saveFamilyAllowanceChanges($db, (int)$id, is_array($_POST['fa_chg'] ?? null) ? array_values($_POST['fa_chg']) : []); // 📅💱 التغييرات الشهرية (2026-09-24)
-            // ⚖️🔁 15/12/2026 «اذا مش ماكد ما منحط» ⇒ التأكيد بالملفّ: علامة «مأكَّد» تثبّت خانة «الزوج/الزوجة يعمل؟»، ثمّ القانون العائلي الساري يلحق الملفّ لحاله (familyAllowanceLawFollow)
-            if ((string)($_POST['spouse_works_ok'] ?? '') === '1') { $db->prepare("UPDATE employees SET spouse_works_confirmed = 1 WHERE id = ?")->execute([(int)$id]); if (function_exists('msaLookupFlush')) msaLookupFlush(); }
-            familyAllowanceLawFollow($db, (int)$id, (string)($_SESSION['username'] ?? ''));
             recalcEmployeeYear($id); // إعادة حساب راتب السنة الحالية تلقائياً حسب القانون والمعطيات
             // 🌍⚖️ (2026-11-16 «منطبّق القانون بكل الأشهر والسنين») فروع الضمان (عائلي/نهاية خدمة — حصّة المدرسة فقط) على كل الأشهر المخزّنة؛ الفرع الذي رجع مضوّى بهذا الحفظ تُبنى حصّته
             try {
@@ -1823,11 +1817,6 @@ if ($id > 0 && function_exists('protectPaidMonths') && protectPaidMonths($ppSyFo
                         <label class="form-label" style="margin-top:6px" title="إذا بدأ العمل بتاريخ معيّن حدّده — زيادة الزوج تنشال تلقائياً من ذاك التاريخ:">Travaille depuis le · يعمل منذ تاريخ <small>(اختياري)</small></label>
                         <?php $swsd = (string)($employee['spouse_work_start_date'] ?? ''); if ($swsd < '1900-01-01') $swsd = ''; /* 0000-00-00 / 0001-01-01 = لا تاريخ */ ?>
                         <input type="date" name="spouse_work_start_date" class="form-control" value="<?= e($swsd) ?>">
-                        <?php /* 🔒 15/12/2026 «اذا مش ماكد ما منحط»: تعويض الزوجة بالقانون لا يطلع إلا بعد تأكيد هذه الخانة */ if (!empty($employee['spouse_works_confirmed'])): ?>
-                        <small id="spouseWorksOk" style="display:block;margin-top:6px;color:#15803d;font-weight:700"><i class="fas fa-circle-check"></i> Confirmé / مأكَّد</small>
-                        <?php else: ?>
-                        <label id="spouseWorksOk" style="display:flex;align-items:center;gap:6px;margin-top:6px;font-weight:700;color:#b45309"><input type="checkbox" name="spouse_works_ok" value="1"> Je confirme la réponse ci-dessus / مأكَّد: الجواب فوق صحيح <small style="font-weight:400">(بلا تأكيد ما بيطلع تعويض الزوجة بالقانون)</small></label>
-                        <?php endif; ?>
                     </div>
                     <div class="form-group">
                         <label class="form-label">Nombre d'enfants / عدد الأولاد</label>
