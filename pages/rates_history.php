@@ -216,8 +216,8 @@ foreach ($rhGroups as [$rhReg, $rhGp]): ?>
 <?php /* 🎨 15/12/2026 «كل حالة بمربع لحالها ومفرق عن غيرها»: لون لكل فرع */ $rhC = ['cnss_employee_rate' => '#15803d', 'cnss_employer_rate' => '#0e7490', 'family_compensation_rate' => '#0d9488', 'end_of_service_rate' => '#7c3aed', 'eoc_employee_rate' => '#2563eb', 'eoc_employer_rate' => '#4338ca', 'minimum_wage_lbp' => '#475569'][$key] ?? '#475569'; ?>
 <div class="card loi-box" data-rh-reg="<?= e($rhReg) ?>" data-rh-key="<?= e($key) ?>" style="border:2px solid <?= $rhC ?>;border-inline-start-width:10px;margin-bottom:14px">
     <div class="card-header"><h3>
-        <span dir="ltr"><i class="fas fa-percent"></i> <?= e($info['fr']) ?></span>
-        <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= e($info['ar']) ?></div>
+        <?php /* 🌐 15/12/2026 «ليش كاتب بس بالفرنسي»: العنوان بلغة الواجهة */ ?><span class="loi-box-t" style="color:<?= $rhC ?>"><i class="fas fa-percent"></i> <span dir="ltr"><?= e($info['fr']) ?></span></span>
+        <div class="loi-box-t" style="color:<?= $rhC ?>;font-weight:700"><?= e($info['ar']) ?></div>
     </h3></div>
     <div class="card-body">
         <table class="table">

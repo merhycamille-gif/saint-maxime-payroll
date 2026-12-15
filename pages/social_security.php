@@ -215,8 +215,8 @@ foreach ($ssGroups as [$ssReg, $ssGp]): ?>
 <?php /* 🎨 15/12/2026 «كل حالة بمربع لحالها ومفرق عن غيرها»: لون لكل فرع */ $ssC = ['maladie_maternite' => '#15803d', 'allocations_familiales' => '#0d9488', 'fin_de_service' => '#7c3aed', 'eoc' => '#2563eb'][$key] ?? '#475569'; ?>
 <div class="card loi-box" data-ss-reg="<?= e($ssReg) ?>" data-ss-branch="<?= e($key) ?>" style="border:2px solid <?= $ssC ?>;border-inline-start-width:10px;margin-bottom:14px">
     <div class="card-header"><h3>
-        <span dir="ltr"><i class="fas fa-shield-alt"></i> <?= e($names['fr']) ?></span>
-        <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= e($names['ar']) ?></div>
+        <?php /* 🌐 15/12/2026 «ليش كاتب بس بالفرنسي»: العنوان بلغة الواجهة */ ?><span class="loi-box-t" style="color:<?= $ssC ?>"><i class="fas fa-shield-alt"></i> <span dir="ltr"><?= e($names['fr']) ?></span></span>
+        <div class="loi-box-t" style="color:<?= $ssC ?>;font-weight:700"><?= e($names['ar']) ?></div>
     </h3></div>
     <div class="card-body">
         <table class="table">
