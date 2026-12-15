@@ -8298,6 +8298,15 @@ $cLh('enfants-age', function_exists('familyAllowanceChildState') && function_exi
     && familyAllowanceKidsCount(0, 12, 2026) === ['n' => 0, 'dated' => 0, 'no_dob' => 0, 'need' => 0, 'over' => 0]
     && strpos($rgFn, "\$amt = (float)(\$GLOBALS['__fa_chg_pc'][(int)\$emp['id']][\$gk] * familyAllowanceKidsCount((int)\$emp['id'], \$month, \$year)['n']);") !== false
     && strpos($rgFn, "if (\$kind === 'children' && \$kc['dated'] <= 0 && (int)\$rate > 0) { \$skip = 'nodob'; \$new = \$has ? \$cur : 0; }") !== false && strpos($rgPg, 'id="lhFaNd"') !== false);
+// ⚖️ المرحلة 2 (15/12/2026 «فئة قانون العمل لحالها سطر وقانون المعلمين لحالها سطر» + «وبكل القوانين» + «ضريبة الدخل هي ذاتها»): باللائحة سطران لكل قانون (6 قوانين) وسطر مشترك للضريبة والتنزيل،
+//    وعلبة «الساري اليوم» بالسطرين برأس صفحة كل قانون. عرض فقط: الأرقام من نفس مصادر الحساب.
+$d2Rows = lawsHubRows($db, 'ar', null); $d2K = []; foreach ($d2Rows as $d2r) $d2K[$d2r['key']] = array_column($d2r['lines'], 'reg');
+$d2Box = lawsHubRegimeBox($db, 'ar', 'cnss'); $d2H = renderPage('pages/state_laws.php', [], []);
+$cLh('deux-lignes', count($d2Rows) === 8 && $d2K['tax'] === ['commun'] && $d2K['deduction'] === ['commun']
+    && count(array_filter($d2K, fn($x) => $x === ['travail', 'enseignants'])) === 6
+    && substr_count($d2H, 'class="lh-reg-travail') === 6 && substr_count($d2H, 'class="lh-reg-enseignants') === 6 && substr_count($d2H, 'class="lh-reg-commun') === 2 && substr_count($d2H, 'rowspan="2"') === 12
+    && substr_count($d2Box, '<tr data-reg=') === 2 && strpos($d2Box, 'data-reg="travail"') !== false && strpos($d2Box, 'تعويضات عائلية') !== false && lawsHubRegimeBox($db, 'ar', 'x') === ''
+    && (function () use ($PROJ) { foreach (['rates_history', 'tax_brackets', 'salary_scales', 'social_security', 'state_laws'] as $f) if (substr_count((string)file_get_contents($PROJ . '/pages/' . $f . '.php'), 'lawsHubRegimeBox($db, $lang, ') !== 1) return false; return true; })());
 // 📅 14/12/2026 تاريخ الصدور يُقرأ من الورقة: تاريخ حقيقي غير مستقبلي فقط، وإلا فارغ
 $cLh('normalize-parution', ($lhNz['date_parution'] ?? null) === '' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2026-11-18'])['date_parution'] === '2026-11-18' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2026-02-31'])['date_parution'] === '' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2999-01-01'])['date_parution'] === '');
 // ⏪ (12/12 «صفحة مستقلة للمفعول الرجعي… قديش كان وقديش صار وقديش الفرق») قراءة فقط للرواتب؛ الكتابة الوحيدة = علامة «دُفع الفرق»
@@ -8432,7 +8441,7 @@ $cLh('ila-auto', $ilaN === 3 && lawAutoTo(null, '2027-02-01') === '2027-01-31' &
     && lawNextFromMap(['2017-08-01', '2035-01-01', '2036-03-01']) === ['2017-08-01' => '2035-01-01', '2035-01-01' => '2036-03-01', '2036-03-01' => null]);
 // الصفحة تفتح: سطر لكل قانون (8) + كبستا «قانون جديد» للنقل والتعويض العائلي + الأركان القديمة باقية تحت
 $hLh = renderPage('pages/state_laws.php', [], []);
-$cLh('render', strpos($hLh, 'id="lhCard"') !== false && substr_count($hLh, '<td class="lh-name">') === 8 && strpos($hLh, 'data-lh-open="transport"') !== false && strpos($hLh, 'data-lh-open="family"') !== false
+$cLh('render', strpos($hLh, 'id="lhCard"') !== false && substr_count($hLh, '<td class="lh-name" rowspan=') === 8 /* 15/12/2026: الخانة تمتدّ على سطرَي القانونين */ && strpos($hLh, 'data-lh-open="transport"') !== false && strpos($hLh, 'data-lh-open="family"') !== false
     && strpos($hLh, 'name="action" value="law_upload"') !== false && stripos($hLh, 'Fatal error') === false && strpos($hLh, 'Sécurité sociale (CNSS)') !== false);
 check('🏛️ القوانين بمكان واحد: سطر لكل قانون + «قانون جديد» (نقل/تعويض عائلي) + رفع ورقة — تكتب عبر المصدر الواحد فقط، المعاينة قراءة فقط، المدير العامّ وحده', !$lhBad, $lhBad ? 'فشل: ' . implode(', ', $lhBad) : '');
 check('📅💱 التعويض العائلي الشهري (2026-09-24): تغييرات المبلغ خلال السنة (النوع + من شهر + المبلغ الجديد، يبقى حتى التغيير التالي، 0 = يوقف) بملف الموظف وبالملف الجماعي — جدول ذاتي + المصدر الواحد + المنقول/المخالفات — تجربة فعلية مع ترجيع', $ok168, implode(' · ', $why168) ?: 'ok');

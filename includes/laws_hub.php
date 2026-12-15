@@ -309,7 +309,54 @@ function lawsHubRows(PDO $db, string $lang, ?array $taxNow = null): array {
     $rows[] = ['key' => 'scale', 'icon' => 'fa-stairs', 'name' => $T('Grille des salaires (et grade par diplôme)', 'سلسلة الرواتب (والدرجة حسب الشهادة)'),
         'value' => $sc ? (string)($ar ? ($sc['name_ar'] ?: $sc['name_fr']) : ($sc['name_fr'] ?: $sc['name_ar'])) : '—', 'since' => $sc['effective_from'] ?? null,
         'who' => $T('Titulaires', 'الملاك'), 'note' => '', 'form' => null, 'link' => 'salary_scales.php'];
+
+    // ⚖️ 15/12/2026 «فئة قانون العمل لحالها سطر وقانون المعلمين لحالها سطر» + «وبكل القوانين» + «ضريبة الدخل هي ذاتها»: سطور كل قانون (عرض فقط — الأرقام من نفس مصادر الحساب)
+    $nowYm = date('Y-m'); $off = fn(string $why) => ['value' => $why, 'since' => null, 'note' => '', 'off' => true];
+    $curOf = function (array $hist, string $reg, ?string $field = null) use ($nowYm) { $best = null;
+        foreach ($hist as $h) { if ((int)$h['id'] <= 0 || $h['from'] > $nowYm || ($h['to'] !== null && $h['to'] < $nowYm) || !lawsHubCoversRegime((array)$h['cats'], $reg)) continue;
+            if ($field !== null && ($h[$field] ?? null) === null) continue;
+            if ($best === null || $h['from'] >= $best['from']) $best = $h; }
+        return $best; };
+    $trH = lawsHubTransportHistory($db); $faH = lawsHubFamilyHistory($db); $ln = [];
+    foreach (array_keys(lawsHubRegimes()) as $rg) {
+        $cs = lawsHubRegimeCats($rg); $h = $curOf($trH, $rg); $v0 = (float)$tr['by_cat'][$cs[0]]; $nt = [];
+        foreach (array_slice($cs, 1) as $ck) if (abs((float)$tr['by_cat'][$ck] - $v0) > 0.001) $nt[] = lawsHubCats()[$ck][$ar ? 1 : 0] . ': ' . formatLBP($tr['by_cat'][$ck]);
+        $ln['transport'][$rg] = ['value' => formatLBP($v0) . ' ' . $T('par jour', 'باليوم'), 'since' => ($h ? (($h['from_d'] ?? '') ?: $h['from']) : $tr['since']) ?: $T('Base', 'من الأساس'), 'note' => implode(' · ', $nt)];
+        $v = []; $s = '';
+        foreach (['child' => $T('par enfant', 'للولد'), 'spouse' => $T('épouse', 'للزوجة')] as $k => $lbl) if ($h = $curOf($faH, $rg, $k)) { $v[] = formatLBP($h[$k]) . ' ' . $lbl; $s = max($s, (string)((($h['from_d'] ?? '') ?: $h['from']))); }
+        $ln['family'][$rg] = ['value' => $v ? implode(' · ', $v) : $T('Selon la fiche de chaque employé', 'حسب ملفّ كل موظف'), 'since' => $s ?: null, 'note' => ''];
+    }
+    $sMax = fn(array $rs) => max(array_map(fn($r) => (string)($r['effective_from'] ?? ''), array_map(fn($r) => $r ?: [], $rs))) ?: null;
+    $ln['cnss'] = ['travail' => ['value' => $T('Maladie-maternité : employé ', 'مرض وأمومة: الموظف ') . $pct($ce) . ' · ' . $T('école ', 'المدرسة ') . $pct($cr) . ' · ' . $T('Allocations familiales ', 'تعويضات عائلية ') . $pct($fc) . ' · ' . $T('Fin de service ', 'نهاية خدمة ') . $pct($es), 'since' => $sMax([$ce, $cr, $fc, $es]), 'note' => $T('3 branches', '3 فروع')],
+        'enseignants' => ['value' => $T('Maladie-maternité : enseignant ', 'مرض وأمومة: الأستاذ ') . $pct($ce) . ' · ' . $T('école ', 'المدرسة ') . $pct($cr), 'since' => $sMax([$ce, $cr]), 'note' => $T('une seule branche', 'فرع واحد فقط')]];
+    $byKey = []; foreach ($rows as $r) $byKey[$r['key']] = $r;
+    $ln['eoc'] = ['travail' => $off($T('Ne s’applique pas au Code du travail', 'لا يسري على قانون العمل')), 'enseignants' => ['value' => $byKey['eoc']['value'], 'since' => $byKey['eoc']['since'], 'note' => $T('titulaires', 'للملاك')]];
+    $ln['minwage'] = ['travail' => ['value' => $byKey['minwage']['value'], 'since' => $byKey['minwage']['since'], 'note' => ''], 'enseignants' => $off($T('Ne s’applique pas : leurs salaires suivent la grille', 'لا يسري: رواتبهم بالسلسلة'))];
+    $ln['scale'] = ['travail' => $off($T('Ne s’applique pas au Code du travail', 'لا يسري على قانون العمل')), 'enseignants' => ['value' => $byKey['scale']['value'], 'since' => $byKey['scale']['since'], 'note' => $T('titulaires', 'للملاك')]];
+    foreach ($rows as $i => $r) {
+        $L = [];
+        if (isset($ln[$r['key']])) foreach (lawsHubRegimes() as $rg => $rd) $L[] = ['reg' => $rg, 'label' => $rd[$ar ? 'ar' : 'fr']] + $ln[$r['key']][$rg] + ['off' => false];
+        else $L[] = ['reg' => 'commun', 'label' => $T('Commun : Code du travail + Loi des enseignants', 'مشترك: قانون العمل + قانون المعلمين'), 'value' => $r['value'], 'since' => $r['since'], 'note' => $r['note'], 'off' => false];
+        $rows[$i]['lines'] = $L;
+    }
     return $rows;
+}
+/** ⚖️ علبة «الساري اليوم» بسطرَي القانونين لقانون واحد (تُعرض برأس صفحة كل قانون) — HTML جاهز، عرض فقط. */
+function lawsHubRegimeBox(PDO $db, string $lang, string $key, ?array $taxNow = null): string {
+    $ar = ($lang === 'ar'); $row = null;
+    try { foreach (lawsHubRows($db, $lang, $taxNow) as $r) if ($r['key'] === $key) $row = $r; } catch (Throwable $e) { return ''; }
+    if (!$row) return '';
+    $h = '<table class="lh-reg" id="lhRegBox" style="width:100%;border-collapse:collapse;margin:0 0 10px;border:1px solid #cbd5e1;border-radius:8px"><thead><tr>'
+       . '<th style="text-align:start;padding:6px 10px;font-size:12.5px;color:#475569;border-bottom:2px solid #e2e8f0">' . ($ar ? 'لأيّ قانون' : 'Quelle loi') . '</th>'
+       . '<th style="text-align:start;padding:6px 10px;font-size:12.5px;color:#475569;border-bottom:2px solid #e2e8f0">' . ($ar ? 'الساري اليوم' : 'En vigueur aujourd’hui') . '</th>'
+       . '<th style="text-align:start;padding:6px 10px;font-size:12.5px;color:#475569;border-bottom:2px solid #e2e8f0">' . ($ar ? 'من تاريخ' : 'Depuis') . '</th></tr></thead><tbody>';
+    foreach ($row['lines'] as $l) {
+        if ($l['value'] === '—' && $l['reg'] === 'commun') $l['value'] = $ar ? 'نفس الأرقام للقانونين' : 'Mêmes chiffres pour les deux lois';
+        $h .= '<tr data-reg="' . e($l['reg']) . '"' . (!empty($l['off']) ? ' style="color:#94a3b8"' : '') . '><td style="padding:7px 10px;font-weight:700;border-bottom:1px solid #eef2f7">' . e($l['label']) . '</td>'
+            . '<td style="padding:7px 10px;border-bottom:1px solid #eef2f7">' . e($l['value']) . ($l['note'] !== '' ? ' <small style="color:#64748b">(' . e($l['note']) . ')</small>' : '') . '</td>'
+            . '<td dir="ltr" style="padding:7px 10px;border-bottom:1px solid #eef2f7;text-align:start">' . e(!empty($l['off']) ? '—' : (preg_match('/^\d{4}-/', (string)$l['since']) ? lawsHubDmy((string)$l['since']) : ((string)$l['since'] ?: '—'))) . '</td></tr>';
+    }
+    return $h . '</tbody></table>';
 }
 
 /**

@@ -110,6 +110,7 @@ include __DIR__ . '/../includes/header.php';
 </div>
 
 <?php /* 👁️ 14/12/2026 «حط معاينة وبتفتح الصفحة وبقلبها يكون في اذا جديد او تعديل او حزف وبعدين حفظ» + «كبسة كنسل»: نفس شكل صفحة النقل — الخانات مسكّرة حتى «جديد»/«تعديل» */ ?>
+<?php /* ⚖️ 15/12/2026: الساري اليوم بسطرين — قانون العمل / قانون المعلمين (عرض فقط) */ require_once __DIR__ . '/../includes/laws_hub.php'; if (($rhVue) !== '') echo lawsHubRegimeBox($db, $lang, $rhVue); ?>
 <div class="no-print" id="loiBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
     <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= $lang === 'ar' ? 'كل القوانين' : 'Toutes les lois' ?></a>
     <a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= e(BASE_URL . 'pages/rates_history.php?new=1' . ($rhVue !== '' ? '&vue=' . $rhVue : '')) ?>#loiForm"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد' : 'Nouveau' ?></a>

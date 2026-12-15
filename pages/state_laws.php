@@ -281,7 +281,10 @@ $lhTypeLink = ['bareme_impot' => 'tax_brackets.php', 'cnss' => 'rates_history.ph
 table.lh-table { width: 100%; border-collapse: collapse; }
 table.lh-table th { text-align: start; font-size: 12.5px; color: #475569; padding: 6px 10px; border-bottom: 2px solid #e2e8f0; white-space: nowrap; }
 table.lh-table td { padding: 9px 10px; border-bottom: 1px solid #eef2f7; vertical-align: middle; }
-table.lh-table td.lh-name { font-weight: 700; }
+table.lh-table td.lh-name { font-weight: 700; border-bottom: 2px solid #cbd5e1; }
+table.lh-table td.lh-reg { font-weight: 600; color: #334155; white-space: nowrap; }
+table.lh-table tr.lh-last td, table.lh-table td.lh-act[rowspan] { border-bottom: 2px solid #cbd5e1; }
+table.lh-table tr.lh-off td.lh-reg, table.lh-table tr.lh-off td.lh-val { color: #94a3b8; font-weight: 400; }
 table.lh-table td.lh-name i { color: var(--primary); width: 22px; text-align: center; }
 table.lh-table td.lh-val { font-weight: 700; }
 table.lh-table td.lh-val small { display: block; font-weight: 400; color: #64748b; }
@@ -331,19 +334,21 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
 
         <div class="no-print" style="margin-bottom:10px"><a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/law_retro.php"><i class="fas fa-clock-rotate-left"></i> <?= $T('Rétroactif — différences à payer', 'المفعول الرجعي — الفروقات اللي بدّها تندفع') ?></a></div>
         <table class="lh-table">
-            <thead><tr><th><?= $T('Loi', 'القانون') ?></th><th><?= $T('En vigueur', 'الساري') ?></th><th><?= $T('Depuis', 'من تاريخ') ?></th><th><?= $T('Pour qui', 'لمَن') ?></th><th class="no-print"></th></tr></thead>
+            <thead><tr><th><?= $T('Loi', 'القانون') ?></th><th><?= $T('Quelle loi', 'لأيّ قانون') ?></th><th><?= $T('En vigueur', 'الساري') ?></th><th><?= $T('Depuis', 'من تاريخ') ?></th><th class="no-print"></th></tr></thead>
             <tbody>
-            <?php foreach ($lhRows as $r): ?>
-                <tr>
-                    <td class="lh-name"><i class="fas <?= e($r['icon']) ?>"></i> <?= e($r['name']) ?></td>
-                    <td class="lh-val"><?= e($r['value']) ?><?php if ($r['note'] !== ''): ?><small><?= e($r['note']) ?></small><?php endif; ?></td>
-                    <td><?= e($lhMon($r['since'])) ?></td>
-                    <td><?= e($r['who']) ?></td>
-                    <td class="lh-act no-print">
+            <?php foreach ($lhRows as $r): $lhLn = $r['lines']; $lhN = count($lhLn); /* ⚖️ 15/12/2026: سطر لقانون العمل + سطر لقانون المعلمين (الضريبة = سطر مشترك) */ ?>
+                <?php foreach ($lhLn as $li => $l): ?>
+                <tr class="lh-reg-<?= e($l['reg']) ?><?= $li === $lhN - 1 ? ' lh-last' : '' ?><?= !empty($l['off']) ? ' lh-off' : '' ?>">
+                    <?php if ($li === 0): ?><td class="lh-name" rowspan="<?= $lhN ?>"><i class="fas <?= e($r['icon']) ?>"></i> <?= e($r['name']) ?></td><?php endif; ?>
+                    <td class="lh-reg"><?= e($l['label']) ?></td>
+                    <td class="lh-val"><?= e($l['value']) ?><?php if ($l['note'] !== ''): ?><small><?= e($l['note']) ?></small><?php endif; ?></td>
+                    <td dir="ltr" style="text-align:start"><?= e(!empty($l['off']) ? '—' : (preg_match('/^\d{4}-/', (string)$l['since']) ? lawsHubDmy((string)$l['since']) : ((string)$l['since'] ?: '—'))) ?></td>
+                    <?php if ($li === 0): ?><td class="lh-act no-print" rowspan="<?= $lhN ?>">
                         <?php if ($r['form']): ?><a class="btn btn-primary btn-sm" data-lh-open="<?= e($r['form']) ?>" href="<?= e($lhSelf . '?loi=' . $r['form'] . '#lhLoi') ?>"><i class="fas fa-eye"></i> <?= $T('Aperçu', 'معاينة') ?></a>
                         <?php elseif ($r['link']): ?><a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/<?= e($r['link']) ?>"><i class="fas fa-eye"></i> <?= $T('Aperçu', 'معاينة') ?></a><?php endif; ?>
-                    </td>
+                    </td><?php endif; ?>
                 </tr>
+                <?php endforeach; ?>
             <?php endforeach; ?>
             </tbody>
         </table>
@@ -356,6 +361,7 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
             <?php if ($lhCan): ?><a class="btn btn-success btn-sm" id="lhNewBtn" href="<?= e($lhViewUrl . '&new=1#lhNew') ?>"><i class="fas fa-plus"></i> <?= $T('Nouveau', 'جديد') ?></a><?php endif; ?>
         </div>
         <h4 id="lhLoi" style="margin:0 0 8px;color:var(--primary)"><i class="fas <?= e($lhRowMeta['icon'] ?? 'fa-scale-balanced') ?>"></i> <?= e($lhRowMeta['name'] ?? '') ?></h4>
+        <?= lawsHubRegimeBox($db, $lang, $lhLoi, $lhTax) ?>
         <table class="lh-table" id="lhLoiTable">
             <thead><tr><th><?= $T('Valeur', 'القيمة') ?></th><th><?= $T('Pour qui', 'لمَن') ?></th><th><?= $T('Du', 'من') ?></th><th><?= $T('Au', 'إلى') ?></th><th><?= $T('Parution', 'تاريخ الصدور') ?></th><th class="no-print"></th></tr></thead>
             <tbody>

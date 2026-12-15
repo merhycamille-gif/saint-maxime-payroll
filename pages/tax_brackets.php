@@ -306,6 +306,7 @@ if ($editSet) {
 ?>
 
 <?php /* 👁️ 14/12/2026 «حط معاينة… جديد او تعديل او حزف وبعدين حفظ» + «كبسة كنسل»: نفس شكل صفحة النقل — الخانات مسكّرة حتى «جديد»/«تعديل» */ ?>
+<?php /* ⚖️ 15/12/2026: الساري اليوم بسطرين — قانون العمل / قانون المعلمين (عرض فقط) */ require_once __DIR__ . '/../includes/laws_hub.php'; if (($tbVue) !== '') echo lawsHubRegimeBox($db, $lang, $tbVue); ?>
 <div class="no-print" id="loiBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
     <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= $lang === 'ar' ? 'كل القوانين' : 'Toutes les lois' ?></a>
     <?php if ($tbVue !== 'deduction'): ?><a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= e(BASE_URL . 'pages/tax_brackets.php?new=set' . $tbA) ?>#loiFormSet"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد — شطور' : 'Nouveau — tranches' ?></a><?php endif; ?>
