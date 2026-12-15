@@ -9540,10 +9540,10 @@ function cnssRegKeys(): array { return ['cnss_employee_rate', 'cnss_employer_rat
 function cnssRegReady(): bool {
     static $ok = null; if ($ok !== null) return $ok;
     try { $db = getDB();
-          if ((bool)$db->query("SHOW COLUMNS FROM cnss_brackets LIKE 'regime'")->fetch()) return $ok = true;
+          if (msaHasCol($db, 'cnss_brackets', 'regime')) return $ok = true;
           if ($db->inTransaction()) return false;   // 🔴 لا DDL داخل معاملة (commit ضمني): القراءة القديمة الآن، والتركيب بأوّل نداء خارج معاملة
           $db->exec("ALTER TABLE cnss_brackets ADD COLUMN regime VARCHAR(12) NULL COMMENT 'NULL = للقانونين · travail · enseignants'");
-          $ok = (bool)$db->query("SHOW COLUMNS FROM cnss_brackets LIKE 'regime'")->fetch(); } catch (Throwable $e) { $ok = false; }
+          $ok = msaHasCol($db, 'cnss_brackets', 'regime'); } catch (Throwable $e) { $ok = false; }
     return $ok;
 }
 /** النسبة السارية لقانون (نِسَب المرض والأمومة فقط؛ غيرها = getRateAsOf) */

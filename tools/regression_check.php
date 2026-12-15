@@ -8403,7 +8403,7 @@ $cLh('retro-m13', isset(lawRetroSalaryParts()['extra'], lawRetroSalaryParts()['a
 $rhSrcRt = (string)file_get_contents($PROJ . '/pages/rates_history.php'); $GLOBALS['msa_rate_force'] = ['cnss_employee_rate' => 4.5]; $rf1 = getRateAsOf('cnss_employee_rate', 11, 2026, 3); unset($GLOBALS['msa_rate_force']);
 $cLh('retro-rate', $rf1 === 4.5 && getRateAsOf('cnss_employee_rate', 11, 2026, 3) !== 4.5 && lawRetroIsSalary(['type' => 'rate']) && lawRetroIsSalary(['type' => 'scale']) && !lawRetroIsSalary(['type' => 'transport']) && !lawRetroIsSalary(null)
     && function_exists('lawRetroRateCalc') && in_array('apply_from', $db->query("SHOW COLUMNS FROM rate_history")->fetchAll(PDO::FETCH_COLUMN), true)
-    && strpos($rhSrcRt, '[$engFrom, $applyFrom] = scaleVersionLawDates($from);') !== false && strpos($rhSrcRt, '->execute([$key, $value, $engFrom, $to, $notes, $applyFrom, $issued]);') !== false
+    && strpos($rhSrcRt, '[$engFrom, $applyFrom] = scaleVersionLawDates($from);') !== false && strpos($rhSrcRt, '->execute([$keyDb, $value, $engFrom, $to, $notes, $applyFrom, $issued]);') !== false /* 15/12/2026: المفتاح يحمل القانون (عمل/معلمين) لنسبتَي المرض */
     && (int)$db->query("SELECT COUNT(*) FROM rate_history WHERE apply_from IS NOT NULL AND apply_from >= effective_from")->fetchColumn() === 0);
 // 🧱⏪ حدود الضمان بنفس قاعدة القوانين (تاريخ تطبيق + دخول الحساب من شهر الكتابة؛ المعاينة بحدّ مفروض لا يُحفَظ)
 $ssSrcRt = (string)file_get_contents($PROJ . '/pages/social_security.php'); $GLOBALS['msa_cnss_bracket_force'] = ['maladie_maternite' => ['max_salary_lbp' => 777, 'min_salary_lbp' => null]];
