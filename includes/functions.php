@@ -1451,6 +1451,8 @@ function ensureFamilyAllowanceDateColumns(): void {
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             KEY idx_emp (employee_id, kind, from_month)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // 👶 (2026-12-15 «اكيد هيدا قانون الا اذا جاب افادة انو بعدو عم يتعلم») سطر كتبه قانون: مبلغ الولد الواحد — المبلغ بكل شهر = هذا × عدد الأولاد المستحقّين بذاك الشهر
+        if (!msaHasCol($db, 'family_allowance_changes', 'per_child_lbp')) $db->exec("ALTER TABLE family_allowance_changes ADD COLUMN per_child_lbp BIGINT NULL COMMENT 'سطر قانون: للولد الواحد × المستحقّين بالشهر (NULL = مبلغ ثابت)'");
     } catch (Throwable $e) { /* لا تكسر الصفحة */ }
 }
 /**
@@ -1463,23 +1465,25 @@ function familyAllowanceChanges(int $empId): array {
     if ($empId <= 0) return ['spouse' => [], 'children' => []];
     if (!empty($GLOBALS['__fa_chg_reset'][$empId])) { unset($cache[$empId], $GLOBALS['__fa_chg_reset'][$empId]); }
     if (isset($cache[$empId])) return $cache[$empId];
-    $out = ['spouse' => [], 'children' => []];
+    $out = ['spouse' => [], 'children' => []]; $pcL = [];
     try {
         ensureFamilyAllowanceDateColumns();
         // 🚀 (2026-10-03): على صفحات العرض (GET) تُحمَّل تغييرات كل الموظفين مرّة واحدة — كان استعلاماً لكل موظف (329 بصفحة التعويضات العائلية)
         static $bulk = null;
         if ($bulk === null && function_exists('msaLookupOn') && msaLookupOn()) {
             $bulk = [];
-            foreach (getDB()->query("SELECT employee_id, kind, from_month, amount_lbp FROM family_allowance_changes ORDER BY from_month, id")->fetchAll(PDO::FETCH_ASSOC) as $br) $bulk[(int)$br['employee_id']][] = $br;
+            foreach (getDB()->query("SELECT employee_id, kind, from_month, amount_lbp, per_child_lbp FROM family_allowance_changes ORDER BY from_month, id")->fetchAll(PDO::FETCH_ASSOC) as $br) $bulk[(int)$br['employee_id']][] = $br;
         }
         if ($bulk !== null && empty($GLOBALS['__fa_chg_bulk_off'])) { $rows = $bulk[$empId] ?? []; }
-        else { $st = getDB()->prepare("SELECT kind, from_month, amount_lbp FROM family_allowance_changes WHERE employee_id = ? ORDER BY from_month, id"); $st->execute([$empId]); $rows = $st->fetchAll(PDO::FETCH_ASSOC); }
+        else { $st = getDB()->prepare("SELECT kind, from_month, amount_lbp, per_child_lbp FROM family_allowance_changes WHERE employee_id = ? ORDER BY from_month, id"); $st->execute([$empId]); $rows = $st->fetchAll(PDO::FETCH_ASSOC); }
         foreach ($rows as $r) {
             $k = familyAllowanceDateKey($r['from_month']); if ($k === null) continue;
             $out[$r['kind'] === 'spouse' ? 'spouse' : 'children'][$k] = max(0, (int)$r['amount_lbp']); // الأحدث لنفس الشهر يغلب
+            if ($r['kind'] !== 'spouse') { if (($r['per_child_lbp'] ?? null) !== null) $pcL[$k] = max(0, (int)$r['per_child_lbp']); else unset($pcL[$k]); }
         }
         foreach ($out as &$l) ksort($l); unset($l);
     } catch (Throwable $e) {}
+    $GLOBALS['__fa_chg_pc'][$empId] = $pcL;   // 👶 سطور «للولد الواحد» (قانون) — يقرأها familyAllowanceKindAmount
     return $cache[$empId] = $out;
 }
 function familyAllowanceChangesReset(int $empId): void { $GLOBALS['__fa_chg_reset'][$empId] = true; $GLOBALS['__fa_chg_bulk_off'] = true; }
@@ -1496,7 +1500,11 @@ function familyAllowanceKindAmount(array $emp, int $month, int $year, string $ki
     $kind = $kind === 'spouse' ? 'spouse' : 'children';
     $amt = max(0.0, (float)($emp["family_allowance_{$kind}_lbp"] ?? 0));
     $k = $year * 12 + $month;
-    foreach (familyAllowanceChanges((int)($emp['id'] ?? 0))[$kind] as $ck => $cAmt) { if ($ck <= $k) $amt = (float)$cAmt; else break; }
+    $gk = null;
+    foreach (familyAllowanceChanges((int)($emp['id'] ?? 0))[$kind] as $ck => $cAmt) { if ($ck <= $k) { $amt = (float)$cAmt; $gk = $ck; } else break; }
+    // 👶 15/12/2026: السطر الساري كتبه قانون (للولد الواحد) ⇒ المبلغ = للولد × المستحقّين بهذا الشهر (العمر والورقة) — الولد يسقط لحاله من شهر بلوغه
+    if ($kind === 'children' && $gk !== null && isset($GLOBALS['__fa_chg_pc'][(int)($emp['id'] ?? 0)][$gk]))
+        $amt = (float)($GLOBALS['__fa_chg_pc'][(int)$emp['id']][$gk] * familyAllowanceKidsCount((int)$emp['id'], $month, $year)['n']);
     return $amt;
 }
 /**
@@ -1512,27 +1520,72 @@ function saveFamilyAllowanceChanges(PDO $db, int $empId, array $rows): bool {
         if (!preg_match('/^(\d{4})-(\d{2})$/', trim((string)($r['from'] ?? '')), $m)) continue;
         $amt = max(0, (int)round((float)str_replace([',', ' '], '', (string)($r['amt'] ?? ''))));
         if (trim((string)($r['amt'] ?? '')) === '') continue; // بلا مبلغ = صفّ فارغ
-        $new[$kind . '|' . $m[1] . '-' . $m[2] . '-01'] = [$kind, $m[1] . '-' . $m[2] . '-01', $amt];
+        // 👶 pc (للولد الواحد — سطر قانون): مُرسَل ⇒ يُعتمَد؛ غير مُرسَل (ملفّ الموظف) ⇒ يبقى كما كان إن لم يتغيّر المبلغ، ويسقط إن عدّل المدير المبلغ بيده (صار مبلغاً ثابتاً)
+        $pcIn = array_key_exists('pc', $r) ? (($kind === 'spouse' || $r['pc'] === null || $r['pc'] === '') ? null : max(0, (int)$r['pc'])) : false;
+        $new[$kind . '|' . $m[1] . '-' . $m[2] . '-01'] = [$kind, $m[1] . '-' . $m[2] . '-01', $amt, $pcIn];
     }
     ksort($new);
     $cur = [];
     try {
-        $st = $db->prepare("SELECT kind, from_month, amount_lbp FROM family_allowance_changes WHERE employee_id = ? ORDER BY from_month, id"); $st->execute([$empId]);
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $cur[$r['kind'] . '|' . substr((string)$r['from_month'], 0, 10)] = [$r['kind'], substr((string)$r['from_month'], 0, 10), (int)$r['amount_lbp']];
+        $st = $db->prepare("SELECT kind, from_month, amount_lbp, per_child_lbp FROM family_allowance_changes WHERE employee_id = ? ORDER BY from_month, id"); $st->execute([$empId]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $cur[$r['kind'] . '|' . substr((string)$r['from_month'], 0, 10)] = [$r['kind'], substr((string)$r['from_month'], 0, 10), (int)$r['amount_lbp'], $r['per_child_lbp'] === null ? null : (int)$r['per_child_lbp']];
     } catch (Throwable $e) {}
     ksort($cur);
+    foreach ($new as $nk => $nr) if ($nr[3] === false) $new[$nk][3] = (isset($cur[$nk]) && $cur[$nk][2] === $nr[2]) ? $cur[$nk][3] : null;
     if ($cur === $new) return false;
     $db->prepare("DELETE FROM family_allowance_changes WHERE employee_id = ?")->execute([$empId]);
-    $ins = $db->prepare("INSERT INTO family_allowance_changes (employee_id, kind, from_month, amount_lbp) VALUES (?, ?, ?, ?)");
-    foreach ($new as $r) $ins->execute([$empId, $r[0], $r[1], $r[2]]);
+    $ins = $db->prepare("INSERT INTO family_allowance_changes (employee_id, kind, from_month, amount_lbp, per_child_lbp) VALUES (?, ?, ?, ?, ?)");
+    foreach ($new as $r) $ins->execute([$empId, $r[0], $r[1], $r[2], $r[3]]);
     familyAllowanceChangesReset($empId);
     return true;
 }
 /** لائحة التغييرات لموظف بصيغة الفورم [[kind, from YYYY-MM, amt], ...] (للعرض بملفه وبالملف الجماعي) */
 function familyAllowanceChangesRows(int $empId): array {
     $o = [];
-    foreach (familyAllowanceChanges($empId) as $kind => $l) foreach ($l as $k => $amt) $o[] = ['kind' => $kind, 'from' => sprintf('%04d-%02d', intdiv($k - 1, 12), (($k - 1) % 12) + 1), 'amt' => $amt];
+    foreach (familyAllowanceChanges($empId) as $kind => $l) foreach ($l as $k => $amt) $o[] = ['kind' => $kind, 'from' => sprintf('%04d-%02d', intdiv($k - 1, 12), (($k - 1) % 12) + 1), 'amt' => $amt, 'pc' => ($kind === 'children' ? ($GLOBALS['__fa_chg_pc'][$empId][$k] ?? null) : null)];
     usort($o, fn($a, $b) => [$a['from'], $a['kind']] <=> [$b['from'], $b['kind']]);
+    return $o;
+}
+/**
+ * 👶⚖️ 15/12/2026 («اكيد هيدا قانون الا اذا جاب افادة انو بعدو عم يتعلم» + «البنت لغاية 25 اذا مش متزوجة» ⇒ «صح»): حالة ولد للتعويض العائلي بتاريخ.
+ * تحت 18 ⇒ يستحقّ · من 18 إلى ما قبل 25: الصبي بإفادة تعليم لتلك السنة الدراسية، البنت بإخراج قيد (غير متزوّجة) لتلك السنة · 25 وما فوق ⇒ لا · بلا تاريخ ولادة ⇒ لا.
+ * (التنزيل الضريبي له قاعدته familyDeductionChildState — البنت هناك بلا حدّ عمر؛ هنا 25 بقانون الضمان.) نفس الأوراق المرفوعة بصفحة «قرارات التنزيل».
+ */
+function familyAllowanceChildState(array $kid, array $proofs, string $asOf): array {
+    [$cid, $dob, $sx] = $kid;
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$dob) || $dob < '1900-01-01') return [false, 'no_dob'];
+    if ($dob > $asOf) return [false, 'not_born'];
+    if (date('Y-m-d', strtotime($dob . ' +18 years')) > $asOf) return [true, 'minor'];
+    if (date('Y-m-d', strtotime($dob . ' +25 years')) <= $asOf) return [false, 'over25'];
+    $sy = schoolYearOfMonth((int)substr($asOf, 0, 4), (int)substr($asOf, 5, 2)); $pr = $proofs[$cid . '|' . $sy] ?? '';
+    if ($sx === 'M') return $pr === 'univ' ? [true, 'univ'] : [false, 'need_univ'];
+    if ($sx === 'F') return $pr === 'extrait' ? [true, 'fille'] : [false, 'need_extrait'];
+    return [false, 'need_sexe'];
+}
+/** أولاد موظف المسجَّلون + أوراقهم: ['kids' => [[id, تاريخ الولادة, M|F|''], …], 'proofs' => ['id|سنة' => نوع]] */
+function familyAllowanceKids(int $empId): array {
+    $o = ['kids' => [], 'proofs' => []];
+    if ($empId <= 0) return $o;
+    $on = function_exists('msaLookupOn') && msaLookupOn(); $M = &msaLookupMemo(); $mk = 'fakids|' . $empId;
+    if ($on && isset($M[$mk])) return $M[$mk];
+    try {
+        $db = getDB(); ensureEmployeeChildren20260823();
+        $q = $db->prepare("SELECT id, birth_date, sexe FROM employee_children WHERE employee_id = ? ORDER BY birth_date, id"); $q->execute([$empId]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $k) $o['kids'][] = [(int)$k['id'], (string)$k['birth_date'], strtoupper((string)($k['sexe'] ?? ''))];
+        if ($o['kids']) foreach ($db->query("SELECT child_id, school_year, kind FROM employee_child_proofs WHERE child_id IN (" . implode(',', array_map(fn($k) => (int)$k[0], $o['kids'])) . ")")->fetchAll(PDO::FETCH_ASSOC) as $pr)
+            $o['proofs'][(int)$pr['child_id'] . '|' . $pr['school_year']] = (string)$pr['kind'];
+    } catch (Throwable $e) {}
+    if ($on) $M[$mk] = $o;
+    return $o;
+}
+/** عدد الأولاد المستحقّين للتعويض بشهر (المستحقّ بأوّل الشهر) + لماذا سقط الباقون: ['n', 'dated', 'no_dob', 'need', 'over'] */
+function familyAllowanceKidsCount(int $empId, int $month, int $year): array {
+    $x = familyAllowanceKids($empId); $asOf = sprintf('%04d-%02d-01', $year, $month); $o = ['n' => 0, 'dated' => 0, 'no_dob' => 0, 'need' => 0, 'over' => 0];
+    foreach ($x['kids'] as $kid) {
+        [$ok, $why] = familyAllowanceChildState($kid, $x['proofs'], $asOf);
+        if ($why !== 'no_dob') $o['dated']++;
+        if ($ok) $o['n']++; elseif ($why === 'no_dob') $o['no_dob']++; elseif ($why === 'over25') $o['over']++; elseif ($why !== 'not_born') $o['need']++;
+    }
     return $o;
 }
 /** هل يستحقّ هذا الموظف تعويضاً عائلياً بحسب فئته؟ — المتعاقد (قانون المعلمين) لا: لا من المدرسة ولا من الضمان */
@@ -1757,14 +1810,17 @@ function familyAllowanceDecisionPlan(PDO $db, string $fromYm, ?int $childRate, ?
             $n = (int)($e['number_of_children'] ?? 0); $married = (strpos((string)($e['social_status'] ?? ''), 'marie') === 0);
             // ⚖️ (2026-12-15 «اذا انا حاطط قانون لازم القانون يطبق… الزوجة لا تعمل تلقائيا لازم يطلعلها»): القانون يقرّر المبلغ وملفّ الموظف يقرّر الاستحقاق —
             //    متزوّج وزوجه لا يعمل / عنده أولاد ⇒ يشمله القانون ولو مبلغ ملفّه 0 (كان يُتخطّى بصمت). المتزوّج الذي زوجه يعمل أو خانته غير مأكّدة يظهر بلائحة «لا يشملهم» مع السبب.
-            $elig = ($kind === 'children') ? $n > 0 : ($married && empty($e['spouse_works']));
+            // 👶 15/12/2026: الأولاد بتواريخ ولادتهم (العمر والورقة) لا بالرقم المكتوب؛ بلا تاريخ ولادة = لا يُحسب
+            $kc = ($kind === 'children') ? familyAllowanceKidsCount($id, $fmo, $fy) : null; $nDecl = $n; if ($kc) $n = $kc['n'];
+            $elig = ($kind === 'children') ? ($nDecl > 0 || $kc['dated'] > 0) : ($married && empty($e['spouse_works']));
             $cand = $has || $elig || ($kind === 'spouse' && $married);
             if (!$cand) continue;
             $lda = (string)($e['left_date_all'] ?? '');
             if (!$has && $lda >= '1900-01-01' && $lda < $day1) continue;   // ترك قبل شهر القانون ولا يقبض تعويضاً: ليس معنيّاً
             $skip = null; $notes = [];
             $new = ($kind === 'children') ? familyAllowanceChildrenTotal(max(0, (int)$rate), $n, 0) : max(0, (int)$rate);
-            if ($kind === 'children' && $n <= 0 && (int)$rate > 0) { $skip = 'n0'; $new = $cur; }
+            if ($kind === 'children' && $kc['dated'] <= 0 && (int)$rate > 0) { $skip = 'nodob'; $new = $has ? $cur : 0; }          // لا تاريخ ولادة لأيّ ولد ⇒ لائحة «ناقص تاريخ ولادة» (مَن يقبض اليوم يبقى على مبلغه)
+            elseif ($kind === 'children' && $n <= 0 && !$has && (int)$rate > 0) { $skip = 'n0'; $new = 0; }                         // أولاده مؤرَّخون لكن لا أحد منهم يستحقّ (العمر/الورقة)
             elseif ($new === ($has ? $cur : 0) && !($contr && !$forced && $new > 0)) $skip = 'same';
             // 🚫 (2026-12-12 «في بعض موظفين ما بيطلعلون تعويض عائلي»): مَن أُطفئ احتسابه بملفّه أو زوجه يعمل (تعويض الزوجة) لا يشمله القرار — يظهر بلائحة «لا يشمله» مع السبب
             if ((int)($e["count_{$kind}_allowance"] ?? 1) !== 1) { $skip = 'off'; $new = $has ? $cur : 0; }
@@ -1778,7 +1834,8 @@ function familyAllowanceDecisionPlan(PDO $db, string $fromYm, ?int $childRate, ?
             foreach (array_keys($chg[$kind]) as $ck) if ($ck > $key) { $notes[] = 'later'; break; }
             $plan[$id . ':' . $kind] = ['id' => $id, 'kind' => $kind, 'name' => function_exists('empFullNameAr') ? empFullNameAr($e) : trim(($e['first_name_ar'] ?? '') . ' ' . ($e['last_name_ar'] ?? '')),
                 'name_fr' => function_exists('empFullNameFr') ? empFullNameFr($e) : '', 'type' => (string)$e['employee_type'], 'school_id' => (int)$e['school_id'], 'school' => (string)($e['school_ar'] ?: $e['school_fr']),
-                'n' => $n, 'old' => $has ? $cur : 0, 'new' => $new, 'skip' => $skip, 'notes' => $notes, 'force' => ($contr && !$forced)];
+                'n' => $n, 'old' => $has ? $cur : 0, 'new' => $new, 'skip' => $skip, 'notes' => $notes, 'force' => ($contr && !$forced),
+                'pc' => ($kind === 'children' ? max(0, (int)$rate) : null), 'kc' => $kc ? ['decl' => $nDecl, 'no_dob' => max($kc['no_dob'], $nDecl - $kc['dated'], 0), 'need' => $kc['need'], 'over' => $kc['over']] : null];
         }
     }
     return $plan;
@@ -1789,7 +1846,7 @@ function familyAllowanceDecisionYears(PDO $db, int $empId, int $key): array {
     return array_values(array_filter(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), fn($sy) => (bool)preg_match('/^\d{4}-\d{4}$/', $sy)));
 }
 /** اعتماد القرار: يكتب سطر التغيير عند كل (موظف، نوع) مختار من الخطّة، يعيد حساب سنواته من شهر القرار (المدفوع والسنة المقفلة لا يُمسّان)، ويسجّل القرار. */
-function familyAllowanceDecisionApply(PDO $db, array $plan, ?array $onlyKeys, string $fromYm, ?int $childRate, ?int $spouseRate, array $cats, string $scopeLabel, string $who, ?string $applyYm = null, ?string $issuedYm = null, ?string $lawDate = null): array {
+function familyAllowanceDecisionApply(PDO $db, array $plan, ?array $onlyKeys, string $fromYm, ?int $childRate, ?int $spouseRate, array $cats, string $scopeLabel, string $who, ?string $applyYm = null, ?string $issuedYm = null, ?string $lawDate = null, bool $recordEmpty = false): array {
     if (!function_exists('recalcEmployeeYear')) require_once __DIR__ . '/payroll_calculator.php';   // 12/12: صفحة بلا الحاسبة كانت تكتب القرار ولا تعيد الحساب (بصمت)
     ensureFamilyAllowanceDateColumns();
     $out = ['applied' => 0, 'emps' => 0, 'recalc' => 0, 'locked' => 0, 'id' => 0];
@@ -1799,10 +1856,10 @@ function familyAllowanceDecisionApply(PDO $db, array $plan, ?array $onlyKeys, st
     foreach ($byEmp as $id => $list) {
         $rows = familyAllowanceChangesRows($id); $school = (int)$list[0]['school_id']; $force = false;
         foreach ($list as $p) {
-            $prev = null;
-            foreach ($rows as $i => $r) if ($r['kind'] === $p['kind'] && $r['from'] === $fromYm) { $prev = (int)$r['amt']; unset($rows[$i]); }
-            $rows[] = ['kind' => $p['kind'], 'from' => $fromYm, 'amt' => (string)$p['new']];
-            $applied[] = ['id' => $id, 'kind' => $p['kind'], 'new' => (int)$p['new'], 'old' => (int)$p['old'], 'prev' => $prev, 'force' => !empty($p['force'])];
+            $prev = null; $prevPc = null;
+            foreach ($rows as $i => $r) if ($r['kind'] === $p['kind'] && $r['from'] === $fromYm) { $prev = (int)$r['amt']; $prevPc = $r['pc'] ?? null; unset($rows[$i]); }
+            $rows[] = ['kind' => $p['kind'], 'from' => $fromYm, 'amt' => (string)$p['new'], 'pc' => $p['pc'] ?? null];   // 👶 الأولاد: للولد الواحد ⇒ المبلغ يتبع عمر كل ولد شهراً بشهر
+            $applied[] = ['id' => $id, 'kind' => $p['kind'], 'new' => (int)$p['new'], 'old' => (int)$p['old'], 'prev' => $prev, 'prev_pc' => $prevPc, 'force' => !empty($p['force'])];
             if (!empty($p['force'])) $force = true;
             $out['applied']++;
         }
@@ -1815,7 +1872,8 @@ function familyAllowanceDecisionApply(PDO $db, array $plan, ?array $onlyKeys, st
             try { if (recalcEmployeeYear($id, $sy) > 0) $out['recalc']++; } catch (Throwable $t) {}
         }
     }
-    if ($applied) {
+    // 15/12/2026: صفحة القوانين تسجّل القانون ولو لم يكن ملفّ أحدٍ جاهزاً اليوم ($recordEmpty) — يطبَّق لكل واحد لحاله أوّل ما يكتمل ملفّه (familyAllowanceLawFollow)
+    if ($applied || $recordEmpty) {
         $dFull = fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$v) ? (string)$v : (preg_match('/^\d{4}-\d{2}$/', (string)$v) ? $v . '-01' : null);   // 📅 15/12/2026: تاريخ باليوم أو شهر (القديم)
         $db->prepare("INSERT INTO family_allowance_decisions (from_month, child_lbp, spouse_lbp, cats, scope_label, applied_json, n_emps, created_by, apply_from, issued_on, law_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
            ->execute([$fromYm . '-01', $childRate, $spouseRate, implode(',', $cats), mb_substr($scopeLabel, 0, 250), json_encode($applied), $out['emps'], $who,
@@ -1838,13 +1896,13 @@ function familyAllowanceDecisionUndo(PDO $db, int $decId, string $who): array {
         foreach ($list as $a) {
             $hit = false; $aFrom = (isset($a['from']) && preg_match('/^\d{4}-\d{2}$/', (string)$a['from'])) ? (string)$a['from'] : $fromYm;   // سطر كتبته متابعة القانون لاحقاً (familyAllowanceLawFollow) له شهره
             foreach ($rows as $i => $r) if ($r['kind'] === $a['kind'] && $r['from'] === $aFrom && (int)$r['amt'] === (int)$a['new']) {
-                if ($a['prev'] !== null) $rows[$i]['amt'] = (string)(int)$a['prev']; else unset($rows[$i]);
+                if ($a['prev'] !== null) { $rows[$i]['amt'] = (string)(int)$a['prev']; $rows[$i]['pc'] = $a['prev_pc'] ?? null; } else unset($rows[$i]);
                 $hit = true; $touched = true; $out['reverted']++;
             }
             if (!$hit) $out['kept']++;
             if (!empty($a['force'])) $unforce = true;
         }
-        if ($touched) saveFamilyAllowanceChanges($db, $id, array_map(fn($r) => ['kind' => $r['kind'], 'from' => $r['from'], 'amt' => (string)$r['amt']], array_values($rows)));
+        if ($touched) saveFamilyAllowanceChanges($db, $id, array_map(fn($r) => ['kind' => $r['kind'], 'from' => $r['from'], 'amt' => (string)$r['amt'], 'pc' => $r['pc'] ?? null], array_values($rows)));
         if ($unforce) $db->prepare("UPDATE employees SET family_allowance_force = 0 WHERE id = ?")->execute([$id]);
         if (!$touched && !$unforce) continue;
         $out['emps']++;
@@ -1891,11 +1949,15 @@ function familyAllowanceLawFollow(PDO $db, int $empId, string $who = ''): int {
             foreach (familyAllowanceDecisionPlan($db, $eng, $child, $spouse, [$cat], ' AND e.id = ' . (int)$empId, []) as $p) {
                 if ($p['skip'] !== null || in_array('later', $p['notes'], true)) continue;
                 if (!empty($p['force'])) continue;   // متعاقد لا يقبض تعويضاً: لا يدخل لحاله — يُعلَّم باليد بمعاينة القانون
-                if ($p['old'] > 0 && (!isset($mine[$p['kind']]) || $mine[$p['kind']] !== (int)$p['old'])) continue;   // مبلغ لم يكتبه هذا القانون (ملفّه أو تعديل المدير بيده = استثناء) لا يُمسّ؛ المتابعة تملأ فقط ما لا يقبضه أو ما كتبه القانون نفسه
-                $prev = null;
-                foreach ($rows as $i => $r) if ($r['kind'] === $p['kind'] && $r['from'] === $eng) { $prev = (int)$r['amt']; unset($rows[$i]); }
-                $rows[] = ['kind' => $p['kind'], 'from' => $eng, 'amt' => (string)$p['new']];
-                $applied[] = ['id' => $empId, 'kind' => $p['kind'], 'new' => (int)$p['new'], 'old' => (int)$p['old'], 'prev' => $prev, 'force' => !empty($p['force']), 'from' => $eng];
+                // مبلغ لم يكتبه هذا القانون: لا يُنقَص أبداً لحاله، ولا يُمسّ إن كتبه المدير بيده بسطر من شهر القانون وطالع (استثناء). مبلغ ملفّه القديم الأقلّ من القانون يرتفع للقانون (كان ناقصه تاريخ/تأكيد فقط).
+                if ($p['old'] > 0 && (!isset($mine[$p['kind']]) || $mine[$p['kind']] !== (int)$p['old'])) {
+                    $gk = null; foreach ($rows as $r) if ($r['kind'] === $p['kind'] && $r['from'] <= $eng) $gk = max((string)$gk, (string)$r['from']);
+                    if ($p['new'] < $p['old'] || ($gk !== null && $gk !== '' && $gk >= substr((string)$d['from_month'], 0, 7))) continue;
+                }
+                $prev = null; $prevPc = null;
+                foreach ($rows as $i => $r) if ($r['kind'] === $p['kind'] && $r['from'] === $eng) { $prev = (int)$r['amt']; $prevPc = $r['pc'] ?? null; unset($rows[$i]); }
+                $rows[] = ['kind' => $p['kind'], 'from' => $eng, 'amt' => (string)$p['new'], 'pc' => $p['pc'] ?? null];
+                $applied[] = ['id' => $empId, 'kind' => $p['kind'], 'new' => (int)$p['new'], 'old' => (int)$p['old'], 'prev' => $prev, 'prev_pc' => $prevPc, 'force' => !empty($p['force']), 'from' => $eng];
                 if (!empty($p['force'])) $force = true;
                 $wrote = true; $n++;
             }

@@ -107,9 +107,10 @@ if (strpos($lhAct, 'law_') === 0) {
         $sy = schoolYearOfMonth((int)substr($eng, 0, 4), (int)substr($eng, 5, 2));
         $plan = array_filter(familyAllowanceDecisionPlan($db, $eng, $p['child'], $p['spouse'], $p['cats'], $lhScopeSql, []), fn($r) => !isSchoolYearLocked((int)$r['school_id'], $sy));
         $keys = array_map('strval', is_array($_POST['dk'] ?? null) ? $_POST['dk'] : []);
-        $res = familyAllowanceDecisionApply($db, $plan, $keys, $eng, $p['child'], $p['spouse'], $p['cats'], 'كل المدارس', $lhWho, (string)$p['from'], (string)($p['issued'] ?? ''), (string)($p['from_d'] ?? ''));
+        $res = familyAllowanceDecisionApply($db, $plan, $keys, $eng, $p['child'], $p['spouse'], $p['cats'], 'كل المدارس', $lhWho, (string)$p['from'], (string)($p['issued'] ?? ''), (string)($p['from_d'] ?? ''), true);
         if (session_status() !== PHP_SESSION_ACTIVE) @session_start();
         if ($res['emps'] > 0) $_SESSION['flash_success'] = '✅ Décision appliquée à ' . $res['emps'] . ' employé(s) à partir du ' . lawsHubDmy((string)($p['from_d'] ?? $p['from'])) . ' — les mois précédents et les mois payés restent inchangés / طُبّق القرار على ' . $res['emps'] . ' موظف ابتداءً من ' . lawsHubDmy((string)($p['from_d'] ?? $p['from'])) . ' — الأشهر التي قبله والأشهر المدفوعة لم تُمسّ.' . ($eng !== $p['from'] ? ' ⏪ مفعول رجعي: الأشهر من ' . $p['from'] . ' حتى قبل ' . $eng . ' بقيت كما قُبضت — فرقها يطلع بصفحة المفعول الرجعي / Rétroactif : les mois passés ne sont pas modifiés.' : '');
+        elseif ((int)($res['id'] ?? 0) > 0) $_SESSION['flash_success'] = '✅ Loi enregistrée à partir du ' . lawsHubDmy((string)($p['from_d'] ?? $p['from'])) . '. Aucun dossier n’est complet aujourd’hui : elle s’appliquera toute seule à chacun dès que sa fiche sera complétée / القانون انحفظ ابتداءً من ' . lawsHubDmy((string)($p['from_d'] ?? $p['from'])) . '. ما في ملفّ جاهز اليوم: بيطبَّق لحاله لكل واحد أوّل ما يكتمل ملفّه (تاريخ ولادة الأولاد / تأكيد «الزوجة تعمل؟»). ما تغيّر ولا راتب.';
         else $_SESSION['flash_error'] = 'Aucun employé sélectionné — rien n’a changé / لم يُختَر أيّ موظف — لم يتغيّر شيء.';
         $lhGo('?loi=family#lhLoi');
     }
@@ -465,14 +466,15 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                 $fSel = isAllSchools() ? [] : array_map('intval', (array)activeSchoolIds());
                 if ($fSel) $fPlan = array_filter($fPlan, fn($p) => in_array((int)$p['school_id'], $fSel, true)) + array_filter($fPlan, fn($p) => !in_array((int)$p['school_id'], $fSel, true));
                 $fOk = array_filter($fPlan, fn($p) => $p['skip'] === null); $fNo = array_filter($fPlan, fn($p) => $p['skip'] !== null);
-                $fNc = array_filter($fNo, fn($p) => $p['skip'] === 'nc'); $fNo = array_diff_key($fNo, $fNc);   // 🔒 «اذا مش ماكد ما منحط»: لائحة ظاهرة لحالها
+                $fNc = array_filter($fNo, fn($p) => $p['skip'] === 'nc'); $fNo = array_diff_key($fNo, $fNc);
+                $fNd = array_filter($fNo, fn($p) => $p['skip'] === 'nodob'); $fNo = array_diff_key($fNo, $fNd);   // 👶 «ولد بلا تاريخ ولادة ما بينحسب»: لائحة ظاهرة لحالها   // 🔒 «اذا مش ماكد ما منحط»: لائحة ظاهرة لحالها
                 $fOpt = array_filter($fOk, fn($p) => !empty($p['force']) && $p['new'] >= $p['old']);   // متعاقد لا يقبض تعويضاً اليوم: يظهر غير مختار (يُعلَّم باليد إن كان يستحقّ)
                 $fDown = array_filter($fOk, fn($p) => $p['new'] < $p['old']);   // 🛡️ مَن ينقص تعويضه بالقرار: غير مختار تلقائياً (يختاره المدير بيده إن أراد)
                 $fUp = array_diff_key($fOk, $fDown, $fOpt);
                 $fCost = array_sum(array_map(fn($p) => $p['new'] - $p['old'], $fUp)); $fEmps = count(array_unique(array_map(fn($p) => $p['id'], $fUp)));
                 $fKind = ['children' => $T('Enfants', 'الأولاد'), 'spouse' => $T('Épouse', 'الزوجة')];
                 $fType = ['enseignant_titulaire' => $T('Titulaire', 'ملاك'), 'enseignant_contractuel' => $T('Contractuel', 'متعاقد'), 'employe' => $T('Employé', 'موظف')];
-                $fSkip = ['n0' => $T('Nombre d’enfants = 0 dans sa fiche', 'عدد الأولاد 0 بملفّه'), 'same' => $T('Déjà à ce montant', 'على هذا المبلغ أصلاً'), 'off' => $T('Allocation désactivée dans sa fiche', 'لا يطلع له تعويض (مطفأ بملفّه)'), 'spw' => $T('Conjoint travaille', 'الزوج يعمل'), 'nc' => $T('« Conjoint travaille ? » non confirmé', 'خانة «الزوج/الزوجة يعمل؟» غير مأكّدة'), 'win' => $T('La période écrite dans sa fiche ne couvre pas cette date', 'مدّة التعويض المكتوبة بملفّه لا تغطّي هذا التاريخ'), 'imp' => $T('Allocation déjà stockée sans montant dans sa fiche — écrire d’abord le montant dans sa fiche', 'له تعويض مخزَّن بلا مبلغ بملفّه — يُكتب المبلغ بملفّه أوّلاً')];
+                $fSkip = ['n0' => $T('Aucun enfant n’y a droit (âge ou papier de l’année)', 'ما في ولد بيطلعلو (العمر أو ورقة السنة)'), 'nodob' => $T('Dates de naissance des enfants manquantes', 'ناقص تاريخ ولادة الأولاد'), 'same' => $T('Déjà à ce montant', 'على هذا المبلغ أصلاً'), 'off' => $T('Allocation désactivée dans sa fiche', 'لا يطلع له تعويض (مطفأ بملفّه)'), 'spw' => $T('Conjoint travaille', 'الزوج يعمل'), 'nc' => $T('« Conjoint travaille ? » non confirmé', 'خانة «الزوج/الزوجة يعمل؟» غير مأكّدة'), 'win' => $T('La période écrite dans sa fiche ne couvre pas cette date', 'مدّة التعويض المكتوبة بملفّه لا تغطّي هذا التاريخ'), 'imp' => $T('Allocation déjà stockée sans montant dans sa fiche — écrire d’abord le montant dans sa fiche', 'له تعويض مخزَّن بلا مبلغ بملفّه — يُكتب المبلغ بملفّه أوّلاً')];
             ?>
             <div class="lh-prev">
                 <?= $lhRetroNote($lhRetro, $fEng) ?><?= $lhDayNote((string)($lhFa['from_d'] ?? ''), (string)$lhFa['from']) ?>
@@ -480,7 +482,7 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                 <div class="lh-sum"><?= $fEmps ?> <?= $T('employé(s) concerné(s) dans toutes les écoles', 'موظف معنيّ بكل المدارس') ?> · <?= $T('Coût en plus par mois : ', 'الكلفة الزايدة بالشهر: ') ?><span dir="ltr"><?= ($fCost >= 0 ? '+' : '') . formatLBP($fCost) ?></span></div>
                 <?php if ($fDown): ?><div style="font-weight:700;color:#b91c1c;margin-bottom:8px"><?= count($fDown) ?> <?= $T('ont aujourd’hui plus que la nouvelle loi : ils ne sont pas cochés (leur allocation ne baisse pas). Cochez-les seulement si vous le voulez.', 'عندهم اليوم أكتر من القانون الجديد: مش مختارين (تعويضهم ما بينقص). علّمهم بإيدك بس إذا بدّك.') ?></div><?php endif; ?>
                 <?php if ($fOpt): ?><div style="font-weight:700;color:#0f766e;margin-bottom:8px"><?= count($fOpt) ?> <?= $T('contractuel(s) sans allocation aujourd’hui : non cochés. Cochez seulement ceux qui y ont droit.', 'متعاقد ما بيقبض تعويض اليوم: مش مختارين. علّم بس اللي بيطلعلو.') ?></div><?php endif; ?>
-                <?php if (!$fOk): ?><div style="font-weight:700;color:#b91c1c"><?= $T('Personne n’est concerné — rien à appliquer.', 'ما في حدا معنيّ — لا شيء للتطبيق.') ?></div><?php endif; ?>
+                <?php if (!$fOk): ?><div style="font-weight:700;color:#b91c1c"><?= $T('Aucun dossier n’est complet aujourd’hui. « Confirmer » enregistre la loi : elle s’appliquera toute seule à chacun dès que sa fiche sera complétée.', 'ما في ملفّ جاهز اليوم. «تأكيد الحفظ» بيسجّل القانون، وبيطبَّق لحاله لكل واحد أوّل ما يكتمل ملفّه.') ?></div><?php endif; ?>
                 <form method="POST" class="no-quicksave">
                     <?= csrfField() ?><input type="hidden" name="action" value="law_fa_apply" id="lhFaAct">
                     <?php if ($fOk): ?>
@@ -490,11 +492,17 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                         <?php foreach ($fOk as $k => $p): ?>
                             <?php $dn = isset($fDown[$k]); ?><tr<?= $dn ? ' class="lh-down"' : '' ?>><td><input type="checkbox" class="lh-k" name="dk[]" value="<?= e($k) ?>"<?= ($dn || isset($fOpt[$k])) ? '' : ' checked' ?>></td>
                                 <td><?= e($lhAr ? $p['name'] : ($p['name_fr'] ?: $p['name'])) ?></td><td><?= e($p['school']) ?></td><td><?= e($fType[$p['type']] ?? $p['type']) ?></td>
-                                <td><?= e($fKind[$p['kind']]) ?><?= $p['kind'] === 'children' ? ' × ' . (int)$p['n'] : '' ?></td>
+                                <td><?= e($fKind[$p['kind']]) ?><?= $p['kind'] === 'children' ? ' × ' . (int)$p['n'] : '' ?><?php if ($p['kind'] === 'children' && !empty($p['kc'])): $kcT = []; if ($p['kc']['no_dob'] > 0) $kcT[] = $p['kc']['no_dob'] . ' ' . $T('sans date de naissance', 'بلا تاريخ ولادة'); if ($p['kc']['need'] > 0) $kcT[] = $p['kc']['need'] . ' ' . $T('+18 sans papier de l’année', 'فوق 18 بلا ورقة السنة'); if ($p['kc']['over'] > 0) $kcT[] = $p['kc']['over'] . ' ' . $T('25 ans et plus', '25 وما فوق'); if ($kcT): ?> <small style="color:#b45309">(<?= e(implode(' · ', $kcT)) ?>)</small><?php endif; endif; ?></td>
                                 <td class="n"><?= formatLBP($p['old']) ?></td><td class="n <?= $dn ? 'down' : 'up' ?>"><?= formatLBP($p['new']) ?></td></tr>
                         <?php endforeach; ?>
                         </tbody>
                     </table></div>
+                    <?php endif; ?>
+                    <?php if ($fNd): ?>
+                    <div id="lhFaNd" style="margin-top:10px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc">
+                        <div style="font-weight:700;color:var(--primary)"><i class="fas fa-cake-candles"></i> <?= count($fNd) ?> <?= $T('sans dates de naissance des enfants — pas d’allocation enfant par la loi tant que les dates ne sont pas dans leur fiche (page « Décisions d’abattement »). Dès qu’elles y sont, la loi s’applique toute seule.', 'ناقص تاريخ ولادة الأولاد — ما بيطلع لهم تعويض الولد بالقانون لحدّ ما تنكتب التواريخ بملفّهم (صفحة «قرارات التنزيل»). أوّل ما تنكتب، القانون بيطبَّق لحاله.') ?> <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/tax_suggestions.php"><i class="fas fa-children"></i> <?= $T('Ouvrir', 'افتح الصفحة') ?></a></div>
+                        <div class="lh-scroll" style="max-height:220px;margin-top:6px"><ul style="margin:0"><?php foreach ($fNd as $p): ?><li><?= e($lhAr ? $p['name'] : ($p['name_fr'] ?: $p['name'])) ?> (<?= e($p['school']) ?>)<?= $p['old'] > 0 ? ' — ' . $T('garde ', 'بيضلّ على ') . formatLBP($p['old']) : '' ?></li><?php endforeach; ?></ul></div>
+                    </div>
                     <?php endif; ?>
                     <?php if ($fNc): ?>
                     <div id="lhFaNc" style="margin-top:10px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc">
@@ -509,7 +517,7 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                     </details>
                     <?php endif; ?>
                     <div class="lh-btns">
-                        <?php if ($fOk): ?><button type="submit" class="btn btn-success"><i class="fas fa-check"></i> <?= $T('Confirmer l’enregistrement', 'تأكيد الحفظ') ?></button><?php endif; ?>
+                        <button type="submit" class="btn btn-success"><i class="fas fa-check"></i> <?= $T('Confirmer l’enregistrement', 'تأكيد الحفظ') ?></button>
                         <button type="submit" class="btn btn-secondary" onclick="document.getElementById('lhFaAct').value='law_cancel'"><i class="fas fa-xmark"></i> <?= $T('Annuler', 'إلغاء') ?></button>
                     </div>
                 </form>

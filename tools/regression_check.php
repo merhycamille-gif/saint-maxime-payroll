@@ -8209,7 +8209,7 @@ $badDec = 0; foreach ($plDec as $kDec => $pDec) {
     // ⚖️ 15/12/2026 «اذا انا حاطط قانون لازم القانون يطبق» + «اذا مش ماكد ما منحط»: بلا تعويض سارٍ يدخل فقط إن كان ملفّه يستحقّ —
     //    أولاد: عدد > 0 · زوجة: متزوّج + زوجه لا يعمل + الخانة مأكَّدة. غير المأكَّد = 'nc' ولا يتغيّر مبلغه.
     $eDec = $emDec[$pDec['id']] ?? null;
-    if ($pDec['skip'] === null && $pDec['old'] <= 0 && (!$eDec || ($pDec['kind'] === 'children' ? (int)$eDec['number_of_children'] <= 0 : (strpos((string)$eDec['social_status'], 'marie') !== 0 || (int)$eDec['spouse_works'] === 1 || (int)$eDec['spouse_works_confirmed'] !== 1)))) $badDec++;
+    if ($pDec['skip'] === null && $pDec['old'] <= 0 && (!$eDec || ($pDec['kind'] === 'children' ? (int)$pDec['n'] <= 0 /* 👶 المستحقّون بتواريخ ولادتهم */ : (strpos((string)$eDec['social_status'], 'marie') !== 0 || (int)$eDec['spouse_works'] === 1 || (int)$eDec['spouse_works_confirmed'] !== 1)))) $badDec++;
     if ($pDec['kind'] === 'spouse' && $pDec['skip'] === null && (!$eDec || (int)$eDec['spouse_works_confirmed'] !== 1)) $badDec++;
     if ($pDec['skip'] === 'nc' && ($pDec['kind'] !== 'spouse' || $pDec['new'] !== $pDec['old'] || !$eDec || (int)$eDec['spouse_works_confirmed'] === 1)) $badDec++;
     if ($pDec['skip'] === null && $pDec['kind'] === 'children' && $pDec['new'] !== 1234567 * $pDec['n']) $badDec++;   // الولد × العدد
@@ -8282,9 +8282,22 @@ $cLh('regimes', function_exists('lawsHubRegimes') && array_keys(lawsHubRegimes()
     && msaHasCol($db, 'family_allowance_decisions', 'law_date') && msaHasCol($db, 'law_changes', 'law_date')
     && function_exists('familyAllowanceLawFollow') && familyAllowanceLawFollow($db, 0) === 0
     && strpos($rgFn, "elseif (\$kind === 'spouse' && empty(\$e['spouse_works_confirmed'])) { \$skip = 'nc'; \$new = \$has ? \$cur : 0; }") !== false
-    && strpos($rgFn, "if (\$p['old'] > 0 && (!isset(\$mine[\$p['kind']]) || \$mine[\$p['kind']] !== (int)\$p['old'])) continue;") !== false && strpos($rgFn, "if (!empty(\$p['force'])) continue;") !== false
+    && strpos($rgFn, "if (\$p['new'] < \$p['old'] || (\$gk !== null && \$gk !== '' && \$gk >= substr((string)\$d['from_month'], 0, 7))) continue;") !== false && strpos($rgFn, "if (!empty(\$p['force'])) continue;") !== false
     && substr_count($rgEm, "familyAllowanceLawFollow(\$db, (int)\$id,") === 2 && substr_count($rgEm, 'name="spouse_works_ok" value="1"') === 1
     && substr_count((string)file_get_contents($PROJ . '/pages/tax_suggestions.php'), 'familyAllowanceLawFollow($db, $empId,') === 1);
+// 👶⚖️ 15/12/2026 «اكيد هيدا قانون الا اذا جاب افادة انو بعدو عم يتعلم» + «البنت لغاية 25 اذا مش متزوجة» + «ولد بلا تاريخ ولادة ما بينحسب» ⇒ «صح»:
+//    تعويض الولد بالقانون = للولد الواحد × المستحقّين بكل شهر (سطر per_child_lbp)؛ المبلغ المكتوب باليد (بلا per_child) يبقى ثابتاً كما كان.
+$kdP = ['9|2026-2027' => 'univ', '8|2026-2027' => 'extrait'];
+$cLh('enfants-age', function_exists('familyAllowanceChildState') && function_exists('familyAllowanceKidsCount') && msaHasCol($db, 'family_allowance_changes', 'per_child_lbp')
+    && familyAllowanceChildState([1, '2010-05-10', ''], [], '2026-12-01') === [true, 'minor'] && familyAllowanceChildState([1, '2008-12-01', 'M'], [], '2026-12-01')[1] === 'need_univ'
+    && familyAllowanceChildState([1, '2008-12-02', 'M'], [], '2026-12-01') === [true, 'minor'] && familyAllowanceChildState([9, '2005-01-01', 'M'], $kdP, '2026-12-01') === [true, 'univ']
+    && familyAllowanceChildState([9, '2005-01-01', 'M'], $kdP, '2027-10-01')[1] === 'need_univ' && familyAllowanceChildState([8, '2004-03-03', 'F'], $kdP, '2026-12-01') === [true, 'fille']
+    && familyAllowanceChildState([8, '2004-03-03', 'F'], [], '2026-12-01')[1] === 'need_extrait' && familyAllowanceChildState([8, '2001-12-01', 'F'], $kdP, '2026-12-01') === [false, 'over25']
+    && familyAllowanceChildState([9, '2001-11-30', 'M'], $kdP, '2026-12-01') === [false, 'over25'] && familyAllowanceChildState([1, '', 'M'], [], '2026-12-01') === [false, 'no_dob']
+    && familyAllowanceChildState([1, '2005-01-01', ''], [], '2026-12-01')[1] === 'need_sexe' && familyAllowanceChildState([1, '2027-01-01', 'M'], [], '2026-12-01')[1] === 'not_born'
+    && familyAllowanceKidsCount(0, 12, 2026) === ['n' => 0, 'dated' => 0, 'no_dob' => 0, 'need' => 0, 'over' => 0]
+    && strpos($rgFn, "\$amt = (float)(\$GLOBALS['__fa_chg_pc'][(int)\$emp['id']][\$gk] * familyAllowanceKidsCount((int)\$emp['id'], \$month, \$year)['n']);") !== false
+    && strpos($rgFn, "if (\$kind === 'children' && \$kc['dated'] <= 0 && (int)\$rate > 0) { \$skip = 'nodob'; \$new = \$has ? \$cur : 0; }") !== false && strpos($rgPg, 'id="lhFaNd"') !== false);
 // 📅 14/12/2026 تاريخ الصدور يُقرأ من الورقة: تاريخ حقيقي غير مستقبلي فقط، وإلا فارغ
 $cLh('normalize-parution', ($lhNz['date_parution'] ?? null) === '' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2026-11-18'])['date_parution'] === '2026-11-18' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2026-02-31'])['date_parution'] === '' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2999-01-01'])['date_parution'] === '');
 // ⏪ (12/12 «صفحة مستقلة للمفعول الرجعي… قديش كان وقديش صار وقديش الفرق») قراءة فقط للرواتب؛ الكتابة الوحيدة = علامة «دُفع الفرق»
