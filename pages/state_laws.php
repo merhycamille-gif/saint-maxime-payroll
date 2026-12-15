@@ -273,7 +273,7 @@ $lhTypeLbl = ['transport' => $T('Transport journalier', 'النقل اليومي
     'cnss' => $T('Sécurité sociale', 'الضمان الاجتماعي'), 'caisse_indemnites' => $T('Caisse d’indemnités', 'صندوق التعويضات'), 'salaire_minimum' => $T('Salaire minimum', 'الحدّ الأدنى للأجور'), 'grille_salaires' => $T('Grille des salaires', 'سلسلة الرواتب'), 'autre' => $T('Autre', 'غير ذلك')];
 $lhTypeLink = ['bareme_impot' => 'tax_brackets.php', 'cnss' => 'rates_history.php', 'caisse_indemnites' => 'rates_history.php', 'salaire_minimum' => 'rates_history.php', 'grille_salaires' => 'salary_scales.php'];
 ?>
-<span data-rl-default="both" hidden></span><?= lawsPageTitle((string)$pageTitle) ?><style>
+<span data-rl-default="both" hidden></span><?php $lhTitleRow = null; if ($lhLoi !== '') foreach ($lhRows as $r) if ($r['key'] === $lhLoi) $lhTitleRow = $r; /* 🔠 صفحة قانون واحد: العنوان الكبير = اسم القانون نفسه */ ?><?= lawsPageTitle((string)($lhTitleRow['name'] ?? $pageTitle)) ?><style>
 .lh-card .card-body { padding: 14px 16px; }
 .lh-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .lh-top form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0; }
@@ -370,7 +370,7 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
             <a class="btn btn-primary btn-sm" href="<?= e($lhSelf) ?>"><i class="fas fa-scale-balanced"></i> <?= biFA('Toutes les lois', 'كل القوانين') ?></a>
             <?php if ($lhCan): ?><a class="btn btn-success btn-sm" id="lhNewBtn" href="<?= e($lhViewUrl . '&new=1#lhNew') ?>"><i class="fas fa-plus"></i> <?= biFA('Nouveau', 'جديد') ?></a><?php endif; ?>
         </div>
-        <h4 id="lhLoi" style="margin:0 0 8px;color:var(--primary)"><i class="fas <?= e($lhRowMeta['icon'] ?? 'fa-scale-balanced') ?>"></i> <?= e($lhRowMeta['name'] ?? '') ?></h4>
+        <h4 id="lhLoi" style="margin:0 0 8px;color:var(--primary)"><i class="fas fa-table-list"></i> <?= biFA('Valeurs par date', 'الأرقام حسب التاريخ') ?></h4>
         <?= lawsHubRegimeBox($db, $lang, $lhLoi, $lhTax) ?>
         <table class="lh-table" id="lhLoiTable">
             <thead><tr><th><?= biFA('Valeur', 'القيمة') ?></th><th><?= biFA('Pour qui', 'لمَن') ?></th><th><?= biFA('Du', 'من') ?></th><th><?= biFA('Au', 'إلى') ?></th><th><?= biFA('Parution', 'تاريخ الصدور') ?></th><th class="no-print"></th></tr></thead>
