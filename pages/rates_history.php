@@ -213,7 +213,8 @@ $rhGroups = $rhVue === 'cnss' ? [['travail', $rhParams], ['enseignants', array_i
 foreach ($rhGroups as [$rhReg, $rhGp]): ?>
 <?php if ($rhReg !== ''): ?><h3 class="rh-reg-title" id="rhReg-<?= $rhReg ?>" style="margin:18px 0 8px;padding:8px 14px;border-radius:10px;background:var(--primary);color:#fff"><i class="fas fa-scale-balanced"></i> <?= e($rhRegLbl[$rhReg][$lang === 'ar' ? 1 : 0]) ?><?php if ($rhReg === 'enseignants'): ?> <small style="font-weight:400;opacity:.9">— <?= $lang === 'ar' ? 'فرع واحد: المرض والأمومة' : 'une seule branche : maladie-maternité' ?></small><?php endif; ?></h3><?php endif; ?>
 <?php foreach ($rhGp as $key => $info): $rhList = $rhRowsFor($key, $rhReg); ?>
-<div class="card" data-rh-reg="<?= e($rhReg) ?>" data-rh-key="<?= e($key) ?>">
+<?php /* 🎨 15/12/2026 «كل حالة بمربع لحالها ومفرق عن غيرها»: لون لكل فرع */ $rhC = ['cnss_employee_rate' => '#15803d', 'cnss_employer_rate' => '#0e7490', 'family_compensation_rate' => '#0d9488', 'end_of_service_rate' => '#7c3aed', 'eoc_employee_rate' => '#2563eb', 'eoc_employer_rate' => '#4338ca', 'minimum_wage_lbp' => '#475569'][$key] ?? '#475569'; ?>
+<div class="card loi-box" data-rh-reg="<?= e($rhReg) ?>" data-rh-key="<?= e($key) ?>" style="border:2px solid <?= $rhC ?>;border-inline-start-width:10px;margin-bottom:14px">
     <div class="card-header"><h3>
         <span dir="ltr"><i class="fas fa-percent"></i> <?= e($info['fr']) ?></span>
         <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= e($info['ar']) ?></div>

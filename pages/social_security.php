@@ -212,7 +212,8 @@ foreach ($ssGroups as [$ssReg, $ssGp]): ?>
 <?php if ($ssReg !== ''): ?><h3 class="rh-reg-title" id="ssReg-<?= $ssReg ?>" style="margin:18px 0 8px;padding:8px 14px;border-radius:10px;background:var(--primary);color:#fff"><i class="fas fa-scale-balanced"></i> <?= e($ssRegLbl[$ssReg][$lang === 'ar' ? 1 : 0]) ?><?php if ($ssReg === 'enseignants'): ?> <small style="font-weight:400;opacity:.9">— <?= $lang === 'ar' ? 'فرع واحد: المرض والأمومة' : 'une seule branche : maladie-maternité' ?></small><?php endif; ?></h3><?php endif; ?>
 <?php foreach ($ssGp as $key => $names):
     $ssList = array_values(array_filter($byBranch[$key] ?? [], fn($r) => $ssReg === '' || empty($r['regime']) || $r['regime'] === $ssReg)); ?>
-<div class="card" data-ss-reg="<?= e($ssReg) ?>" data-ss-branch="<?= e($key) ?>">
+<?php /* 🎨 15/12/2026 «كل حالة بمربع لحالها ومفرق عن غيرها»: لون لكل فرع */ $ssC = ['maladie_maternite' => '#15803d', 'allocations_familiales' => '#0d9488', 'fin_de_service' => '#7c3aed', 'eoc' => '#2563eb'][$key] ?? '#475569'; ?>
+<div class="card loi-box" data-ss-reg="<?= e($ssReg) ?>" data-ss-branch="<?= e($key) ?>" style="border:2px solid <?= $ssC ?>;border-inline-start-width:10px;margin-bottom:14px">
     <div class="card-header"><h3>
         <span dir="ltr"><i class="fas fa-shield-alt"></i> <?= e($names['fr']) ?></span>
         <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= e($names['ar']) ?></div>

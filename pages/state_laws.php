@@ -282,6 +282,14 @@ table.lh-table { width: 100%; border-collapse: collapse; }
 table.lh-table th { text-align: start; font-size: 12.5px; color: #475569; padding: 6px 10px; border-bottom: 2px solid #e2e8f0; white-space: nowrap; }
 table.lh-table td { padding: 9px 10px; border-bottom: 1px solid #eef2f7; vertical-align: middle; }
 table.lh-table td.lh-name { font-weight: 700; border-bottom: 2px solid #cbd5e1; }
+table.lh-cols { table-layout: fixed; }
+table.lh-cols th { border-bottom: 0; padding-inline: 16px 10px; }
+.lh-box { border: 2px solid var(--lhc); border-inline-start-width: 10px; border-radius: 12px; margin: 0 0 14px; overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgba(15,23,42,.08); break-inside: avoid; }
+.lh-box table.lh-table td { border-bottom: 1px solid #e2e8f0; }
+.lh-box table.lh-table tr.lh-last td, .lh-box table.lh-table td.lh-name, .lh-box table.lh-table td.lh-act[rowspan] { border-bottom: 0; }
+.lh-box table.lh-table td.lh-name { background: color-mix(in srgb, var(--lhc) 12%, #fff); color: var(--lhc); font-size: 15px; }
+.lh-box table.lh-table td.lh-name i { color: var(--lhc); }
+.lh-box table.lh-table td.lh-act .btn { background: var(--lhc); border-color: var(--lhc); }
 table.lh-table td.lh-reg { font-weight: 600; color: #334155; white-space: nowrap; }
 table.lh-table tr.lh-last td, table.lh-table td.lh-act[rowspan] { border-bottom: 2px solid #cbd5e1; }
 table.lh-table tr.lh-off td.lh-reg, table.lh-table tr.lh-off td.lh-val { color: #94a3b8; font-weight: 400; }
@@ -333,10 +341,13 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
         <?php endif; ?>
 
         <div class="no-print" style="margin-bottom:10px"><a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/law_retro.php"><i class="fas fa-clock-rotate-left"></i> <?= $T('Rétroactif — différences à payer', 'المفعول الرجعي — الفروقات اللي بدّها تندفع') ?></a></div>
-        <table class="lh-table">
-            <thead><tr><th><?= $T('Loi', 'القانون') ?></th><th><?= $T('Quelle loi', 'لأيّ قانون') ?></th><th><?= $T('En vigueur', 'الساري') ?></th><th><?= $T('Depuis', 'من تاريخ') ?></th><th class="no-print"></th></tr></thead>
-            <tbody>
-            <?php foreach ($lhRows as $r): $lhLn = $r['lines']; $lhN = count($lhLn); /* ⚖️ 15/12/2026: سطر لقانون العمل + سطر لقانون المعلمين (الضريبة = سطر مشترك) */ ?>
+        <?php /* 🎨 15/12/2026 «لازم كل حالة تكون بمربع لحالها ومفرق عن غيرها»: كل قانون مربّع مستقلّ بلونه (لا أحمر ولا برتقالي) */
+        $lhCol = ['transport' => '#2563eb', 'family' => '#0d9488', 'deduction' => '#7c3aed', 'tax' => '#4338ca', 'cnss' => '#15803d', 'eoc' => '#0e7490', 'minwage' => '#475569', 'scale' => '#a21caf']; ?>
+        <table class="lh-table lh-cols"><colgroup><col style="width:27%"><col style="width:22%"><col><col style="width:11%"><col class="no-print" style="width:9%"></colgroup>
+            <thead><tr><th><?= $T('Loi', 'القانون') ?></th><th><?= $T('Quelle loi', 'لأيّ قانون') ?></th><th><?= $T('En vigueur', 'الساري') ?></th><th><?= $T('Depuis', 'من تاريخ') ?></th><th class="no-print"></th></tr></thead></table>
+            <?php foreach ($lhRows as $r): $lhLn = $r['lines']; $lhN = count($lhLn); ?>
+            <div class="lh-box" data-lh-box="<?= e($r['key']) ?>" style="--lhc:<?= $lhCol[$r['key']] ?? '#475569' ?>"><table class="lh-table lh-cols"><colgroup><col style="width:27%"><col style="width:22%"><col><col style="width:11%"><col class="no-print" style="width:9%"></colgroup><tbody>
+            <?php /* ⚖️ 15/12/2026: سطر لقانون العمل + سطر لقانون المعلمين (الضريبة = سطر مشترك) */ ?>
                 <?php foreach ($lhLn as $li => $l): ?>
                 <tr class="lh-reg-<?= e($l['reg']) ?><?= $li === $lhN - 1 ? ' lh-last' : '' ?><?= !empty($l['off']) ? ' lh-off' : '' ?>">
                     <?php if ($li === 0): ?><td class="lh-name" rowspan="<?= $lhN ?>"><i class="fas <?= e($r['icon']) ?>"></i> <?= e($r['name']) ?></td><?php endif; ?>
@@ -349,9 +360,8 @@ table.lh-table td.lh-act { text-align: end; white-space: nowrap; }
                     </td><?php endif; ?>
                 </tr>
                 <?php endforeach; ?>
+            </tbody></table></div>
             <?php endforeach; ?>
-            </tbody>
-        </table>
         <?php else: /* ===== 👁️ صفحة قانون واحد: جدول أرقامه (من ← إلى) + جديد / تعديل / حذف ===== */
             $lhVT = ($lhLoi === 'transport'); $lhH = $lhVT ? lawsHubTransportHistory($db) : lawsHubFamilyHistory($db); $lhNowYm = date('Y-m');
             $lhRowMeta = null; foreach ($lhRows as $r) if ($r['key'] === $lhLoi) $lhRowMeta = $r;
