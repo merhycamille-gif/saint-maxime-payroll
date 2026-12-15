@@ -425,8 +425,7 @@ class PayrollCalculator {
         // === 5. Calculate deductions ===
         // تطبيق الحد الأدنى/الأقصى للأجر الخاضع لكل فرع (جدول cnss_brackets، حسب تاريخ الشهر).
         // لكل فرع حدوده الخاصة، لذلك نشتقّ أساساً خاضعاً مستقلاً لكل فرع.
-        $cnssReg = cnssRegimeOfType($emp['employee_type'] ?? '');   // ⚖️ 15/12/2026: فرع المرض والأمومة — نسبة وسقف قانون صاحب الراتب (العمل / المعلمين)
-        $maladieBase = clampCnssBase($cnssBase, 'maladie_maternite', $this->month, $this->year, $cnssReg);
+        $maladieBase = clampCnssBase($cnssBase, 'maladie_maternite', $this->month, $this->year);
         $famBase     = clampCnssBase($cnssBase, 'allocations_familiales', $this->month, $this->year);
         $finBase     = clampCnssBase($cnssBase, 'fin_de_service', $this->month, $this->year);
         $eocBase     = clampCnssBase($eocBase, 'eoc', $this->month, $this->year);
@@ -435,7 +434,7 @@ class PayrollCalculator {
         if ($past64Titulaire) $eocBase = 0;
 
         // النِّسَب مؤرّخة: تُقرأ القيمة السارية بتاريخ شهر الراتب (rate_history)
-        $cnssRate = getRateAsOfReg('cnss_employee_rate', $cnssReg, $this->month, $this->year, 3) / 100;
+        $cnssRate = getRateAsOf('cnss_employee_rate', $this->month, $this->year, 3) / 100;
         $eocRate = getRateAsOf('eoc_employee_rate', $this->month, $this->year, 6) / 100;
 
         // 🌍⚖️ (2026-11-16) فروع الضمان بالملف (مضوّى/مطفأ — تلقائياً حسب القانون أو باختياره): المصدر الواحد cnssBranchOn
@@ -512,7 +511,7 @@ class PayrollCalculator {
         $totalDue = floor($netSalary + $familyAllowance + $transportComp);
         
         // === 9. Employer charges (نِسَب مؤرّخة + أسس محدودة بالحدود لكل فرع) ===
-        $schoolCnss = $brMaladie ? $maladieBase * (getRateAsOfReg('cnss_employer_rate', $cnssReg, $this->month, $this->year, 8) / 100) : 0;
+        $schoolCnss = $brMaladie ? $maladieBase * (getRateAsOf('cnss_employer_rate', $this->month, $this->year, 8) / 100) : 0;
         $schoolEoc = ($emp['employee_type'] === 'enseignant_titulaire')
             ? $eocBase * (getRateAsOf('eoc_employer_rate', $this->month, $this->year, 6) / 100)
             : 0;
@@ -1121,11 +1120,10 @@ function backfillEmployerCharges($db, $fromDate = null, $toDate = null) {
         if ($key < $fromKey || $key > $toKey) continue;
         $m = (int)$r['month']; $y = (int)$r['year'];
         // الأساس الخاضع = خصم الأجير ٣٪ ÷ نسبة الأجير المؤرّخة (يعيد بناء الأساس بعد سقف المرض)
-        $rgB = cnssRegimeOfType($r['employee_type'] ?? '');   // ⚖️ 15/12/2026: قانون صاحب السطر
-        $cnssRate = getRateAsOfReg('cnss_employee_rate', $rgB, $m, $y, 3) / 100;
+        $cnssRate = getRateAsOf('cnss_employee_rate', $m, $y, 3) / 100;
         $subjBase = $cnssRate > 0 ? ((float)$r['cnss_amount_lbp'] / $cnssRate) : 0;
         $isEmploye = ($r['employee_type'] === 'employe');
-        $c8  = clampCnssBase($subjBase, 'maladie_maternite', $m, $y, $rgB) * (getRateAsOfReg('cnss_employer_rate', $rgB, $m, $y, 8) / 100);
+        $c8  = clampCnssBase($subjBase, 'maladie_maternite', $m, $y) * (getRateAsOf('cnss_employer_rate', $m, $y, 8) / 100);
         $fam = ($isEmploye && cnssBranchOn($r, 'family')) ? clampCnssBase($subjBase, 'allocations_familiales', $m, $y) * (getRateAsOf('family_compensation_rate', $m, $y, 6) / 100) : 0;
         $eos = ($isEmploye && !employeExemptEos64($r, $m, $y)) && cnssBranchOn($r, 'eos') ? clampCnssBase($subjBase, 'fin_de_service', $m, $y) * (getRateAsOf('end_of_service_rate', $m, $y, 8.5) / 100) : 0; // ⚖️ بعد 64 معفى (2026-09-26)
         $upd->execute([':c8' => floor($c8), ':fam' => floor($fam), ':eos' => floor($eos), ':id' => $r['id']]);

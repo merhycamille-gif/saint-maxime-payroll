@@ -18,7 +18,6 @@ $db = getDB();
 try { $db->query("SELECT min_salary_lbp FROM cnss_brackets LIMIT 1"); }
 catch (Exception $e) { try { $db->exec("ALTER TABLE cnss_brackets ADD COLUMN min_salary_lbp BIGINT NULL COMMENT 'الحد الأدنى للأجر الخاضع (فارغ = بلا حد أدنى)' AFTER max_salary_lbp"); } catch (Exception $e2) {} }
 cnssBracketLawEnsure();   // تركيب ذاتي (خارج أي transaction)
-cnssRegReady();           // ⚖️ 15/12/2026: عمود «لأيّ قانون» (خارج أي transaction)
 $lang = $_SESSION['lang'] ?? 'fr';
 // 👁️ 14/12/2026: «معاينة» من لائحة القوانين تفتح قانوناً واحداً (?vue=cnss|eoc): حدوده فقط — عرض فقط، لا يغيّر حفظاً ولا حساباً
 $ssVues = ['cnss' => ['maladie_maternite', 'allocations_familiales', 'fin_de_service'], 'eoc' => ['eoc']];
@@ -40,10 +39,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $branches = array_keys(cnssBranches());
             $branch = $_POST['branch'] ?? '';
             if (!in_array($branch, $branches, true)) throw new Exception('فرع غير صالح');
-            // ⚖️ 15/12/2026 (المرحلة 3): حدّ المرض والأمومة لكل قانون سطره — قانون العمل / قانون المعلمين. باقي الفروع لقانون العمل وحده (بلا خانة).
-            $reg = (string)($_POST['reg'] ?? ''); if (!in_array($reg, cnssRegimes(), true) || $branch !== 'maladie_maternite' || !cnssRegReady()) $reg = '';
-            if ($branch === 'maladie_maternite' && $reg === '' && (int)($_POST['id'] ?? 0) <= 0 && cnssRegReady()) throw new Exception('اختَر لأيّ قانون: قانون العمل أو قانون المعلمين / Choisissez la loi : Code du travail ou Loi des enseignants');
-            $regDb = $reg !== '' ? $reg : null;
 
             $max = ssNum($_POST['max_salary_lbp'] ?? '');           // فارغ = بلا سقف
             $min = ssNum($_POST['min_salary_lbp'] ?? '');           // فارغ = بلا حد أدنى
@@ -58,7 +53,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($id > 0) {
                 msaLookupFlush(); $db->prepare("UPDATE cnss_brackets SET branch=?, max_salary_lbp=?, min_salary_lbp=?, effective_from=?, effective_to=?, notes=? WHERE id=?")
                    ->execute([$branch, $max, $min, $from, $to, $notes, $id]);
-                if (cnssRegReady()) $db->prepare("UPDATE cnss_brackets SET regime=? WHERE id=?")->execute([$regDb, $id]);
             } else {
                 // ⏪ (13/12/2026 «اتفقنا كيف منطبق القوانين الصبح»): حدّ جديد بتاريخ بشهر مرّ ⇒ يدخل الحساب من شهر كتابته، وتاريخه يُحفَظ «تاريخ تطبيق»؛
                 //    الأشهر التي مرّت لا يُعاد حسابها وفرقها بصفحة المفعول الرجعي.
@@ -67,7 +61,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($applyFrom && $to && $to < $engFrom) throw new Exception('تاريخ النهاية قبل اليوم — حدّ لفترة مرّت كلّها لا يُضاف هنا / Période entièrement passée');
                 msaLookupFlush(); $db->prepare("INSERT INTO cnss_brackets (branch, max_salary_lbp, min_salary_lbp, effective_from, effective_to, notes, apply_from, issued_on) VALUES (?,?,?,?,?,?,?,?)")
                    ->execute([$branch, $max, $min, $engFrom, $to, $notes, $applyFrom, $issued]);
-                if ($regDb !== null) $db->prepare("UPDATE cnss_brackets SET regime=? WHERE id=?")->execute([$regDb, (int)$db->lastInsertId()]);
                 $retroNote = $applyFrom ? ' — ⏪ التطبيق من ' . substr($applyFrom, 5, 2) . '/' . substr($applyFrom, 0, 4) . ': الأشهر اللي مرقت ما تغيّرت، فرقها بصفحة المفعول الرجعي' : '';
                 $from = $engFrom;
             }
@@ -99,15 +92,6 @@ if (isset($_GET['edit'])) {
     $stmt->execute([(int)$_GET['edit']]);
     $editRow = $stmt->fetch() ?: null;
 }
-// ⚖️ «انقل»: نفس أرقام سطر قانون تنفتح للقانون الآخر — لا يُحفَظ شيء قبل كبسة الحفظ
-$ssCopy = null;
-if (!$editRow && isset($_GET['copy'])) {
-    $stmt = $db->prepare("SELECT * FROM cnss_brackets WHERE id = ?"); $stmt->execute([(int)$_GET['copy']]); $ssCopy = $stmt->fetch() ?: null;
-    if ($ssCopy && empty($ssCopy['regime'])) $ssCopy = null;
-}
-$ssFormReg = $editRow ? (string)($editRow['regime'] ?? '') : ($ssCopy ? ($ssCopy['regime'] === 'travail' ? 'enseignants' : 'travail') : '');
-$ssPre = $editRow ?: $ssCopy;
-$ssRegLbl = ['travail' => ['Code du travail (employés)', 'قانون العمل (الموظفون)'], 'enseignants' => ['Loi des enseignants (titulaires + contractuels)', 'قانون المعلمين (ملاك + متعاقد)']];
 
 $rows = $db->query("SELECT * FROM cnss_brackets ORDER BY FIELD(branch,'maladie_maternite','allocations_familiales','fin_de_service','eoc'), effective_from DESC, id DESC")->fetchAll();
 
@@ -132,7 +116,7 @@ include __DIR__ . '/../includes/header.php';
     <a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= e(BASE_URL . 'pages/social_security.php?new=1' . ($ssVue !== '' ? '&vue=' . $ssVue : '')) ?>#loiForm"><i class="fas fa-plus"></i> <?= $lang === 'ar' ? 'جديد' : 'Nouveau' ?></a>
     <?php if ($ssVue !== ''): ?><a class="btn btn-primary btn-sm" href="<?= e(BASE_URL . 'pages/rates_history.php?vue=' . $ssVue) ?>"><i class="fas fa-percent"></i> <?= $lang === 'ar' ? 'النِّسَب' : 'Taux' ?></a><?php endif; ?>
 </div>
-<div class="card" id="loiForm"<?= ($editRow || $ssCopy || !empty($_GET['new'])) ? '' : ' hidden' ?>>
+<div class="card" id="loiForm"<?= ($editRow || !empty($_GET['new'])) ? '' : ' hidden' ?>>
     <div class="card-header"><h3>
         <span dir="ltr"><i class="fas fa-<?= $editRow ? 'pen' : 'plus' ?>"></i> <?= $editRow ? 'Modifier une limite' : 'Nouvelle limite' ?></span>
         <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= $editRow ? 'تعديل حدّ' : 'جديد — حدّ' ?></div>
@@ -146,7 +130,7 @@ include __DIR__ . '/../includes/header.php';
                     <label class="form-label">Branche / الفرع</label>
                     <select name="branch" class="form-select" required>
                         <?php foreach (($editRow && !isset($ssBranches[$editRow['branch']]) ? cnssBranches() : $ssBranches) as $key => $names): ?>
-                            <option value="<?= $key ?>" <?= ($ssPre && $ssPre['branch'] === $key) ? 'selected' : '' ?>>
+                            <option value="<?= $key ?>" <?= ($editRow && $editRow['branch'] === $key) ? 'selected' : '' ?>>
                                 <?= e($names['ar']) ?> — <?= e($names['fr']) ?>
                             </option>
                         <?php endforeach; ?>
@@ -154,29 +138,18 @@ include __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="form-group">
                     <label class="form-label">Du / من تاريخ</label>
-                    <input type="date" name="effective_from" class="form-control" value="<?= e(($ssCopy ? (($ssCopy['apply_from'] ?? '') ?: $ssCopy['effective_from']) : null) ?? $editRow['effective_from'] ?? date('Y-m-d')) ?>" required>
+                    <input type="date" name="effective_from" class="form-control" value="<?= e($editRow['effective_from'] ?? date('Y-m-d')) ?>" required>
                 </div>
                 <?= lawAutoToNote() ?>
             </div>
-            <?php /* ⚖️ 15/12/2026: لأيّ قانون (فرع المرض والأمومة فقط) — تظهر وتُطلَب لحالها حسب الفرع المختار */ ?>
-            <div class="form-group" id="ssRegPick" style="padding:10px 14px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc" hidden>
-                <label class="form-label"><?= $lang === 'ar' ? 'لأيّ قانون' : 'Quelle loi' ?></label>
-                <div style="display:flex;gap:18px;flex-wrap:wrap">
-                    <?php foreach ($ssRegLbl as $rk => $rl): ?><label style="font-weight:700"><input type="radio" name="reg" value="<?= $rk ?>" <?= $ssFormReg === $rk ? 'checked' : '' ?>> <?= e($rl[$lang === 'ar' ? 1 : 0]) ?></label><?php endforeach; ?>
-                    <?php if ($editRow && $ssFormReg === ''): ?><label style="font-weight:700"><input type="radio" name="reg" value="" checked> <?= $lang === 'ar' ? 'للقانونين (سطر قديم مشترك)' : 'Les deux lois (ancienne ligne commune)' ?></label><?php endif; ?>
-                </div>
-                <?php if ($ssCopy): ?><div style="margin-top:6px;color:#0369a1;font-weight:600"><i class="fas fa-copy"></i> <?= $lang === 'ar' ? 'منقول: نفس الأرقام للقانون التاني — ما بينحفظ شي قبل كبسة «حفظ».' : 'Copié : mêmes chiffres pour l’autre loi — rien n’est enregistré avant « Enregistrer ».' ?></div><?php endif; ?>
-            </div>
-            <script>(function () { var b = document.getElementById('ssRegPick'), s = document.querySelector('#loiForm select[name=branch]'); if (!b || !s) return;
-                function up() { var on = s.value === 'maladie_maternite'; b.hidden = !on; b.querySelectorAll('input[name=reg]').forEach(function (r) { r.disabled = !on; r.required = on; }); } s.addEventListener('change', up); up(); })();</script>
             <div class="form-row cols-3">
                 <div class="form-group">
                     <label class="form-label">Plafond (L.L) / الحد الأقصى <small>(vide = sans plafond / فارغ = بلا سقف)</small></label>
-                    <input type="number" name="max_salary_lbp" class="form-control" min="0" value="<?= e($ssPre['max_salary_lbp'] ?? '') ?>">
+                    <input type="number" name="max_salary_lbp" class="form-control" min="0" value="<?= e($editRow['max_salary_lbp'] ?? '') ?>">
                 </div>
                 <div class="form-group">
                     <label class="form-label">Minimum (L.L) / الحد الأدنى <small>(vide = sans minimum / فارغ = بلا حد أدنى)</small></label>
-                    <input type="number" name="min_salary_lbp" class="form-control" min="0" value="<?= e($ssPre['min_salary_lbp'] ?? '') ?>">
+                    <input type="number" name="min_salary_lbp" class="form-control" min="0" value="<?= e($editRow['min_salary_lbp'] ?? '') ?>">
                 </div>
                 <div class="form-group">
                     <label class="form-label">&nbsp;</label>
@@ -188,7 +161,7 @@ include __DIR__ . '/../includes/header.php';
             <div class="form-row cols-3" id="ssLaw">
                 <div class="form-group">
                     <label class="form-label">Date de parution / تاريخ الصدور <small>(اختياري)</small></label>
-                    <input type="date" name="issued_on" class="form-control" value="<?= e($ssCopy['issued_on'] ?? '') ?>">
+                    <input type="date" name="issued_on" class="form-control" value="">
                 </div>
                 <div class="form-group" style="grid-column:span 2;align-self:end">
                     <div style="padding:10px 14px;border-radius:12px;background:#fef9c3;border:1px solid #fde047;font-weight:600">
@@ -200,19 +173,14 @@ include __DIR__ . '/../includes/header.php';
             <?php endif; ?>
             <div class="form-group">
                 <label class="form-label">Note / ملاحظة</label>
-                <input type="text" name="notes" class="form-control" value="<?= e($ssPre['notes'] ?? '') ?>" placeholder="ex: circulaire CNSS n° ... / مثال: تعميم الضمان رقم ... بتاريخ ...">
+                <input type="text" name="notes" class="form-control" value="<?= e($editRow['notes'] ?? '') ?>" placeholder="ex: circulaire CNSS n° ... / مثال: تعميم الضمان رقم ... بتاريخ ...">
             </div>
         </form>
     </div>
 </div>
 
-<?php /* ⚖️ 15/12/2026 (المرحلة 3): الضمان بسطرين — قانون العمل (3 فروع) ثمّ قانون المعلمين (المرض والأمومة فقط). باقي الصفحات كما هي. */
-$ssGroups = $ssVue === 'cnss' ? [['travail', $ssBranches], ['enseignants', array_intersect_key($ssBranches, ['maladie_maternite' => 1])]] : [['', $ssBranches]];
-foreach ($ssGroups as [$ssReg, $ssGp]): ?>
-<?php if ($ssReg !== ''): ?><h3 class="rh-reg-title" id="ssReg-<?= $ssReg ?>" style="margin:18px 0 8px;padding:8px 14px;border-radius:10px;background:var(--primary);color:#fff"><i class="fas fa-scale-balanced"></i> <?= e($ssRegLbl[$ssReg][$lang === 'ar' ? 1 : 0]) ?><?php if ($ssReg === 'enseignants'): ?> <small style="font-weight:400;opacity:.9">— <?= $lang === 'ar' ? 'فرع واحد: المرض والأمومة' : 'une seule branche : maladie-maternité' ?></small><?php endif; ?></h3><?php endif; ?>
-<?php foreach ($ssGp as $key => $names):
-    $ssList = array_values(array_filter($byBranch[$key] ?? [], fn($r) => $ssReg === '' || empty($r['regime']) || $r['regime'] === $ssReg)); ?>
-<div class="card" data-ss-reg="<?= e($ssReg) ?>" data-ss-branch="<?= e($key) ?>">
+<?php foreach ($ssBranches as $key => $names): ?>
+<div class="card">
     <div class="card-header"><h3>
         <span dir="ltr"><i class="fas fa-shield-alt"></i> <?= e($names['fr']) ?></span>
         <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= e($names['ar']) ?></div>
@@ -226,18 +194,17 @@ foreach ($ssGroups as [$ssReg, $ssGp]): ?>
                 <th>Note / ملاحظة</th><th>Action / إجراء</th>
             </tr></thead>
             <tbody>
-                <?php if (empty($ssList)): ?>
+                <?php if (empty($byBranch[$key])): ?>
                     <tr><td colspan="6" class="text-muted">Aucun / لا يوجد</td></tr>
-                <?php else: $nx = lawNextFromMap(array_column($ssList, 'effective_from')); foreach ($ssList as $r): ?>
+                <?php else: $nx = lawNextFromMap(array_column($byBranch[$key], 'effective_from')); foreach ($byBranch[$key] as $r): ?>
                     <tr>
-                        <td><?= formatDate($r['effective_from']) ?><?php if ($key === 'maladie_maternite'): ?><br><small class="rh-reg-badge" style="color:#64748b"><?= e(empty($r['regime']) ? ($lang === 'ar' ? 'للقانونين' : 'les deux lois') : $ssRegLbl[$r['regime']][$lang === 'ar' ? 1 : 0]) ?></small><?php endif; ?></td>
+                        <td><?= formatDate($r['effective_from']) ?></td>
                         <td class="law-to"><?= lawAutoToCell($r['effective_to'], $nx[(string)$r['effective_from']] ?? null) ?></td>
                         <td><?= $r['max_salary_lbp'] !== null ? '<strong>'.formatLBP($r['max_salary_lbp']).'</strong>' : '<span class="text-muted">sans plafond / بلا سقف</span>' ?></td>
                         <td><?= ($r['min_salary_lbp'] ?? null) !== null ? '<strong>'.formatLBP($r['min_salary_lbp']).'</strong>' : '<span class="text-muted">—</span>' ?></td>
                         <td><small><?= e($r['notes']) ?></small>
                             <?php if (!empty($r['apply_from']) && $r['apply_from'] < $r['effective_from']): ?><br><a class="rh-retro" href="<?= e(BASE_URL . 'pages/law_retro.php?law=cb:' . (int)$r['id']) ?>" style="font-weight:700">⏪ <?= $lang === 'ar' ? 'التطبيق من ' : 'Application dès ' ?><span dir="ltr"><?= e(substr($r['apply_from'], 5, 2) . '/' . substr($r['apply_from'], 0, 4)) ?></span> — <?= $lang === 'ar' ? 'المفعول الرجعي' : 'Rétroactif' ?></a><?php endif; ?></td>
                         <td style="white-space:nowrap">
-                            <?php if (!empty($r['regime'])): ?><a href="?copy=<?= $r['id'] ?><?= $ssVue !== '' ? '&vue=' . $ssVue : '' ?>#loiForm" class="btn btn-sm btn-info rh-copier" title="<?= $lang === 'ar' ? 'بتنفتح نفس الأرقام للقانون التاني — ما بينحفظ شي قبل كبسة «حفظ»' : 'Ouvre les mêmes chiffres pour l’autre loi — rien n’est enregistré avant « Enregistrer »' ?>"><i class="fas fa-copy"></i> <?= $r['regime'] === 'travail' ? ($lang === 'ar' ? 'انقل لقانون المعلمين' : 'Copier → enseignants') : ($lang === 'ar' ? 'انقل لقانون العمل' : 'Copier → Code du travail') ?></a><?php endif; ?>
                             <a href="?edit=<?= $r['id'] ?><?= $ssVue !== '' ? '&vue=' . $ssVue : '' ?>#loiForm" class="btn btn-sm btn-primary"><i class="fas fa-pen"></i> <?= $lang === 'ar' ? 'تعديل' : 'Modifier' ?></a>
                             <a href="?delete=<?= $r['id'] ?><?= $ssVue !== '' ? '&vue=' . $ssVue : '' ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer ? / حذف؟"><i class="fas fa-trash"></i> <?= $lang === 'ar' ? 'حذف' : 'Supprimer' ?></a>
                         </td>
@@ -247,7 +214,7 @@ foreach ($ssGroups as [$ssReg, $ssGp]): ?>
         </table>
     </div>
 </div>
-<?php endforeach; endforeach; ?>
+<?php endforeach; ?>
 
 <?php if ($editRow): /* ✏️ 14/12/2026: كبسة «تعديل» بالسطر هي الإذن ⇒ الخانات تنفتح للكتابة دغري (نفس آلية القفل form-lock، بلا كبسة ثانية) */ ?>
 <script>window.addEventListener('load', function () { var b = document.querySelector('#loiForm .lockedit-bar .btn-warning'); if (b) b.click(); });</script>

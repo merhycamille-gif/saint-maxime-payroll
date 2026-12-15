@@ -8306,17 +8306,6 @@ $cLh('deux-lignes', count($d2Rows) === 8 && $d2K['tax'] === ['commun'] && $d2K['
     && count(array_filter($d2K, fn($x) => $x === ['travail', 'enseignants'])) === 6
     && substr_count($d2H, 'class="lh-reg-travail') === 6 && substr_count($d2H, 'class="lh-reg-enseignants') === 6 && substr_count($d2H, 'class="lh-reg-commun') === 2 && substr_count($d2H, 'rowspan="2"') === 12
     && substr_count($d2Box, '<tr data-reg=') === 2 && strpos($d2Box, 'data-reg="travail"') !== false && strpos($d2Box, 'تعويضات عائلية') !== false && lawsHubRegimeBox($db, 'ar', 'x') === ''
-    // ⚖️ المرحلة 3 («ويكون في منقول متل بعضهن» + «وعندي خيار غيرو اذا بدي» ⇒ «صح»): فرع المرض والأمومة لكل قانون سطره؛ بلا سطور خاصّة كل قراءة كما كانت، والقراءة بلا قانون = قانون العمل؛
-    //    أوراق الضمان تحسب الأجر على نسبة قانون صاحبه (cnssWageFromContrib)، ومتل بعض ⇒ الحساب القديم بالحرف.
-    && cnssRegimeOfType('employe') === 'travail' && cnssRegimeOfType('enseignant_titulaire') === 'enseignants' && cnssRegimeOfType('enseignant_contractuel') === 'enseignants'
-    && getRateAsOfReg('cnss_employee_rate', 'enseignants', 11, 2026, 3) === getRateAsOf('cnss_employee_rate', 11, 2026, 3) && getRateAsOfReg('eoc_employee_rate', 'enseignants', 11, 2026, 6) === getRateAsOf('eoc_employee_rate', 11, 2026, 6)
-    && getCnssBracket('maladie_maternite', 11, 2026, 'enseignants') == getCnssBracket('maladie_maternite', 11, 2026) && cnssRegSplit(11, 2026) === false
-    && cnssWageFromContrib(1100000, 300000, 'tot', 11, 2026) === (int)round(1100000 / cnssTotalFrac(11, 2026)) && cnssWageFromContrib(0, 0, 'emp', 11, 2026) === 0
-    && (function () { $GLOBALS['msa_rate_force']['cnss_employee_rate@enseignants'] = 4.0; $s = cnssRegSplit(11, 2026); $t = getRateAsOf('cnss_employee_rate', 11, 2026, 3); $e = getRateAsOfReg('cnss_employee_rate', 'enseignants', 11, 2026, 3);
-        $w = cnssWageFromContrib(700000, 300000, 'emp', 11, 2026); unset($GLOBALS['msa_rate_force']['cnss_employee_rate@enseignants']); return $s === true && $e === 4.0 && $w === (int)round(300000 / ($t / 100)) + (int)round(400000 / 0.04); })()
-    && strpos($rgFn, "if (\$db->inTransaction()) return false;") !== false
-    && strpos((string)file_get_contents($PROJ . '/includes/payroll_calculator.php'), "\$cnssRate = getRateAsOfReg('cnss_employee_rate', \$cnssReg, \$this->month, \$this->year, 3) / 100;") !== false
-    && strpos((string)file_get_contents($PROJ . '/pages/rates_history.php'), 'class="btn btn-sm btn-info rh-copier"') !== false && strpos((string)file_get_contents($PROJ . '/pages/social_security.php'), 'id="ssRegPick"') !== false
     && (function () use ($PROJ) { foreach (['rates_history', 'tax_brackets', 'salary_scales', 'social_security', 'state_laws'] as $f) if (substr_count((string)file_get_contents($PROJ . '/pages/' . $f . '.php'), 'lawsHubRegimeBox($db, $lang, ') !== 1) return false; return true; })());
 // 📅 14/12/2026 تاريخ الصدور يُقرأ من الورقة: تاريخ حقيقي غير مستقبلي فقط، وإلا فارغ
 $cLh('normalize-parution', ($lhNz['date_parution'] ?? null) === '' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2026-11-18'])['date_parution'] === '2026-11-18' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2026-02-31'])['date_parution'] === '' && lawsHubNormalize(['type' => 'transport', 'date_parution' => '2999-01-01'])['date_parution'] === '');
