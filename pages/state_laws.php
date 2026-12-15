@@ -282,13 +282,13 @@ table.lh-table { width: 100%; border-collapse: collapse; }
 table.lh-table th { text-align: start; font-size: 12.5px; color: #475569; padding: 6px 10px; border-bottom: 2px solid #e2e8f0; white-space: nowrap; }
 table.lh-table td { padding: 9px 10px; border-bottom: 1px solid #eef2f7; vertical-align: middle; }
 table.lh-table td.lh-name { font-weight: 700; border-bottom: 2px solid #cbd5e1; }
-table.lh-cols { table-layout: fixed; } table.lh-cols td.lh-reg { white-space: normal; }
+table.lh-cols { table-layout: fixed; } table.lh-cols td.lh-reg { white-space: normal !important; overflow-wrap: anywhere; }
 table.lh-cols th { border-bottom: 0; padding-inline: 16px 10px; }
 .lh-box { border: 2px solid var(--lhc); border-inline-start-width: 10px; border-radius: 12px; margin: 0 0 14px; overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgba(15,23,42,.08); break-inside: avoid; }
 .lh-box table.lh-table td { border-bottom: 1px solid #e2e8f0; }
 .lh-box table.lh-table tr.lh-last td, .lh-box table.lh-table td.lh-name, .lh-box table.lh-table td.lh-act[rowspan] { border-bottom: 0; }
-.lh-box table.lh-table td.lh-name { background: color-mix(in srgb, var(--lhc) 12%, #fff); color: var(--lhc); font-size: 15px; }
-.lh-box table.lh-table td.lh-name i { color: var(--lhc); }
+.lh-box table.lh-table td.lh-name { background: var(--lhc); color: #fff; font-size: 18px; font-weight: 800; line-height: 1.4; } /* 🔠 15/12/2026 «العناوين اي حالة لازم تكون مبينة اكتر شي وواضحة» */
+.lh-box table.lh-table td.lh-name i { color: #fff; }
 .lh-box table.lh-table td.lh-act .btn { background: var(--lhc); border-color: var(--lhc); }
 table.lh-table td.lh-reg { font-weight: 600; color: #334155; white-space: nowrap; }
 table.lh-table tr.lh-last td, table.lh-table td.lh-act[rowspan] { border-bottom: 2px solid #cbd5e1; }

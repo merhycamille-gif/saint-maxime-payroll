@@ -126,7 +126,7 @@ include __DIR__ . '/../includes/header.php';
 </div>
 
 <?php /* 👁️ 14/12/2026 «حط معاينة وبتفتح الصفحة وبقلبها يكون في اذا جديد او تعديل او حزف وبعدين حفظ» + «كبسة كنسل»: نفس شكل صفحة النقل — الخانات مسكّرة حتى «جديد»/«تعديل» */ ?>
-<span data-rl-default="both" hidden></span><?php /* ⚖️ 15/12/2026: الساري اليوم بسطرين — قانون العمل / قانون المعلمين (عرض فقط) */ require_once __DIR__ . '/../includes/laws_hub.php'; if (($ssVue) !== '') echo lawsHubRegimeBox($db, $lang, $ssVue); ?>
+<span data-rl-default="both" hidden></span><style>/* 🔠 15/12/2026 «دايما العناوين اي حالة لازم تكون مبينة اكتر شي وواضحة»: عنوان المربّع = شريط بلون القانون، أبيض، عريض وكبير */ .loi-box > .card-header { background: var(--lc) !important; padding: 12px 16px; } .loi-box > .card-header h3 { margin: 0; } .loi-box .loi-box-t { color: #fff !important; font-size: 19px; font-weight: 800 !important; line-height: 1.35; } .loi-box .loi-box-t i { color: #fff !important; background: transparent !important; } .loi-box .loi-box-t span { color: #fff !important; font-size: 19px !important; font-weight: 800 !important; letter-spacing: 0 !important; }</style><?php /* ⚖️ 15/12/2026: الساري اليوم بسطرين — قانون العمل / قانون المعلمين (عرض فقط) */ require_once __DIR__ . '/../includes/laws_hub.php'; if (($ssVue) !== '') echo lawsHubRegimeBox($db, $lang, $ssVue); ?>
 <div class="no-print" id="loiBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
     <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= biFA('Toutes les lois', 'كل القوانين') ?></a>
     <a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= e(BASE_URL . 'pages/social_security.php?new=1' . ($ssVue !== '' ? '&vue=' . $ssVue : '')) ?>#loiForm"><i class="fas fa-plus"></i> <?= biFA('Nouveau', 'جديد') ?></a>
@@ -213,7 +213,7 @@ foreach ($ssGroups as [$ssReg, $ssGp]): ?>
 <?php foreach ($ssGp as $key => $names):
     $ssList = array_values(array_filter($byBranch[$key] ?? [], fn($r) => $ssReg === '' || empty($r['regime']) || $r['regime'] === $ssReg)); ?>
 <?php /* 🎨 15/12/2026 «كل حالة بمربع لحالها ومفرق عن غيرها»: لون لكل فرع */ $ssC = ['maladie_maternite' => '#15803d', 'allocations_familiales' => '#0d9488', 'fin_de_service' => '#7c3aed', 'eoc' => '#2563eb'][$key] ?? '#475569'; ?>
-<div class="card loi-box" data-ss-reg="<?= e($ssReg) ?>" data-ss-branch="<?= e($key) ?>" style="border:2px solid <?= $ssC ?>;border-inline-start-width:10px;margin-bottom:14px">
+<div class="card loi-box" data-ss-reg="<?= e($ssReg) ?>" data-ss-branch="<?= e($key) ?>" style="--lc:<?= $ssC ?>;border:2px solid <?= $ssC ?>;border-inline-start-width:10px;margin-bottom:14px">
     <div class="card-header"><h3>
         <?php /* 🌐 15/12/2026 «ليش كاتب بس بالفرنسي»: العنوان بلغة الواجهة */ ?><span class="loi-box-t" style="color:<?= $ssC ?>"><i class="fas fa-shield-alt"></i> <span dir="ltr"><?= e($names['fr']) ?></span></span>
         <div class="loi-box-t" style="color:<?= $ssC ?>;font-weight:700"><?= e($names['ar']) ?></div>
