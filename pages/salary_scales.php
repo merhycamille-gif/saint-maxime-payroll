@@ -155,7 +155,7 @@ include __DIR__ . '/../includes/header.php';
 </div>
 
 <?php /* 👁️ 14/12/2026 «حط معاينة… جديد او تعديل او حزف وبعدين حفظ» + «كبسة كنسل»: نفس شكل صفحة النقل — الخانات مسكّرة حتى «جديد»/«تعديل» */ ?>
-<span data-rl-default="both" hidden></span><?php /* ⚖️ 15/12/2026: الساري اليوم بسطرين — قانون العمل / قانون المعلمين (عرض فقط) */ require_once __DIR__ . '/../includes/laws_hub.php'; if (('scale') !== '') echo lawsHubRegimeBox($db, $lang, 'scale'); ?>
+<span data-rl-default="both" hidden></span><?= lawsPageTitle((string)$pageTitle) ?><?php /* ⚖️ 15/12/2026: الساري اليوم بسطرين — قانون العمل / قانون المعلمين (عرض فقط) */ require_once __DIR__ . '/../includes/laws_hub.php'; if (('scale') !== '') echo lawsHubRegimeBox($db, $lang, 'scale'); ?>
 <div class="no-print" id="loiBar" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
     <a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>pages/state_laws.php"><i class="fas fa-scale-balanced"></i> <?= biFA('Toutes les lois', 'كل القوانين') ?></a>
     <a class="btn btn-success btn-sm" id="loiNewBtn" href="<?= BASE_URL ?>pages/salary_scales.php?new=1#loiForm"><i class="fas fa-plus"></i> <?= biFA('Nouveau', 'جديد') ?></a>

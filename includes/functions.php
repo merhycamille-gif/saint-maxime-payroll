@@ -1,4 +1,7 @@
 <?php
+/* 🔠 15/12/2026 «وعناوين النسب المئوية والحدود القصوى»: عنوان الصفحة شريط كبير واضح فوق المحتوى — فرنسي + عربي بنفس الحجم */
+if (!function_exists('lawsPageTitle')) { function lawsPageTitle(string $t): string { $p = array_map('trim', explode(' / ', $t, 2)); $fr = $p[0]; $ar = $p[1] ?? ''; if ($ar !== '' && preg_match('/\p{Arabic}/u', $fr)) { [$fr, $ar] = [$ar, $fr]; }
+    return '<div class="loi-page-title" style="margin:0 0 14px;padding:14px 18px;border-radius:12px;background:#1d4ed8;color:#fff;font-size:24px;font-weight:800;line-height:1.4;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center"><i class="fas fa-scale-balanced"></i><span dir="ltr" style="font-size:24px!important;font-weight:800!important;color:#fff!important">' . e($fr) . '</span>' . ($ar !== '' ? '<span style="font-size:24px!important;font-weight:800!important;color:#fff!important">' . e($ar) . '</span>' : '') . '</div>'; } }
 /* 🌐 15/12/2026 «اتفقنا فرنسي عربي… ليش ما في عربي تحت Aperçu»: كل كبسة/عنوان/رأس عمود بصفحات القوانين = فرنسي فوق وعربي تحته */
 if (!function_exists('biFA')) { function biFA(string $fr, string $ar): string { return $fr . ' <span class="bi-ar" style="display:block;font-size:.88em;font-weight:600;line-height:1.25">' . $ar . '</span>'; } }
 /**

@@ -59,7 +59,7 @@ $rows = $cur ? lawRetroRows($db, $rtIds, $rtLaw, $rtEmp ?: null) : [];
 $isSc = lawRetroIsSalary($cur);   // سلسلة أو نسبة: فرق بأجزاء الراتب + كشوفات الدولة
 $sumD = function (array $rs, string $k): int { $t = 0; foreach ($rs as $r) $t += (int)($r['d'][$k] ?? 0); return $t; };
 ?>
-<span data-rl-default="both" hidden></span><style>
+<span data-rl-default="both" hidden></span><?= lawsPageTitle((string)$pageTitle) ?><style>
 .rt-card .card-body { padding: 14px 16px; }
 .rt-law { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .rt-info { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; line-height: 1.9; }

@@ -273,7 +273,7 @@ $lhTypeLbl = ['transport' => $T('Transport journalier', 'النقل اليومي
     'cnss' => $T('Sécurité sociale', 'الضمان الاجتماعي'), 'caisse_indemnites' => $T('Caisse d’indemnités', 'صندوق التعويضات'), 'salaire_minimum' => $T('Salaire minimum', 'الحدّ الأدنى للأجور'), 'grille_salaires' => $T('Grille des salaires', 'سلسلة الرواتب'), 'autre' => $T('Autre', 'غير ذلك')];
 $lhTypeLink = ['bareme_impot' => 'tax_brackets.php', 'cnss' => 'rates_history.php', 'caisse_indemnites' => 'rates_history.php', 'salaire_minimum' => 'rates_history.php', 'grille_salaires' => 'salary_scales.php'];
 ?>
-<span data-rl-default="both" hidden></span><style>
+<span data-rl-default="both" hidden></span><?= lawsPageTitle((string)$pageTitle) ?><style>
 .lh-card .card-body { padding: 14px 16px; }
 .lh-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .lh-top form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0; }
