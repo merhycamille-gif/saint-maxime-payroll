@@ -7,6 +7,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/report_helpers.php';
 require_once __DIR__ . '/../includes/report_center.php';
+require_once __DIR__ . '/../includes/filings.php';
 requireLogin();
 
 $currentPage = 'reports';
@@ -54,14 +55,14 @@ $selectedNames = (function() {
 })();
 
 // تصدير Excel/Word حقيقي منسّق عبر الخادم (reports_export.php) لهذه التقارير
-$exportableReports = ['monthly_summary','cnss_summary','tax_summary','eoc_summary','employee_list','annual_totals','dues_summary','new_teachers'];
+$exportableReports = ['monthly_summary','cnss_summary','tax_summary','eoc_summary','employee_list','annual_totals','dues_summary','ecarts','new_teachers'];
 if ($report && in_array($report, $exportableReports, true)) {
     $qs = http_build_query(array_filter([
         'report' => $report, 'month' => $month, 'year' => $year,
         'school_year' => $schoolYear,
         'tax_sub' => $_GET['tax_sub'] ?? null,
-        'per' => $_GET['per'] ?? null, 'q' => $_GET['q'] ?? null, 'rate' => $_GET['rate'] ?? null, 'kinds_set' => $_GET['kinds_set'] ?? null, // 🧾 المتوجّبات حسب المدرسة
-    ], fn($v) => $v !== null && $v !== '')) . (($report === 'dues_summary' && !empty($_GET['kinds']) && is_array($_GET['kinds'])) ? '&' . http_build_query(['kinds' => array_values($_GET['kinds'])]) : '') . ($report === 'dues_summary' ? (($__dq = http_build_query(array_filter(array_intersect_key($_GET, array_flip(preg_grep('/^((per|month|q|year|rate)_(cnss|eoc|tax)|sy_eoc)$/', array_keys($_GET)))), 'is_scalar'))) !== '' ? '&' . $__dq : '') : '') . empTypeQueryFrom($empTypeState); // ☑️ الفئات المشيّكة تصل للتصدير
+        'per' => $_GET['per'] ?? null, 'q' => $_GET['q'] ?? null, 'rate' => $_GET['rate'] ?? null, 'kinds_set' => $_GET['kinds_set'] ?? null, 'v' => $_GET['v'] ?? null, // 🧾 المتوجّبات حسب المدرسة
+    ], fn($v) => $v !== null && $v !== '')) . ((in_array($report, ['dues_summary', 'ecarts'], true) && !empty($_GET['kinds']) && is_array($_GET['kinds'])) ? '&' . http_build_query(['kinds' => array_values($_GET['kinds'])]) : '') . ($report === 'dues_summary' ? (($__dq = http_build_query(array_filter(array_intersect_key($_GET, array_flip(preg_grep('/^((per|month|q|year|rate)_(cnss|eoc|tax)|sy_eoc)$/', array_keys($_GET)))), 'is_scalar'))) !== '' ? '&' . $__dq : '') : '') . empTypeQueryFrom($empTypeState); // ☑️ الفئات المشيّكة تصل للتصدير
     $colsQ = '';
     if (!empty($_GET['cols']) && is_array($_GET['cols'])) foreach ($_GET['cols'] as $c) $colsQ .= '&cols[]=' . urlencode($c);
     if (!empty($_GET['items']) && is_array($_GET['items'])) foreach ($_GET['items'] as $c) $colsQ .= '&items[]=' . urlencode($c); // بنود المجاميع السنوية المختارة
@@ -499,6 +500,39 @@ function reportDocThumb($path) {
                                 <?php if ($dMulti): ?><td style="background:#eef2ff"><strong><?= nfc($dG, 0) ?></strong></td><td style="background:#eef2ff"><strong><?= nfc($P['uniform'] ? $dG / $P['rate'] : $dGu, 2) ?></strong></td><?php endif; ?>
                             </tr>
                         <?php endif; ?>
+                    </tbody>
+                </table></div>
+        <?= docSheetEnd() ?>
+    <?php elseif ($report === 'ecarts'):
+        /* ⚖️📋 (17/12/2026) «لازم يكون في لائحة تطلع شو في فرق شهري او فصلي او سنوي» — المصدر الواحد filingsEcartRows (includes/filings.php) */
+        $P = filingsEcartParams(); $eR = filingsEcartRows($db, $P, array_map('intval', selectedReportSchoolIds() ?: allActiveSchoolIdsCached()));
+        $eD = fn(int $x) => $x === 0 ? '0' : '<b dir="ltr" style="color:#92400e">' . ($x > 0 ? '' : '-') . nfc(abs($x), 0) . '</b>'; ?>
+        <form method="GET" class="card no-print" id="ecForm">
+            <input type="hidden" name="report" value="ecarts"><input type="hidden" name="kinds_set" value="1">
+            <div class="card-body">
+                <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:end">
+                    <div><label class="form-label">Vue / العرض</label><select name="v" class="form-select" onchange="ecTog()"><option value="month" <?= $P['v'] === 'month' ? 'selected' : '' ?>>Mensuel / شهري</option><option value="quarter" <?= $P['v'] === 'quarter' ? 'selected' : '' ?>>Trimestriel / فصلي</option><option value="year" <?= $P['v'] === 'year' ? 'selected' : '' ?>>Annuel / سنوي</option></select></div>
+                    <div data-v="month"><label class="form-label">Mois / الشهر</label><select name="month" class="form-select"><?php for ($m = 1; $m <= 12; $m++): ?><option value="<?= $m ?>" <?= $m === $P['month'] ? 'selected' : '' ?>><?= monthName($m) ?></option><?php endfor; ?></select></div>
+                    <div data-v="quarter"><label class="form-label">Trimestre / الفصل</label><select name="q" class="form-select"><?php for ($q = 1; $q <= 4; $q++): ?><option value="<?= $q ?>" <?= $q === $P['q'] ? 'selected' : '' ?>><?= e(monthName($q * 3 - 2)) ?> – <?= e(monthName($q * 3)) ?></option><?php endfor; ?></select></div>
+                    <div><label class="form-label">Année / السنة</label><input type="number" name="year" class="form-control" style="width:110px" value="<?= $P['year'] ?>"></div>
+                    <?php foreach ($P['names'] as $kk => $kl): ?><label class="chk" style="font-weight:700;margin:0 0 8px"><input type="checkbox" name="kinds[]" value="<?= $kk ?>" <?= in_array($kk, $P['kinds'], true) ? 'checked' : '' ?>> <?= e($kl) ?></label><?php endforeach; ?>
+                    <button class="btn btn-primary">Afficher / عرض</button>
+                </div>
+                <div class="form-row cols-3" style="margin-top:10px"><?php reportSchoolPicker(); ?></div>
+            </div>
+        </form>
+        <script>function ecTog() { var f = document.getElementById('ecForm'); f.querySelectorAll('[data-v]').forEach(function (x) { x.style.display = x.getAttribute('data-v') === f.v.value ? '' : 'none'; }); } ecTog();</script>
+        <?= docSheetStart('Écarts : dû et déclaré', 'الفروقات: المتوجّب والمصرَّح عنه', [$P['title']['fr'] . ' / ' . $P['title']['ar']], ['month' => $P['month'], 'year' => $P['year'], 'comp' => false]) ?>
+                <div class="report-table-wrap" dir="rtl"><table class="doc-table" id="ecTable" dir="rtl">
+                    <thead><tr><th>#</th><th>المؤسّسة</th><th>الفترة</th><th>المتوجّب</th><th>المصرَّح عنه</th><th>الفرق</th><th>غير مسجَّل بعد</th><th>الحالة</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($P['kinds'] as $kk): $T = ['due' => 0, 'dec' => 0, 'diff' => 0, 'unrec' => 0]; $rn = 0; ?>
+                        <tr class="cat-row"><td colspan="8" style="text-align:start;font-weight:700;background:#dbeafe"><?= e($P['names'][$kk]) ?></td></tr>
+                        <?php foreach ($eR[$kk] as $r): foreach ($T as $k => $_) $T[$k] += $r[$k]; ?>
+                        <tr data-ec="<?= $kk ?>"><td><?= ++$rn ?></td><td style="text-align:start;font-weight:600"><span><?= e($r['label']) ?></span></td><td><span><?= e($r['per']) ?></span></td><td><?= nfc($r['due'], 0) ?></td><td><?= $r['rec'] ? nfc($r['dec'], 0) : '' ?></td><td><?= $r['rec'] ? $eD($r['diff']) : '' ?></td><td><?= $r['unrec'] ? nfc($r['unrec'], 0) : '' ?></td><td><span><?= e(filingsEcartState($r)) ?></span> <a class="btn btn-sm btn-primary no-print no-export" href="<?= e($r['href']) ?>#filings"><i class="fas fa-<?= $r['rec'] < $r['n'] ? 'plus' : 'pen' ?>"></i> <?= $r['rec'] < $r['n'] ? 'Nouveau / إدخال' : 'Modifier / تعديل' ?></a></td></tr>
+                        <?php endforeach; if (!$rn): ?><tr><td colspan="8" class="text-center text-muted">لا شيء لهذه الفترة</td></tr><?php else: ?>
+                        <tr class="subtotal-row" style="font-weight:700;background:#e0e7ff"><td colspan="3" style="text-align:start">مجموع <?= e($P['names'][$kk]) ?></td><td><?= nfc($T['due'], 0) ?></td><td><?= nfc($T['dec'], 0) ?></td><td><?= $eD($T['diff']) ?></td><td><?= nfc($T['unrec'], 0) ?></td><td></td></tr>
+                        <?php endif; endforeach; ?>
                     </tbody>
                 </table></div>
         <?= docSheetEnd() ?>

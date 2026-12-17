@@ -52,6 +52,7 @@ if (in_array($form, $institutionForms, true) && !$school) {
     else { $school = institutionGroupSchool(strpos($form, 'cnss_') === 0); $ofSchoolGroup = $school && !empty($school['_group_ids']); } // 🏛️ (2026-10-16) الضمان: صاحب عمل واحد لكل تصريح
     if (!$school) { $_SESSION['flash_error'] = 'لا مدارس فاعلة / Aucune école active.'; header('Location: ' . BASE_URL . 'pages/tax_declarations.php'); exit; }
 }
+if ($form === 'eoc_quarterly' && isset($_GET['school_id']) && ($pE = institutionSchoolPick())) { $school = $pE; $ofSchoolPicked = true; }   // 🏛️ 17/12/2026: بيان الصندوق لمدرسة واحدة من الرابط
 $lang = $_SESSION['lang'] ?? 'fr';
 
 require_once __DIR__ . '/../includes/filings.php'; filingsHandle($db);   // 🧾📎 filings-20261207: حفظ/رفع/عرض «التصريح والوصل» (قبل أي إخراج)
@@ -1661,7 +1662,7 @@ elseif ($form === 'teacher_card'):
     $allSpan = ($multiS ? 12 : 11) + (salaryCompHas('extra') ? 1 : 0);
 ?>
     <form method="get" class="card no-print">
-        <input type="hidden" name="form" value="eoc_quarterly">
+        <input type="hidden" name="form" value="eoc_quarterly"><?php if ($ofSchoolPicked): ?><input type="hidden" name="school_id" value="<?= (int)$school['id'] ?>"><?php endif; ?>
         <div class="card-body form-row cols-3">
             <div class="form-group mb-0"><label class="form-label">Trimestre / الفصل</label>
                 <select name="quarter" class="form-select" onchange="this.form.submit()"><?php foreach ($qNames as $qn=>$ql): ?><option value="<?=$qn?>" <?=$qn===$quarter?'selected':''?>><?= e($ql) ?></option><?php endforeach; ?></select></div>
@@ -1766,6 +1767,7 @@ elseif ($form === 'teacher_card'):
         </div>
     </div>
 </div>
+<?= filingsEocSection($db, $quarter, (string)$schoolYear) /* 🏛️ 17/12/2026: التصريح والوصل لصندوق التعويضات */ ?>
 
 <?php elseif ($form === 'salary_all'):
     $stmt = $db->prepare("SELECT " . empTypeAtSql('e.') . " AS employee_type, e.first_name_ar, e.last_name_ar, e.father_name_ar, e.father_name_fr, e.first_name_fr, e.last_name_fr, e.social_status, e.spouse_works, e.payment_months_per_year, COALESCE(e.apply_family_deduction, 1) afd, COALESCE(e.grant_spouse_addition, 0) gsa, COALESCE(e.grant_children_addition, 0) gca, ms.*

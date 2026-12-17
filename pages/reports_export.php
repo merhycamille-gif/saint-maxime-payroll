@@ -8,6 +8,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/report_helpers.php';
 require_once __DIR__ . '/../includes/report_export.php';
+require_once __DIR__ . '/../includes/filings.php';
 requireLogin();
 
 $db = getDB();
@@ -192,6 +193,17 @@ if ($report === 'monthly_summary') {
         foreach ($dK as $kk) { $row[] = $dT[$kk]; $row[] = round($P['uniform'] ? $dT[$kk] / $dC[$kk]['rate'] : $dTu[$kk], 2); }
         if ($dMulti) { $row[] = $dG; $row[] = round($P['uniform'] ? $dG / $P['rate'] : $dGu, 2); }
         $rep->totalRow($row);
+    }
+
+} elseif ($report === 'ecarts') {
+    // ⚖️📋 (17/12/2026) الفروقات: المتوجّب والمصرَّح عنه — نفس مصدر الشاشة (filingsEcartRows)
+    $P = filingsEcartParams(); $eR = filingsEcartRows($db, $P, array_map('intval', selectedReportSchoolIds() ?: allActiveSchoolIdsCached())); $arOf = fn($x) => trim((string)(explode(' / ', (string)$x, 2)[1] ?? $x));
+    $rep = new ReportTable('الفروقات: المتوجّب والمصرَّح عنه — ' . $P['title']['ar'], false); $rep->schoolHeader($school);
+    $rep->head(['#', 'الجهة', 'المؤسّسة', 'الفترة', 'المتوجّب (ل.ل)', 'المصرَّح عنه (ل.ل)', 'الفرق (ل.ل)', 'غير مسجَّل بعد (ل.ل)', 'الحالة']);
+    foreach ($P['kinds'] as $kk) {
+        $T = ['due' => 0, 'dec' => 0, 'diff' => 0, 'unrec' => 0]; $rn = 0;
+        foreach ($eR[$kk] as $r) { foreach ($T as $k => $_) $T[$k] += $r[$k]; $rep->row([++$rn, $P['names'][$kk], $arOf($r['label']), $arOf($r['per']), $r['due'], $r['rec'] ? $r['dec'] : '', $r['rec'] ? $r['diff'] : '', $r['unrec'] ?: '', $arOf(filingsEcartState($r))]); }
+        if ($rn) $rep->totalRow(['', 'مجموع ' . $P['names'][$kk], '', '', $T['due'], $T['dec'], $T['diff'], $T['unrec'], '']);
     }
 
 } elseif ($report === 'tax_summary') {

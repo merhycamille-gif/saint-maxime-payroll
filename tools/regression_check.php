@@ -12951,6 +12951,23 @@ foreach (['data-lock-new="1"', 'id="filingDel"', 'tas-open', 'tas-save', 'tas-ca
 foreach (['data-lock-new', 'lockedit-cancel', 'Nouveau / <bdi>إدخال</bdi>'] as $n) if (strpos($jsL, $n) === false) $msL[] = $n;
 check('🔒 (17/12/2026) التصريح والتسوية: الخانات مقفولة — إدخال/تعديل ثمّ حفظ + إلغاء + مسح', !$msL, implode(' · ', $msL));
 
+/* ⚖️📋 (17/12/2026 «لازم يكون في لائحة تطلع شو في فرق شهري او فصلي او سنوي») لائحة الفروقات + تسجيل صندوق التعويضات */
+try {
+    require_once $PROJ . '/includes/filings.php'; require_once $PROJ . '/includes/report_helpers.php';
+    $eGet = $_GET; $eSes = $_SESSION['report_schools'] ?? null; $_SESSION['report_schools'] = []; $_GET = ['v' => 'quarter', 'year' => 2026, 'q' => 3, 'school_year' => '2025-2026'];
+    $eAll = allActiveSchoolIdsCached(); $eSum = []; $eBad = 0;
+    $eKey = filingsKey('eoc', 'S3', 2025, 'Q4'); $eOld = filingsRead($db, $eKey); $eDueQ = array_sum(array_slice(filingsEocParts($db, [3], 2025, 4), 1)); filingsWrite($db, $eKey, ['declared' => $eDueQ - 1000]);
+    try { $eR = filingsEcartRows($db, filingsEcartParams(), $eAll); $eD = duesBySchool($db, [7, 8, 9], 2026); }
+    finally { if ($eOld) filingsWrite($db, $eKey, $eOld); else $db->prepare("DELETE FROM settings WHERE `key` = ?")->execute([$eKey]); $_GET = $eGet; if ($eSes === null) unset($_SESSION['report_schools']); else $_SESSION['report_schools'] = $eSes; }
+    foreach ($eR as $k => $rs) { $eSum[$k] = array_sum(array_column($rs, 'due')); foreach ($rs as $r) if ($r['due'] !== $r['dec'] + $r['diff'] + $r['unrec']) $eBad++; }
+    $eDue = ['cnss' => 0, 'eoc' => 0, 'tax' => 0]; foreach ($eD as $x) foreach ($eDue as $k => $_) $eDue[$k] += $x[$k];
+    $eH = array_values(array_filter($eR['eoc'], fn($r) => strpos($r['href'], 'school_id=3') !== false && strpos($r['href'], 'school_id=3') + 11 === strlen($r['href'])))[0] ?? null;
+    $ePg = renderPage('pages/official_forms.php', ['form' => 'eoc_quarterly', 'quarter' => '3', 'school_year' => '2025-2026', 'school_id' => '3'], [], [3]);
+    check('⚖️📋 (17/12/2026) لائحة الفروقات: المتوجّب = لائحة المتوجّبات، والمتوجّب = المصرَّح + الفرق + غير المسجَّل لكل مؤسّسة، والصندوق يُسجَّل بصفحته مقفولاً',
+        $eSum == $eDue && !$eBad && $eH && $eH['diff'] === 1000 && $eH['rec'] === 1 && strpos($ePg, 'name="f_kind" value="eoc"') !== false && strpos($ePg, 'lockedit') !== false
+        && strpos((string)file_get_contents($PROJ . '/includes/report_center.php'), "'?report=ecarts'") !== false, json_encode([$eSum, $eDue, $eBad, $eH['diff'] ?? null]));
+} catch (Throwable $e) { check('⚖️📋 (17/12/2026) لائحة الفروقات', false, $e->getMessage() . ' @' . $e->getLine()); }
+
 /* 📋 (2026-12-07 «بدي التصريح اللي بيطلع من عنا يكون هوي ذاته مكتوب بالتفصيل… إذا نفس الشي قدمتو بحط تمّ التقديم، وإذا في رقم غير يكون في إمكانية التغيير وبعدين حفظ») */
 try {
     require_once $PROJ . '/includes/filings.php';
