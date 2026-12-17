@@ -12945,6 +12945,12 @@ try {
         && filingsFreqSchool($db, '52-82-236') === (in_array(11, cnssQuarterlySchoolIds(), true) ? 'Q' : 'M') && strpos((string)file_get_contents($PROJ . '/pages/ecoles.php'), 'filingsFreqFromSchool($db, $sid)') !== false);
 } catch (Throwable $e) { check('🗓️ (17/12/2026) شهري/فصلي = خيار المدير', false, $e->getMessage() . ' @' . $e->getLine()); }
 
+/* 🔒 (17/12/2026 «دايما ما تخلي الكتابة مفتوحة… تعديل اذا موجود الرقم او ادخال نوفو اذا مش موجود وماتنسى دايما حفظ وكانسل وافاسيه») */
+$flL = (string)file_get_contents($PROJ . '/includes/filings.php'); $jsL = (string)file_get_contents($PROJ . '/assets/js/form-lock.js'); $msL = [];
+foreach (['data-lock-new="1"', 'id="filingDel"', 'tas-open', 'tas-save', 'tas-cancel', 'tas-del', 'style="display:none" disabled data-k='] as $n) if (strpos($flL, $n) === false) $msL[] = $n;
+foreach (['data-lock-new', 'lockedit-cancel', 'Nouveau / <bdi>إدخال</bdi>'] as $n) if (strpos($jsL, $n) === false) $msL[] = $n;
+check('🔒 (17/12/2026) التصريح والتسوية: الخانات مقفولة — إدخال/تعديل ثمّ حفظ + إلغاء + مسح', !$msL, implode(' · ', $msL));
+
 /* 📋 (2026-12-07 «بدي التصريح اللي بيطلع من عنا يكون هوي ذاته مكتوب بالتفصيل… إذا نفس الشي قدمتو بحط تمّ التقديم، وإذا في رقم غير يكون في إمكانية التغيير وبعدين حفظ») */
 try {
     require_once $PROJ . '/includes/filings.php';

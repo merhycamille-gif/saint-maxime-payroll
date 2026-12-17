@@ -348,6 +348,12 @@ function filingsHandle(PDO $db): void {
     $key = filingsKey($kind, $owner, $year, $period);
     $d = filingsRead($db, $key); $old = $d; $dir = filingsDir();
 
+    if ($do === 'delete') {   // Effacer: التسجيل كلّه مع ملفّاته (يبقى أثره بسجلّ التعديلات)
+        foreach (['decl_file', 'rcpt_file'] as $slot) { $fn = basename((string)($d[$slot]['file'] ?? '')); if ($fn !== '' && is_file($dir . '/' . $fn)) @unlink($dir . '/' . $fn); }
+        $db->prepare("DELETE FROM settings WHERE `key` = ?")->execute([$key]);
+        try { logAudit('delete', 'settings', 0, $key . ' ' . json_encode($old, JSON_UNESCAPED_UNICODE), ''); } catch (Throwable $e) {}
+        $_SESSION['flash_success'] = 'Effacé / انمسح التسجيل'; header('Location: ' . $back); exit;
+    }
     if ($do === 'delfile') {
         $which = (($_POST['f_which'] ?? '') === 'rcpt') ? 'rcpt_file' : 'decl_file';
         $fn = basename((string)($d[$which]['file'] ?? ''));
@@ -472,7 +478,7 @@ function filingsBox(PDO $db, array $o): string {
             <div style="font-weight:800;color:#173f6f;margin-bottom:10px"><i class="fas fa-pen-to-square"></i> <?= e($curP['label'] ?? $cur) ?> <?= (int)$year ?> — <span dir="ltr">Dû</span> / المتوجّب: <bdi dir="ltr"><?= filingsFmt($due) ?></bdi> ل.ل</div>
             <?php if (!$E && !$hasRec): ?><div class="text-muted">لم يُسجَّل شيء لهذه الفترة بعد.</div><?php endif; ?>
             <?php if ($E): ?>
-            <form method="POST" enctype="multipart/form-data" action="" id="filingForm" class="no-quicksave<?= $hasRec ? ' lockedit' : '' ?>"><?php /* no-quicksave: كبسة «حفظ» الفورية بجانب الحقل كانت تتنقّل لحظة الكبس (blur ⇒ change) فتزيح الصفحة وتضيع الكبسة على «حفظ» — هنا كبسة حفظ واحدة ثابتة */ ?>
+            <form method="POST" enctype="multipart/form-data" action="" id="filingForm" class="no-quicksave lockedit"<?= $hasRec ? '' : ' data-lock-new="1"' ?>><?php /* no-quicksave: كبسة «حفظ» الفورية بجانب الحقل كانت تتنقّل لحظة الكبس (blur ⇒ change) فتزيح الصفحة وتضيع الكبسة على «حفظ» — هنا كبسة حفظ واحدة ثابتة */ ?>
                 <?= csrfField() ?>
                 <input type="hidden" name="filing_do" value="save"><input type="hidden" name="f_kind" value="<?= e($kind) ?>"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>">
                 <input type="hidden" name="f_year" value="<?= (int)$year ?>"><input type="hidden" name="f_period" value="<?= e($cur) ?>">
@@ -525,6 +531,11 @@ function filingsBox(PDO $db, array $o): string {
                     <?php if (!empty($d['saved'])): ?><small class="text-muted">آخر حفظ: <?= e((string)$d['saved']) ?><?= !empty($d['by']) ? ' — ' . e((string)$d['by']) : '' ?></small><?php endif; ?>
                 </div>
             </form>
+            <?php if ($hasRec): ?>
+            <form method="POST" action="" style="display:inline-block;margin:10px 0 0" onsubmit="return confirm('مسح تسجيل هذه الفترة كلّه (الأرقام والملفّات المرفوعة)؟')"><?= csrfField() ?>
+                <input type="hidden" name="filing_do" value="delete"><input type="hidden" name="f_kind" value="<?= e($kind) ?>"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>"><input type="hidden" name="f_year" value="<?= (int)$year ?>"><input type="hidden" name="f_period" value="<?= e($cur) ?>">
+                <button type="submit" class="btn btn-sm btn-danger" id="filingDel"><i class="fas fa-trash"></i> Effacer / مسح التسجيل</button></form>
+            <?php endif; ?>
             <?php foreach (['decl' => ['decl_file', 'التصريح'], 'rcpt' => ['rcpt_file', 'الوصل']] as $w => [$slot, $nm]): if (empty($d[$slot])) continue; ?>
             <form method="POST" action="" style="display:inline-block;margin:10px 0 0" onsubmit="return confirm('حذف ملفّ <?= $nm ?> المرفوع؟')"><?= csrfField() ?>
                 <input type="hidden" name="filing_do" value="delfile"><input type="hidden" name="f_which" value="<?= $w ?>"><input type="hidden" name="f_kind" value="<?= e($kind) ?>"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>"><input type="hidden" name="f_year" value="<?= (int)$year ?>"><input type="hidden" name="f_period" value="<?= e($cur) ?>">
@@ -667,7 +678,7 @@ function filingsTaswiya(PDO $db, int $fy, array $selIds, array $monthly): array 
         if ($dec !== null) { $dec += $zero; $o['n']++; }
         $use = $dec ?? $prog; $last = max($p['months']); foreach ($p['months'] as $m) if ($m !== $last) $o['monthly'][$m]['vide'] = 1;   // فصلي: الشهران الأوّلان فاضيان كما بملفّاتهم (كسارة/عبرا 2024-2025)
         foreach ($K as $k) { $o['monthly'][$last][$k] += $use[$k]; $o['tot'][$k] += $use[$k]; }
-        $o['rows'][] = ['key' => $p['key'], 'label' => $p['label'], 'months' => $p['months'], 'prog' => $prog, 'dec' => $dec, 'use' => $use,
+        $o['rows'][] = ['key' => $p['key'], 'label' => $p['label'], 'months' => $p['months'], 'prog' => $prog, 'dec' => $dec, 'use' => $use, 'own' => !empty($l),
             'href' => BASE_URL . 'pages/official_forms.php?form=' . ($p['m'] ? 'cnss_contrib_monthly&month=' . $p['m'] : 'cnss_contrib_annual&quarter=' . $p['q']) . '&year=' . $fy . ($o['owner'] ? '&school_id=' . (int)$o['owner']['ids'][0] : '')];
     }
     return $o;
@@ -675,12 +686,13 @@ function filingsTaswiya(PDO $db, int $fy, array $selIds, array $monthly): array 
 /** حفظ المصرَّح من صفحة التسوية بنفس تسجيلات «التصريح والوصل» (المدفوع والملفّات لا تُمسّ). يُحفظ ما تغيّر فقط؛ f_rest=1 ⇒ والباقي غير المسجَّل كما هو بالبرنامج (الفترات المنتهية). */
 function filingsTaswiyaSave(PDO $db, string $owner, int $year, string $back): void {
     $ids = filingsOwnerIds($db, 'cnss', $owner); $act = $ids ? array_map('intval', $db->query("SELECT id FROM schools WHERE is_active = 1 AND id IN (" . implode(',', $ids) . ")")->fetchAll(PDO::FETCH_COLUMN)) : [];
-    $T = filingsTaswiya($db, $year, $act ?: $ids, cnssTaswiyaData($db, $year, $act ?: $ids)['monthly']); $in = (array)($_POST['t'] ?? []); $rest = !empty($_POST['f_rest']); $n = 0;
+    $T = filingsTaswiya($db, $year, $act ?: $ids, cnssTaswiyaData($db, $year, $act ?: $ids)['monthly']); $in = (array)($_POST['t'] ?? []); $rest = !empty($_POST['f_rest']); $row = (string)($_POST['f_row'] ?? ''); $del = !empty($_POST['f_del']); $n = 0;   // f_row = سطر واحد (إدخال/تعديل/مسح)
     if ($T['ok']) foreach ($T['rows'] as $r) {
         $v = []; $empty = true; foreach (['fin', 'fam', 'mal'] as $k) { $x = filingsNum($in[$r['key']][$k] ?? ''); if ($x !== null) $empty = false; $v[$k] = (int)$x; }
-        if (!isset($in[$r['key']])) continue;
+        if ($row !== '' ? $r['key'] !== $row : !$rest) continue;
+        if ($del) $empty = true; elseif ($rest) { $v = $r['use']; $empty = false; } elseif (!isset($in[$row])) continue;
         $ended = sprintf('%04d-%02d', $year, max($r['months'])) < date('Y-m'); $same = $v === $r['use'];
-        if ($empty ? $r['dec'] === null : ($same && !($rest && $r['dec'] === null && $ended && array_sum($r['prog']) > 0))) continue;
+        if ($empty ? $r['dec'] === null : ($rest ? ($r['dec'] !== null || !$ended || array_sum($r['prog']) <= 0) : ($same && $r['dec'] !== null))) continue;
         $key = filingsKey('cnss', $owner, $year, $r['key']); $d = filingsRead($db, $key); $old = $d;
         if ($empty) unset($d['lines'], $d['b1'], $d['b2'], $d['b3'], $d['fp'], $d['declared'], $d['asis'], $d['submitted']);   // تفريغ الخانات الثلاث = إلغاء التسجيل
         else {
@@ -698,7 +710,7 @@ function filingsTaswiyaSave(PDO $db, string $owner, int $year, string $back): vo
         filingsWrite($db, $key, $d); $n++;
         try { logAudit('update', 'settings', 0, json_encode($old, JSON_UNESCAPED_UNICODE), $key . ' ' . json_encode($d, JSON_UNESCAPED_UNICODE)); } catch (Throwable $e) {}
     }
-    $_SESSION['flash_success'] = $n ? "Enregistré / انحفظ المصرَّح عنه ($n)" : 'Aucun changement / ما في شي تغيّر'; header('Location: ' . $back); exit;
+    $_SESSION['flash_success'] = $n ? ($del ? 'Effacé / انمسح' : "Enregistré / انحفظ المصرَّح عنه ($n)") : 'Aucun changement / ما في شي تغيّر'; header('Location: ' . $back); exit;
 }
 /** قسم إدخال المصرَّح عنه تحت التسوية (لا يُطبع) */
 function filingsTaswiyaBox(array $T, int $fy): string {
@@ -718,29 +730,39 @@ function filingsTaswiyaBox(array $T, int $fy): string {
             <?php foreach (['M' => 'Mensuelle / شهري', 'Q' => 'Trimestrielle / فصلي'] as $tk => $tn): if ($ty === $tk || !$E): if ($ty === $tk): ?><span class="btn btn-success" style="pointer-events:none"><i class="fas fa-check"></i> <?= $tn ?></span><?php endif; else: ?>
             <form method="POST" action="" class="no-quicksave" style="margin:0"><?= csrfField() ?><input type="hidden" name="filing_do" value="freq"><input type="hidden" name="f_act" value="year"><input type="hidden" name="f_kind" value="cnss"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>"><input type="hidden" name="f_year" value="<?= (int)$fy ?>"><input type="hidden" name="f_type" value="<?= $tk ?>"><button type="submit" class="btn btn-primary"><?= $tn ?></button></form>
             <?php endif; endforeach; ?></div>
-        <form method="POST" action="" id="tasForm" class="no-quicksave<?= $T['n'] ? ' lockedit' : '' ?>"><?= csrfField() ?>
-            <input type="hidden" name="filing_do" value="taswiya"><input type="hidden" name="f_kind" value="cnss"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>"><input type="hidden" name="f_year" value="<?= (int)$fy ?>"><input type="hidden" name="f_rest" id="tasRest" value="0">
+        <form method="POST" action="" id="tasForm" class="no-quicksave"><?= csrfField() ?>
+            <input type="hidden" name="filing_do" value="taswiya"><input type="hidden" name="f_kind" value="cnss"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>"><input type="hidden" name="f_year" value="<?= (int)$fy ?>"><input type="hidden" name="f_rest" id="tasRest" value="0"><input type="hidden" name="f_row" id="tasRow" value=""><input type="hidden" name="f_del" id="tasDel" value="0">
             <div style="overflow-x:auto"><table>
-                <thead><tr><th>Période / الفترة</th><?php foreach ($H as $t): ?><th><?= e($t) ?></th><?php endforeach; ?><th>État / الحالة</th></tr></thead>
+                <thead><tr><th>Période / الفترة</th><?php foreach ($H as $t): ?><th><?= e($t) ?></th><?php endforeach; ?><th>État / الحالة</th><?php if ($E): ?><th></th><?php endif; ?></tr></thead>
                 <tbody>
                 <?php foreach ($T['rows'] as $r): $st = $r['dec'] === null ? 'غير مسجَّل — رقم البرنامج' : ($r['dec'] == $r['prog'] ? 'مسجَّل كما هو' : 'مسجَّل — فيه فرق'); ?>
                 <tr data-tas="<?= e($r['key']) ?>"<?= $r['dec'] !== null && $r['dec'] != $r['prog'] ? ' class="tas-diff"' : '' ?>>
                     <td style="white-space:nowrap;font-weight:700"><a href="<?= e($r['href']) ?>#filings" title="التصريح والوصل لهذه الفترة"><?= e($r['label']) ?></a></td>
-                    <?php foreach ($H as $k => $t): ?><td><?php if ($E): ?><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" class="form-control tas-num" data-k="<?= $k ?>" name="t[<?= e($r['key']) ?>][<?= $k ?>]" value="<?= e(filingsFmt($r['use'][$k])) ?>"><?php else: ?><b dir="ltr"><?= filingsFmt($r['use'][$k]) ?></b><?php endif; ?><small>البرنامج: <bdi dir="ltr"><?= filingsFmt($r['prog'][$k]) ?></bdi></small></td><?php endforeach; ?>
+                    <?php foreach ($H as $k => $t): ?><td><b dir="ltr" class="tas-ro"<?= $r['dec'] === null ? ' style="color:#94a3b8"' : '' ?>><?= filingsFmt($r['use'][$k]) ?></b><?php if ($E): ?><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" class="form-control tas-num" style="display:none" disabled data-k="<?= $k ?>" name="t[<?= e($r['key']) ?>][<?= $k ?>]" value="<?= e(filingsFmt($r['use'][$k])) ?>"><?php endif; ?><small>البرنامج: <bdi dir="ltr"><?= filingsFmt($r['prog'][$k]) ?></bdi></small></td><?php endforeach; ?>
                     <td style="white-space:nowrap"><?= $st ?></td>
+                    <?php if ($E): ?><td style="white-space:nowrap">
+                        <button type="button" class="btn btn-sm btn-primary tas-open"><i class="fas fa-<?= $r['dec'] === null ? 'plus' : 'pen' ?>"></i> <?= $r['dec'] === null ? 'Nouveau / إدخال' : 'Modifier / تعديل' ?></button>
+                        <button type="submit" class="btn btn-sm btn-success tas-save" style="display:none"><i class="fas fa-floppy-disk"></i> Enregistrer / حفظ</button>
+                        <button type="button" class="btn btn-sm btn-secondary tas-cancel" style="display:none"><i class="fas fa-xmark"></i> Annuler / إلغاء</button>
+                        <?php if ($r['own']): ?><button type="submit" class="btn btn-sm btn-danger tas-del"><i class="fas fa-trash"></i> Effacer / مسح</button><?php endif; ?></td><?php endif; ?>
                 </tr>
                 <?php endforeach; ?>
-                <tr class="tas-tot"><td>Total / المجموع</td><?php foreach ($H as $k => $t): ?><td><bdi dir="ltr" class="tas-sum" data-k="<?= $k ?>"><?= filingsFmt($T['tot'][$k]) ?></bdi></td><?php endforeach; ?><td></td></tr>
+                <tr class="tas-tot"><td>Total / المجموع</td><?php foreach ($H as $k => $t): ?><td><bdi dir="ltr" class="tas-sum" data-k="<?= $k ?>"><?= filingsFmt($T['tot'][$k]) ?></bdi></td><?php endforeach; ?><td></td><?php if ($E): ?><td></td><?php endif; ?></tr>
                 </tbody></table></div>
-            <?php if ($E): ?><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
-                <button type="submit" class="btn btn-success" id="tasSave"><i class="fas fa-floppy-disk"></i> Enregistrer / حفظ</button>
-                <?php if ($left > 0): ?><button type="submit" class="btn btn-primary" id="tasRestBtn" onclick="document.getElementById('tasRest').value='1'" title="يسجّل الفترات المنتهية غير المسجّلة بأرقام البرنامج"><i class="fas fa-check-double"></i> Le reste déclaré tel quel / الباقي تصرّح عنه كما هو</button><?php endif; ?>
+            <?php if ($E && $left > 0): ?><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
+                <button type="submit" class="btn btn-primary" id="tasRestBtn" title="يسجّل الفترات المنتهية غير المسجّلة بأرقام البرنامج"><i class="fas fa-check-double"></i> Le reste déclaré tel quel / الباقي تصرّح عنه كما هو</button>
             </div><?php endif; ?>
         </form>
     </div>
 </div>
-<script>(function(){var f=document.getElementById('tasForm');if(!f)return;var num=function(s){s=String(s||'').replace(/[٠-٩]/g,function(c){return '٠١٢٣٤٥٦٧٨٩'.indexOf(c);}).replace(/[^0-9]/g,'');return s===''?null:parseInt(s,10);};
-f.addEventListener('input',function(ev){var i=ev.target;if(!i.classList.contains('tas-num'))return;var n=num(i.value);i.value=n===null?'':n.toLocaleString('en-US');var t=0,k=i.getAttribute('data-k');f.querySelectorAll('.tas-num[data-k="'+k+'"]').forEach(function(x){t+=num(x.value)||0;});f.querySelector('.tas-sum[data-k="'+k+'"]').textContent=t.toLocaleString('en-US');});
-var s=document.getElementById('tasSave');if(s)s.addEventListener('click',function(){document.getElementById('tasRest').value='0';});})();</script>
+<script>(function(){var f=document.getElementById('tasForm');if(!f)return;var num=function(s){s=String(s||'').replace(/[٠-٩]/g,function(c){return '٠١٢٣٤٥٦٧٨٩'.indexOf(c);}).replace(/[^0-9]/g,'');return s===''?null:parseInt(s,10);},$=function(i){return document.getElementById(i);};
+var sum=function(){['fin','fam','mal'].forEach(function(k){var t=0;f.querySelectorAll('.tas-num[data-k="'+k+'"]').forEach(function(x){t+=num(x.value)||0;});f.querySelector('.tas-sum[data-k="'+k+'"]').textContent=t.toLocaleString('en-US');});};
+var set=function(tr,on){tr.querySelectorAll('.tas-num').forEach(function(i){if(!on)i.value=i.defaultValue;i.disabled=!on;i.style.display=on?'':'none';});tr.querySelectorAll('.tas-ro,.tas-open,.tas-del').forEach(function(x){x.style.display=on?'none':'';});tr.querySelectorAll('.tas-save,.tas-cancel').forEach(function(x){x.style.display=on?'':'none';});};
+f.addEventListener('input',function(ev){var i=ev.target;if(!i.classList.contains('tas-num'))return;var n=num(i.value);i.value=n===null?'':n.toLocaleString('en-US');sum();});
+f.addEventListener('click',function(ev){var b=ev.target.closest('button');if(!b)return;var tr=b.closest('tr[data-tas]');$('tasRow').value=tr?tr.getAttribute('data-tas'):'';$('tasRest').value=b.id==='tasRestBtn'?'1':'0';$('tasDel').value=b.classList.contains('tas-del')?'1':'0';
+if(b.classList.contains('tas-open')){f.querySelectorAll('tr[data-tas]').forEach(function(x){if(x!==tr)set(x,false);});set(tr,true);sum();var i=tr.querySelector('.tas-num');i.focus();i.select();}
+else if(b.classList.contains('tas-cancel')){set(tr,false);sum();}
+else if(b.classList.contains('tas-del')){if(!confirm('مسح المصرَّح عنه لهذه الفترة؟'))ev.preventDefault();}
+else if(b.id==='tasRestBtn'){if(!confirm('تسجيل كل الفترات المنتهية غير المسجّلة بأرقام البرنامج؟'))ev.preventDefault();}});})();</script>
 <?php return (string)ob_get_clean();
 }

@@ -84,15 +84,25 @@
       }
     } catch (e) {}
     // وضع مضغوط (سطور الجداول): زر «تعديل» صغير فقط بلا شريط رسالة
-    var compact = form.classList.contains('lockedit-compact');
+    var compact = form.classList.contains('lockedit-compact'), isNew = form.hasAttribute('data-lock-new'), cancelBtn = null;
 
     if (!editBtn) {
       editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'btn btn-warning btn-sm';
       editBtn.innerHTML = compact ? '<i class="fas fa-pen"></i> تعديل' : '<i class="fas fa-pen"></i> Modifier / <bdi>تعديل</bdi>';
+      // 🔴 17/12/2026 «ما تخلي الكتابة مفتوحة… تعديل إذا موجود الرقم أو إدخال نوفو إذا مش موجود، ودايماً حفظ وكانسل»:
+      //    data-lock-new على الفورم = لا شيء محفوظ بعد ⇒ «Nouveau / إدخال». و«إلغاء» تظهر دائماً بوضع الكتابة (ترجّع المحفوظ).
+      if (isNew) editBtn.innerHTML = '<i class="fas fa-plus"></i> Nouveau / <bdi>إدخال</bdi>';
+      if (!Array.prototype.some.call(form.querySelectorAll('a.btn, button'), function (b) { return /إلغاء|Annuler/.test(b.textContent || ''); })) {
+        cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button'; cancelBtn.className = 'btn btn-secondary btn-sm lockedit-cancel'; cancelBtn.style.display = 'none';
+        cancelBtn.innerHTML = compact ? '<i class="fas fa-xmark"></i> إلغاء' : '<i class="fas fa-xmark"></i> Annuler / <bdi>إلغاء</bdi>';
+        cancelBtn.addEventListener('click', function (e) { e.preventDefault(); window.onbeforeunload = null; location.reload(); });
+      }
       if (compact) {
         form.insertBefore(editBtn, form.firstChild);
+        if (cancelBtn) form.insertBefore(cancelBtn, editBtn.nextSibling);
       } else {
         injectStyle();
         bar = document.createElement('div');
@@ -115,6 +125,7 @@
           proxySave.addEventListener('click', function (e) { e.preventDefault(); mains[0].click(); });
           btns.appendChild(proxySave);
         }
+        if (cancelBtn) btns.appendChild(cancelBtn);
         bar.appendChild(btns);
         form.insertBefore(bar, form.firstChild);
       }
@@ -135,11 +146,12 @@
       // أزرار الإجراءات (إضافة سطر...) تُقفل أيضاً — كانت تبقى فعّالة بالوضع المقفول
       // فتضيف حقولاً مفتوحة بفورم مقفول (نفس ثغرة الحادثة). التبويبات مستثناة.
       Array.prototype.forEach.call(form.querySelectorAll('button[type=button]'), function (b) {
-        if (b === editBtn || b === proxySave || b.classList.contains('tab') || b.hasAttribute('data-lockedit-for')) return;
+        if (b === editBtn || b === proxySave || b === cancelBtn || b.classList.contains('tab') || b.hasAttribute('data-lockedit-for')) return;
         b.disabled = locked;
       });
       subs.forEach(function (b) { b.style.display = (locked || proxySave) ? 'none' : ''; });
       if (proxySave) proxySave.style.display = locked ? 'none' : '';
+      if (cancelBtn) cancelBtn.style.display = locked ? 'none' : '';
       movedExtras.forEach(function (b) { b.style.display = locked ? 'none' : ''; });
       if (extBtns.length) {
         extBtns.forEach(function (b) { b.style.display = locked ? '' : 'none'; });
@@ -148,7 +160,7 @@
       }
       if (bar) {
         bar.classList.toggle('is-editing', !locked);
-        msgEl.innerHTML = locked
+        msgEl.innerHTML = locked && isNew ? '<i class="fas fa-lock"></i> غير مسجَّل بعد — اضغط «إدخال» للكتابة / Pas encore enregistré' : locked
           ? '<i class="fas fa-lock"></i> مقفَّل للحماية من التعديل غير المقصود — اضغط «تعديل» للكتابة / Verrouillé'
           : '<i class="fas fa-lock-open"></i> وضع التعديل مفعَّل — عدّل ثم اضغط «حفظ» / Mode édition';
       }
