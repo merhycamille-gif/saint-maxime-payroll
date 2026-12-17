@@ -314,6 +314,7 @@ function filingsHandle(PDO $db): void {
         $_SESSION['flash_success'] = $msg; header('Location: ' . $back); exit;
     }
 
+    if ($do === 'taswiya' && $kind === 'cnss') filingsTaswiyaSave($db, $owner, $year, preg_replace('~#.*$~', '', $back) . '#tasDecl');   // ينهي الطلب
     if (!preg_match('/^(Q[1-4]|M(0[1-9]|1[0-2]))$/', $period) || ($kind === 'tax' && $period[0] !== 'Q')) $fail('فترة غير صالحة');
     $key = filingsKey($kind, $owner, $year, $period);
     $d = filingsRead($db, $key); $old = $d; $dir = filingsDir();
@@ -599,4 +600,110 @@ function filingsCnssSection(PDO $db, array $school, bool $isQuarter, int $year, 
         $lines = []; if ($curOk) foreach ($periods as $p) if ($p['key'] === $cur) $lines[$cur] = filingsCnssLines($db, $ow['ids'], $year, $p['months']);
         return filingsBox($db, ['kind' => 'cnss', 'owner' => $ow, 'year' => $year, 'cur' => $cur, 'periods' => $periods, 'due' => $due, 'dueParts' => $parts, 'top' => $top, 'wrong' => $wrong, 'lines' => $lines]);
     } catch (Throwable $e) { return ''; }   // القسم إضافي: أي خطأ فيه لا يكسر صفحة التصريح
+}
+
+/* ───────────── 🏛️ 17/12/2026 — التسوية السنوية تقرأ المصرَّح عنه فعلاً («لازم متل ضريبة الدخل نحط كل شهر للمؤسسة الشهرية وكل فصل للفصلية قيمة المبالغ المصرح عنها قبل»)
+ *  المصدر الواحد = تسجيلات «التصريح والوصل» نفسها (lines: w1 المرض · w2 نهاية الخدمة · w3 العائلي)؛ فترة غير مسجّلة ⇒ رقم البرنامج.
+ *  التصريح على رقم صاحب العمل كلّه ⇒ يُطبَّق فقط حين تكون كل مدارسه العاملة مختارة. ───────────── */
+/** خانات التسوية ⇐ [كود الأجور، كود الاشتراك] */
+function filingsTaswiyaMap(): array { return ['fin' => ['w2', 'b2'], 'fam' => ['w3', 'b3'], 'mal' => ['w1', 'b1']]; }
+/** نسب الفروع الثلاثة بشهر */
+function filingsTaswiyaRates(int $m, int $y): array { return ['fin' => rateFrac('end_of_service_rate', $m, $y, 8.5), 'fam' => rateFrac('family_compensation_rate', $m, $y, 6), 'mal' => cnssTotalFrac($m, $y)]; }
+/** $monthly = أجور البرنامج شهراً بشهر (cnssTaswiyaData). يعيد: ok/why/owner/need · rows[key,label,months,prog,dec|null,href] · monthly (12 شهراً، الفصل بشهره الأخير) · tot · n (المسجَّل) */
+function filingsTaswiya(PDO $db, int $fy, array $selIds, array $monthly): array {
+    $selIds = array_map('intval', $selIds); $K = ['fin', 'fam', 'mal']; $zero = ['fin' => 0, 'fam' => 0, 'mal' => 0];
+    $o = ['ok' => false, 'why' => '', 'owner' => null, 'need' => [], 'rows' => [], 'monthly' => $monthly, 'tot' => $zero, 'n' => 0];
+    $f = ['init' => 'M', 'changes' => []]; $rec = [];
+    $rows = $selIds ? $db->query("SELECT * FROM schools WHERE id IN (" . implode(',', $selIds) . ")")->fetchAll(PDO::FETCH_ASSOC) : [];
+    $owners = []; foreach ($rows as $s) { $w = filingsCnssOwner($db, $s); $owners[$w['key']] = $w; }
+    if (count($owners) > 1) $o['why'] = 'numbers';
+    elseif ($owners) {
+        $ow = $o['owner'] = reset($owners); $f = filingsFreq($db, $ow['key'], filingsCnssHeadcount($db, $ow['ids'])['n']);
+        $act = array_map('intval', $db->query("SELECT id FROM schools WHERE is_active = 1 AND id IN (" . implode(',', $ow['ids']) . ")")->fetchAll(PDO::FETCH_COLUMN));
+        if (array_diff($act, $selIds)) { $o['why'] = 'partial'; $o['need'] = $act; } else { $o['ok'] = true; $rec = filingsYear($db, 'cnss', $ow['key'], $fy); }
+    }
+    foreach ($monthly as $m => $_) $o['monthly'][$m] = $zero;
+    foreach (filingsCnssPeriods($f, $fy) as $p) {
+        $prog = $zero; foreach ($p['months'] as $m) foreach ($K as $k) $prog[$k] += (int)($monthly[$m][$k] ?? 0);
+        $d = $rec[$p['key']] ?? []; $l = (array)($d['lines'] ?? []); $dec = null; $rt = filingsTaswiyaRates($p['months'][0], $fy);
+        foreach (filingsTaswiyaMap() as $k => [$w, $b]) {
+            $v = $l[$w] ?? null; $bv = $l[$b] ?? ($d[$b] ?? null);
+            if ($v === null && $bv !== null && $rt[$k] > 0) $v = (int)round($bv / $rt[$k]);   // سُجّل الاشتراك وحده
+            if ($v !== null) $dec[$k] = (int)$v;
+        }
+        if ($dec !== null) { $dec += $zero; $o['n']++; }
+        $use = $dec ?? $prog; $last = max($p['months']);
+        foreach ($K as $k) { $o['monthly'][$last][$k] += $use[$k]; $o['tot'][$k] += $use[$k]; }
+        $o['rows'][] = ['key' => $p['key'], 'label' => $p['label'], 'months' => $p['months'], 'prog' => $prog, 'dec' => $dec, 'use' => $use,
+            'href' => BASE_URL . 'pages/official_forms.php?form=' . ($p['m'] ? 'cnss_contrib_monthly&month=' . $p['m'] : 'cnss_contrib_annual&quarter=' . $p['q']) . '&year=' . $fy . ($o['owner'] ? '&school_id=' . (int)$o['owner']['ids'][0] : '')];
+    }
+    return $o;
+}
+/** حفظ المصرَّح من صفحة التسوية بنفس تسجيلات «التصريح والوصل» (المدفوع والملفّات لا تُمسّ). يُحفظ ما تغيّر فقط؛ f_rest=1 ⇒ والباقي غير المسجَّل كما هو بالبرنامج (الفترات المنتهية). */
+function filingsTaswiyaSave(PDO $db, string $owner, int $year, string $back): void {
+    $ids = filingsOwnerIds($db, 'cnss', $owner); $act = $ids ? array_map('intval', $db->query("SELECT id FROM schools WHERE is_active = 1 AND id IN (" . implode(',', $ids) . ")")->fetchAll(PDO::FETCH_COLUMN)) : [];
+    $T = filingsTaswiya($db, $year, $act ?: $ids, cnssTaswiyaData($db, $year, $act ?: $ids)['monthly']); $in = (array)($_POST['t'] ?? []); $rest = !empty($_POST['f_rest']); $n = 0;
+    if ($T['ok']) foreach ($T['rows'] as $r) {
+        $v = []; $empty = true; foreach (['fin', 'fam', 'mal'] as $k) { $x = filingsNum($in[$r['key']][$k] ?? ''); if ($x !== null) $empty = false; $v[$k] = (int)$x; }
+        if (!isset($in[$r['key']])) continue;
+        $ended = sprintf('%04d-%02d', $year, max($r['months'])) < date('Y-m'); $same = $v === $r['use'];
+        if ($empty ? $r['dec'] === null : ($same && !($rest && $r['dec'] === null && $ended && array_sum($r['prog']) > 0))) continue;
+        $key = filingsKey('cnss', $owner, $year, $r['key']); $d = filingsRead($db, $key); $old = $d;
+        if ($empty) unset($d['lines'], $d['b1'], $d['b2'], $d['b3'], $d['fp'], $d['declared'], $d['asis'], $d['submitted']);   // تفريغ الخانات الثلاث = إلغاء التسجيل
+        else {
+            $pl = []; foreach (filingsCnssLines($db, $ids, $year, $r['months']) as $x) if (isset($x['code']) && in_array($x['code'], filingsLineCodes('cnss'), true)) $pl[$x['code']] = (int)$x['val'];
+            $l = (array)($d['lines'] ?? []) + $pl; $rt = filingsTaswiyaRates($r['months'][0], $year);
+            foreach (filingsTaswiyaMap() as $k => [$w, $b]) {
+                if ($r['dec'] !== null && $v[$k] === $r['dec'][$k]) continue;   // خانة لم تتغيّر: اشتراكها المسجَّل يبقى
+                $l[$w] = $v[$k];
+                $l[$b] = $v[$k] === $r['prog'][$k] ? $pl[$b] : (($k === 'mal' && cnssRegSplit($r['months'][0], $year) && $pl[$w] > 0) ? (int)round($v[$k] * $pl[$b] / $pl[$w]) : (int)round($v[$k] * $rt[$k]));
+            }
+            $d['lines'] = $l; foreach (['b1', 'b2', 'b3', 'fp'] as $c) $d[$c] = (int)($l[$c] ?? 0);
+            $d['declared'] = $d['b1'] + $d['b2'] + $d['b3'] - $d['fp']; $d['asis'] = array_intersect_key($l, $pl) == $pl ? 1 : 0; if (empty($d['submitted'])) $d['submitted'] = date('Y-m-d H:i');
+        }
+        $d['by'] = (string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? ''); $d['saved'] = date('Y-m-d H:i');
+        filingsWrite($db, $key, $d); $n++;
+        try { logAudit('update', 'settings', 0, json_encode($old, JSON_UNESCAPED_UNICODE), $key . ' ' . json_encode($d, JSON_UNESCAPED_UNICODE)); } catch (Throwable $e) {}
+    }
+    $_SESSION['flash_success'] = $n ? "Enregistré / انحفظ المصرَّح عنه ($n)" : 'Aucun changement / ما في شي تغيّر'; header('Location: ' . $back); exit;
+}
+/** قسم إدخال المصرَّح عنه تحت التسوية (لا يُطبع) */
+function filingsTaswiyaBox(array $T, int $fy): string {
+    if (!$T['ok']) {
+        if ($T['why'] !== 'partial') return '';
+        return '<div class="alert alert-warning no-print" id="tasDecl" style="margin-top:12px"><i class="fas fa-circle-info"></i> التصريح للضمان واحد لكل المدارس يلّي إلها نفس الرقم. لتعبّي المصرَّح عنه وتنحسب التسوية عليه، لازم تختارها كلّها مع بعضها. '
+             . (function_exists('cnssSchoolGroups') ? '<button type="button" class="btn btn-primary btn-sm" onclick="tsPick([' . implode(',', $T['need']) . ']);document.querySelector(\'.ts-school\').form.submit()"><i class="fas fa-school"></i> Toutes les écoles du numéro / كل مدارس الرقم (' . count($T['need']) . ')</button>' : '') . '</div>';
+    }
+    $ow = $T['owner']; $E = canEdit() && filingsAllowed($ow['ids']); $H = ['fin' => 'Fin de service / نهاية الخدمة', 'fam' => 'Allocations familiales / التعويضات العائلية', 'mal' => 'Maladie-maternité / المرض والأمومة'];
+    $left = count($T['rows']) - $T['n']; ob_start(); ?>
+<style>#tasDecl{scroll-margin-top:200px}#tasDecl table{width:100%;border-collapse:collapse;font-size:14px}#tasDecl th{background:#f1f5f9;color:#173f6f;padding:8px;border:1px solid #dbe3ee;text-align:center}#tasDecl td{padding:6px 8px;border:1px solid #e2e8f0;text-align:center;vertical-align:middle}#tasDecl small{display:block;color:#64748b}#tasDecl input.tas-num{text-align:center;min-width:140px}#tasDecl tr.tas-diff td{background:#fff6d6}#tasDecl .tas-tot td{font-weight:800;background:#eef4fb}</style>
+<div class="card no-print" id="tasDecl" style="max-width:1180px;margin:18px auto 0">
+    <div class="card-header"><h3><span dir="ltr"><i class="fas fa-file-signature"></i> Salaires déjà déclarés à la CNSS — <?= (int)$fy ?></span>
+        <div style="font-size:0.85em;font-weight:600;opacity:0.9">الأجور المصرَّح عنها للضمان — <?= e($ow['label']) ?><?= $ow['number'] !== '' ? ' · <bdi dir="ltr">' . e($ow['number']) . '</bdi>' : '' ?></div></h3></div>
+    <div class="card-body">
+        <form method="POST" action="" id="tasForm" class="no-quicksave<?= $T['n'] ? ' lockedit' : '' ?>"><?= csrfField() ?>
+            <input type="hidden" name="filing_do" value="taswiya"><input type="hidden" name="f_kind" value="cnss"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>"><input type="hidden" name="f_year" value="<?= (int)$fy ?>"><input type="hidden" name="f_rest" id="tasRest" value="0">
+            <div style="overflow-x:auto"><table>
+                <thead><tr><th>Période / الفترة</th><?php foreach ($H as $t): ?><th><?= e($t) ?></th><?php endforeach; ?><th>État / الحالة</th></tr></thead>
+                <tbody>
+                <?php foreach ($T['rows'] as $r): $st = $r['dec'] === null ? 'غير مسجَّل — رقم البرنامج' : ($r['dec'] == $r['prog'] ? 'مسجَّل كما هو' : 'مسجَّل — فيه فرق'); ?>
+                <tr data-tas="<?= e($r['key']) ?>"<?= $r['dec'] !== null && $r['dec'] != $r['prog'] ? ' class="tas-diff"' : '' ?>>
+                    <td style="white-space:nowrap;font-weight:700"><a href="<?= e($r['href']) ?>#filings" title="التصريح والوصل لهذه الفترة"><?= e($r['label']) ?></a></td>
+                    <?php foreach ($H as $k => $t): ?><td><?php if ($E): ?><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" class="form-control tas-num" data-k="<?= $k ?>" name="t[<?= e($r['key']) ?>][<?= $k ?>]" value="<?= e(filingsFmt($r['use'][$k])) ?>"><?php else: ?><b dir="ltr"><?= filingsFmt($r['use'][$k]) ?></b><?php endif; ?><small>البرنامج: <bdi dir="ltr"><?= filingsFmt($r['prog'][$k]) ?></bdi></small></td><?php endforeach; ?>
+                    <td style="white-space:nowrap"><?= $st ?></td>
+                </tr>
+                <?php endforeach; ?>
+                <tr class="tas-tot"><td>Total / المجموع</td><?php foreach ($H as $k => $t): ?><td><bdi dir="ltr" class="tas-sum" data-k="<?= $k ?>"><?= filingsFmt($T['tot'][$k]) ?></bdi></td><?php endforeach; ?><td></td></tr>
+                </tbody></table></div>
+            <?php if ($E): ?><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
+                <button type="submit" class="btn btn-success" id="tasSave"><i class="fas fa-floppy-disk"></i> Enregistrer / حفظ</button>
+                <?php if ($left > 0): ?><button type="submit" class="btn btn-primary" id="tasRestBtn" onclick="document.getElementById('tasRest').value='1'" title="يسجّل الفترات المنتهية غير المسجّلة بأرقام البرنامج"><i class="fas fa-check-double"></i> Le reste déclaré tel quel / الباقي تصرّح عنه كما هو</button><?php endif; ?>
+            </div><?php endif; ?>
+        </form>
+    </div>
+</div>
+<script>(function(){var f=document.getElementById('tasForm');if(!f)return;var num=function(s){s=String(s||'').replace(/[٠-٩]/g,function(c){return '٠١٢٣٤٥٦٧٨٩'.indexOf(c);}).replace(/[^0-9]/g,'');return s===''?null:parseInt(s,10);};
+f.addEventListener('input',function(ev){var i=ev.target;if(!i.classList.contains('tas-num'))return;var n=num(i.value);i.value=n===null?'':n.toLocaleString('en-US');var t=0,k=i.getAttribute('data-k');f.querySelectorAll('.tas-num[data-k="'+k+'"]').forEach(function(x){t+=num(x.value)||0;});f.querySelector('.tas-sum[data-k="'+k+'"]').textContent=t.toLocaleString('en-US');});
+var s=document.getElementById('tasSave');if(s)s.addEventListener('click',function(){document.getElementById('tasRest').value='0';});})();</script>
+<?php return (string)ob_get_clean();
 }

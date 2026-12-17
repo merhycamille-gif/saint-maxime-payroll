@@ -2234,6 +2234,7 @@ elseif ($form === 'tax_r4'): // بيان معلومات من الأجير إلى
                 <button class="btn btn-primary"><i class="fas fa-eye"></i> Afficher / عرض المعاينة</button>
                 <?php if ($tsSel && $tsData && $tsData['totals']['count'] > 0): ?>
                     <a class="btn btn-success" href="<?= e($tsExp) ?>"><i class="fas fa-file-excel"></i> Excel officiel (4 feuilles) / ملف التسوية الرسمي طبق الأصل</a>
+                    <a class="btn btn-primary" href="#tasDecl"><i class="fas fa-file-signature"></i> Salaires déjà déclarés / المصرَّح عنه قبل</a>
                 <?php endif; ?>
             </div>
             <?php if (count($tsKeys) > 1): ?>
@@ -2243,7 +2244,7 @@ elseif ($form === 'tax_r4'): // بيان معلومات من الأجير إلى
     </form>
     <script>function tsPick(ids){document.querySelectorAll('.ts-school').forEach(c=>{c.checked=ids.includes(parseInt(c.value));});}</script>
 
-    <?php if ($tsData): $T = $tsData['totals']; ?>
+    <?php if ($tsData): $T = $tsData['totals']; $tsDec = filingsTaswiya($db, $tsFy, $tsSel, $tsData['monthly']); $T['aFin'] = $tsDec['tot']['fin']; $T['aFam'] = $tsDec['tot']['fam']; $T['aMal'] = $tsDec['tot']['mal']; /* 🏛️ 17/12/2026: (أ) = المصرَّح عنه فعلاً */ ?>
     <div class="official-doc rtl land-report" id="ppExportArea" style="max-width:100%">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;font-size:12pt;margin-bottom:6px">
             <div style="font-weight:700;line-height:1.6">الصندوق الوطني للضمان الاجتماعي<br><span style="font-weight:400">التسوية السنوية — معاينة للتدقيق قبل تنزيل الملف الرسمي</span></div>
@@ -2290,12 +2291,12 @@ elseif ($form === 'tax_r4'): // بيان معلومات من الأجير إلى
         <table class="doc-table" style="max-width:760px">
             <thead><tr><th>المدة</th><th>فرع نهاية الخدمة</th><th>فرع التعويضات العائلية</th><th>فرع المرض والامومة</th></tr></thead>
             <tbody>
-            <?php for ($m = 1; $m <= 12; $m++): $mm = $tsData['monthly'][$m]; ?>
-                <tr><td><?= monthName($m, 'ar') ?></td>
+            <?php foreach ($tsDec['rows'] as $tsR): $mm = $tsR['use']; ?>
+                <tr><td><?= e($tsR['label']) ?></td>
                     <td class="num"><?= formatLBP($mm['fin'], false) ?></td>
                     <td class="num"><?= formatLBP($mm['fam'], false) ?></td>
                     <td class="num"><?= formatLBP($mm['mal'], false) ?></td></tr>
-            <?php endfor; ?>
+            <?php endforeach; ?>
             <tr class="total-row"><td>المجاميع (حقل 1/2/3)</td>
                 <td class="num"><?= formatLBP($T['aFin'], false) ?></td>
                 <td class="num"><?= formatLBP($T['aFam'], false) ?></td>
@@ -2328,6 +2329,7 @@ elseif ($form === 'tax_r4'): // بيان معلومات من الأجير إلى
             بعدد الأسطر نفسه (كتل 19 سطراً يليها «المجموع»)، وصيَغ القالب الرسمية تبقى حيّة (P = O×8.5% والمجاميع والتصريح (ب) تُحسب تلقائياً في Excel).
         </div>
     </div>
+    <?= $tsData['persons'] ? filingsTaswiyaBox($tsDec, $tsFy) : '' ?>
     <?php endif; ?>
 
 <?php elseif ($form === 'cnss_contrib_monthly' || $form === 'cnss_contrib_annual'):

@@ -34,6 +34,8 @@ if ($form === 'cnss_taswiya') {
     if (!$selIds) { http_response_code(400); exit('اختر مدرسة واحدة على الأقل'); }
     $data = cnssTaswiyaData($db, $fy, $selIds);
     $persons = $data['persons'];
+    require_once __DIR__ . '/../includes/filings.php';
+    $data['monthly'] = filingsTaswiya($db, $fy, $selIds, $data['monthly'])['monthly'];   // 🏛️ 17/12/2026: (أ) = المصرَّح عنه فعلاً (الفصل بشهره الأخير)
 
     // ترويسة المؤسسة: مدرسة واحدة = اسمها؛ مجموعة رقم مشترك = اسم صاحب العمل الرسمي (cnssEmployerSchool)
     $selSchools = $db->query("SELECT * FROM schools WHERE id IN (" . implode(',', $selIds) . ")")->fetchAll(PDO::FETCH_ASSOC);

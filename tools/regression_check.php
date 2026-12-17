@@ -12922,6 +12922,20 @@ try {
         $fOk, "all=$fDueAll page=$fPageNet one=$fDueOne q=" . json_encode($fRow($fQ, 'Q3')) . "/$fQNet hc11=$fHc11 newtab=$fNewTab");
 } catch (Throwable $e) { check('🧾📎 (2026-12-07) «التصريح والوصل» داخل صفحة ر10 وصفحتَي تصريح الضمان', false, $e->getMessage() . ' @' . $e->getLine()); }
 
+/* 🏛️ (17/12/2026 «بالتسوية لازم متل ضريبة الدخل نحط كل شهر للمؤسسة الشهرية وكل فصل للمؤسسة الفصلية قيمة المبالغ المصرح عنها قبل») */
+try {
+    require_once $PROJ . '/includes/filings.php'; $tdK = filingsKey('cnss', '22-82-745', 2025, 'M03'); $tdOld = $db->prepare("SELECT `value` FROM settings WHERE `key` = ?"); $tdOld->execute([$tdK]); $tdOld = $tdOld->fetchColumn();
+    $tdM = cnssTaswiyaData($db, 2025, [2])['monthly']; filingsWrite($db, $tdK, ['lines' => ['w1' => $tdM[3]['mal'] - 1000000, 'w2' => $tdM[3]['fin'], 'w3' => $tdM[3]['fam']]]);
+    $tdA = filingsTaswiya($db, 2025, [2], $tdM); $tdH = renderPage('pages/official_forms.php', ['form' => 'cnss_taswiya', 'fy' => '2025', 'ts_schools' => ['2']], [], [2]);
+    if ($tdOld === false) $db->prepare("DELETE FROM settings WHERE `key` = ?")->execute([$tdK]); else $db->prepare("UPDATE settings SET `value` = ? WHERE `key` = ?")->execute([$tdOld, $tdK]);
+    $tdQ = filingsTaswiya($db, 2025, [11], cnssTaswiyaData($db, 2025, [11])['monthly']); $tdP = filingsTaswiya($db, 2025, [3], cnssTaswiyaData($db, 2025, [3])['monthly']);
+    $tdMar = null; foreach ($tdA['rows'] as $r) if ($r['key'] === 'M03') $tdMar = $r;
+    check('🏛️ (17/12/2026) التسوية تقرأ الأجور المصرَّح عنها فعلاً: 12 شهراً للشهرية و4 فصول للفصلية، الفرق يُحسب عليها، وبعض مدارس الرقم وحدها لا تُطبَّق عليها',
+        count($tdA['rows']) === 12 && $tdMar && $tdMar['dec']['mal'] === $tdM[3]['mal'] - 1000000 && $tdA['monthly'][3]['mal'] === $tdM[3]['mal'] - 1000000 && strpos($tdH, 'id="tasForm"') !== false
+        && ($tdQ['rows'][0]['key'][0] !== 'Q' || count($tdQ['rows']) === 4) && !$tdP['ok'] && $tdP['why'] === 'partial'
+        && strpos((string)file_get_contents($PROJ . '/pages/official_export.php'), 'filingsTaswiya($db') !== false, 'rows=' . count($tdA['rows']) . ' q=' . count($tdQ['rows']) . ' why=' . $tdP['why']);
+} catch (Throwable $e) { check('🏛️ (17/12/2026) التسوية تقرأ الأجور المصرَّح عنها فعلاً', false, $e->getMessage() . ' @' . $e->getLine()); }
+
 /* 📋 (2026-12-07 «بدي التصريح اللي بيطلع من عنا يكون هوي ذاته مكتوب بالتفصيل… إذا نفس الشي قدمتو بحط تمّ التقديم، وإذا في رقم غير يكون في إمكانية التغيير وبعدين حفظ») */
 try {
     require_once $PROJ . '/includes/filings.php';
