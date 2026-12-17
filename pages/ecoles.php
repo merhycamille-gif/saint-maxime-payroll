@@ -109,6 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $heOld = (string)$db->query("SELECT COALESCE(eoc_half_extra_from, '') FROM schools WHERE id = " . (int)$sid)->fetchColumn();
             $set = implode(', ', array_map(fn($c) => "`$c` = :$c", array_keys($vals)));
             $db->prepare("UPDATE schools SET $set WHERE id = :id AND is_deleted = 0")->execute($vals + ['id' => $sid]);
+            require_once __DIR__ . '/../includes/filings.php'; filingsFreqFromSchool($db, $sid);   // 🗓️ 17/12/2026: خيار شهري/فصلي واحد بكل صفحات الضمان
             logAudit('update', 'schools', $sid, null, $nameFr);
             $_SESSION['flash_success'] = 'École mise à jour / تمّ تحديث المدرسة : ' . $nameFr;
             // 🏛️½ تغيّر خيار «نصف الأجر الإضافي بأوّل شهر الملاك» ⇒ سنة دخول الملاك تُعاد لكل أستاذ يتبع خيار المدرسة (المدفوع بسنين سابقة يبقى محميّاً ويُذكر)
@@ -499,7 +500,7 @@ $kv = function (string $fr, string $ar, $val, bool $rtl = false) use ($miss) {
                             <option value="0" <?= empty($s['cnss_quarterly']) ? 'selected' : '' ?>>Mensuelle / شهري</option>
                             <option value="1" <?= !empty($s['cnss_quarterly']) ? 'selected' : '' ?>>Trimestrielle / فصلي</option>
                         </select>
-                        <small style="display:block;color:var(--gray-600);margin-top:4px" dir="rtl">بتقرير «المتوجّبات حسب المدرسة»: المؤسّسة الفصلية بيطلع ضمانها عن الفصل، والشهرية عن الشهر.</small>
+                        <small style="display:block;color:var(--gray-600);margin-top:4px" dir="rtl">بتقرير «المتوجّبات حسب المدرسة»: المؤسّسة الفصلية بيطلع ضمانها عن الفصل، والشهرية عن الشهر. ونفس الخيار بتصريح الضمان والتسوية.</small>
                     </div>
                 </div>
             </div>

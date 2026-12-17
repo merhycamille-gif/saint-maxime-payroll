@@ -266,9 +266,9 @@ if ($form === 'cnss_taswiya') {
     $c4 = ['F2' => $np2, 'D24' => 0, 'E24' => 0, 'F24' => 0];
     for ($m = 1; $m <= 12; $m++) {
         $rn = 11 + $m;
-        $c4['D' . $rn] = (int)$data['monthly'][$m]['fin'];
-        $c4['E' . $rn] = (int)$data['monthly'][$m]['fam'];
-        $c4['F' . $rn] = (int)$data['monthly'][$m]['mal'];
+        $c4['D' . $rn] = empty($data['monthly'][$m]['vide']) ? (int)$data['monthly'][$m]['fin'] : '';
+        $c4['E' . $rn] = empty($data['monthly'][$m]['vide']) ? (int)$data['monthly'][$m]['fam'] : '';
+        $c4['F' . $rn] = empty($data['monthly'][$m]['vide']) ? (int)$data['monthly'][$m]['mal'] : '';
     }
     $x4 = phpFillSheetXmlCells((string)$zipTs->getFromName($sh4path), $c4);
     if ($x4 !== null) {

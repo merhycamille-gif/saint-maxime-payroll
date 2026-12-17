@@ -12936,6 +12936,15 @@ try {
         && strpos((string)file_get_contents($PROJ . '/pages/official_export.php'), 'filingsTaswiya($db') !== false, 'rows=' . count($tdA['rows']) . ' q=' . count($tdQ['rows']) . ' why=' . $tdP['why']);
 } catch (Throwable $e) { check('🏛️ (17/12/2026) التسوية تقرأ الأجور المصرَّح عنها فعلاً', false, $e->getMessage() . ' @' . $e->getLine()); }
 
+/* 🗓️ (17/12/2026 «اذا انا حطيت شهري يعتمد شهري واذا حطيت فصلي يعتمد فصلي شو ما كانت المؤسسة») */
+try {
+    require_once $PROJ . '/includes/filings.php'; $fx = ['init' => 'M', 'changes' => [], 'ack' => ''];
+    $fy1 = filingsFreqApply($fx, 'Q', '2025-01', '2026-01', 319); $fy2 = filingsFreqApply($fx, 'Q', '2026-01', '', 319);
+    check('🗓️ (17/12/2026) شهري/فصلي = خيار المدير مهما كان عدد الأجراء: سنة سابقة وحدها، والحالية وطالع، والأصل خيار صفحة المدرسة',
+        filingsFreqAt($fy1, 2025, 12) === 'Q' && filingsFreqAt($fy1, 2026, 1) === 'M' && filingsFreqAt($fy1, 2024, 12) === 'M' && filingsFreqAt($fy2, 2027, 5) === 'Q' && filingsFreqAt($fy2, 2025, 12) === 'M'
+        && filingsFreqSchool($db, '52-82-236') === (in_array(11, cnssQuarterlySchoolIds(), true) ? 'Q' : 'M') && strpos((string)file_get_contents($PROJ . '/pages/ecoles.php'), 'filingsFreqFromSchool($db, $sid)') !== false);
+} catch (Throwable $e) { check('🗓️ (17/12/2026) شهري/فصلي = خيار المدير', false, $e->getMessage() . ' @' . $e->getLine()); }
+
 /* 📋 (2026-12-07 «بدي التصريح اللي بيطلع من عنا يكون هوي ذاته مكتوب بالتفصيل… إذا نفس الشي قدمتو بحط تمّ التقديم، وإذا في رقم غير يكون في إمكانية التغيير وبعدين حفظ») */
 try {
     require_once $PROJ . '/includes/filings.php';

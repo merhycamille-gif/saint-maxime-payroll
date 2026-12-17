@@ -233,7 +233,7 @@ function filingsFreqRule(int $n): string { return $n < 10 ? 'Q' : 'M'; }
 /** يعيد ['init','changes'=>[['from'=>'YYYY-MM','type']],'ack','stored'(bool)] — غير محفوظ بعد ⇒ init من القاعدة */
 function filingsFreq(PDO $db, string $owner, int $headcount): array {
     $f = filingsRead($db, filingsFreqKey($owner));
-    if (!in_array($f['init'] ?? '', ['M', 'Q'], true)) return ['init' => filingsFreqRule($headcount), 'changes' => [], 'ack' => '', 'stored' => false];
+    if (!in_array($f['init'] ?? '', ['M', 'Q'], true)) return ['init' => filingsFreqSchool($db, $owner) ?? filingsFreqRule($headcount), 'changes' => [], 'ack' => '', 'stored' => false];
     $f['changes'] = array_values(array_filter((array)($f['changes'] ?? []), fn($c) => is_array($c) && preg_match('/^\d{4}-\d{2}$/', (string)($c['from'] ?? '')) && in_array($c['type'] ?? '', ['M', 'Q'], true)));
     usort($f['changes'], fn($a, $b) => strcmp($a['from'], $b['from']));
     $f['ack'] = (string)($f['ack'] ?? ''); $f['stored'] = true;
@@ -243,6 +243,30 @@ function filingsFreqAt(array $f, int $year, int $month): string {
     $t = $f['init']; $ym = sprintf('%04d-%02d', $year, $month);
     foreach ($f['changes'] as $c) if ($c['from'] <= $ym) $t = $c['type'];
     return $t;
+}
+/** 🔴 17/12/2026 «اذا انا حطيت شهري يعتمد شهري واذا حطيت فصلي يعتمد فصلي شو ما كانت المؤسسة»: خيار المدير هو الحَكَم (صفحة المدرسة، التصريح، التسوية = خيار واحد)؛ عدد الأجراء تنبيه فقط. */
+function filingsFreqSchool(PDO $db, string $owner): ?string {
+    $ids = filingsOwnerIds($db, 'cnss', $owner); if (!$ids) return null;
+    return array_intersect($ids, cnssQuarterlySchoolIds()) ? 'Q' : 'M';
+}
+/** خيار جديد من شهر (YYYY-MM) وطالع، أو حتى $until فقط (ما بعدها يبقى كما كان) */
+function filingsFreqApply(array $f, string $type, string $from, string $until = '', int $n = 0): array {
+    $after = $until !== '' ? filingsFreqAt($f, (int)substr($until, 0, 4), (int)substr($until, 5, 2)) : ''; $has = false; $ch = [];
+    foreach ($f['changes'] as $c) if ($c['from'] < $from || ($until !== '' && $c['from'] >= $until)) { $ch[] = $c; if ($c['from'] === $until) $has = true; }
+    $ch[] = ['from' => $from, 'type' => $type]; if ($until !== '' && !$has) $ch[] = ['from' => $until, 'type' => $after];
+    usort($ch, fn($a, $b) => strcmp($a['from'], $b['from'])); $f['changes'] = $ch; unset($f['stored']); $f['ack'] = filingsFreqRule($n) !== $type ? filingsFreqRule($n) : '';   // قرّر بنفسه بعكس القاعدة ⇒ لا تنبيه؛ وإن تغيّر العدد لاحقاً يطلع التنبيه كما اتُّفق
+    return $f;
+}
+/** حفظ الدورية + نفس الخيار بصفحة كل مدارس الرقم (cnss_quarterly) */
+function filingsFreqStore(PDO $db, string $owner, array $f): void {
+    unset($f['stored']); filingsWrite($db, filingsFreqKey($owner), $f); $ids = filingsOwnerIds($db, 'cnss', $owner);
+    if ($ids) { $db->prepare("UPDATE schools SET cnss_quarterly = ? WHERE id IN (" . implode(',', $ids) . ")")->execute([filingsFreqNow($f) === 'Q' ? 1 : 0]); cnssQuarterlySchoolIds(true); }
+}
+/** من صفحة المدرسة: الخيار الجديد يسري على السنة الميلادية الحالية وطالع */
+function filingsFreqFromSchool(PDO $db, int $schoolId): void {
+    cnssQuarterlySchoolIds(true); $s = $db->query("SELECT * FROM schools WHERE id = " . $schoolId)->fetch(PDO::FETCH_ASSOC); if (!$s) return;
+    $ow = filingsCnssOwner($db, $s); $n = filingsCnssHeadcount($db, $ow['ids'])['n']; $f = filingsFreq($db, $ow['key'], $n); $t = !empty($s['cnss_quarterly']) ? 'Q' : 'M';
+    filingsFreqStore($db, $ow['key'], filingsFreqNow($f) === $t ? $f : filingsFreqApply($f, $t, date('Y') . '-01', '', $n));
 }
 function filingsFreqNow(array $f): string { return filingsFreqAt($f, (int)date('Y'), (int)date('n')); }
 /** فترات سنة ميلادية حسب الدورية: [['key'=>'M03'|'Q1','months'=>[..],'label'=>..]] */
@@ -300,7 +324,12 @@ function filingsHandle(PDO $db): void {
         $hc = filingsCnssHeadcount($db, filingsOwnerIds($db, 'cnss', $owner));
         $f = filingsFreq($db, $owner, $hc['n']); $old = $f; unset($f['stored']);
         $act = (string)($_POST['f_act'] ?? '');
-        if ($act === 'keep') { $f['ack'] = filingsFreqRule($hc['n']); $msg = 'بقيت الدورية كما هي — التنبيه انطفأ'; }
+        if ($act === 'year') {   // من صفحة التسوية: السنة كلّها شهري أو فصلي (سنة سابقة ⇒ هي وحدها؛ الحالية ⇒ وطالع)
+            $type = (string)($_POST['f_type'] ?? ''); if (!in_array($type, ['M', 'Q'], true)) $fail('طلب غير صالح');
+            $f = filingsFreqApply($f, $type, $year . '-01', $year < (int)date('Y') ? ($year + 1) . '-01' : '', $hc['n']); $back = preg_replace('~#.*$~', '', $back) . '#tasDecl';
+            $msg = 'تصريح الضمان سنة ' . $year . ': ' . ($type === 'M' ? 'شهري' : 'فصلي');
+        }
+        elseif ($act === 'keep') { $f['ack'] = filingsFreqRule($hc['n']); $msg = 'بقيت الدورية كما هي — التنبيه انطفأ'; }
         else {
             $type = (string)($_POST['f_type'] ?? ''); $fy = (int)($_POST['f_from_y'] ?? 0); $fq = (int)($_POST['f_from_q'] ?? 0);
             if (!in_array($type, ['M', 'Q'], true) || $fy < 2000 || $fy > 2100 || $fq < 1 || $fq > 4) $fail('اختر الدورية والفصل الذي تبدأ منه');
@@ -309,7 +338,7 @@ function filingsHandle(PDO $db): void {
             $f['changes'][] = ['from' => $from, 'type' => $type]; $f['ack'] = '';
             $msg = 'الدورية صارت «' . ($type === 'M' ? 'شهري' : 'فصلي') . '» ابتداءً من الفصل ' . $fq . ' / ' . $fy;
         }
-        filingsWrite($db, filingsFreqKey($owner), $f);
+        filingsFreqStore($db, $owner, $f);
         try { logAudit('update', 'settings', 0, json_encode($old, JSON_UNESCAPED_UNICODE), filingsFreqKey($owner) . ' ' . json_encode($f, JSON_UNESCAPED_UNICODE)); } catch (Throwable $e) {}
         $_SESSION['flash_success'] = $msg; header('Location: ' . $back); exit;
     }
@@ -631,8 +660,12 @@ function filingsTaswiya(PDO $db, int $fy, array $selIds, array $monthly): array 
             if ($v === null && $bv !== null && $rt[$k] > 0) $v = (int)round($bv / $rt[$k]);   // سُجّل الاشتراك وحده
             if ($v !== null) $dec[$k] = (int)$v;
         }
+        if ($dec === null && count($p['months']) === 3) {   // سُجّلت أشهره الثلاثة قبل أن يختار «فصلي» ⇒ مجموعها
+            $sum = $zero; $c3 = 0; foreach ($p['months'] as $m) { $lm = (array)($rec[sprintf('M%02d', $m)]['lines'] ?? []); if (!isset($lm['w1'], $lm['w2'], $lm['w3'])) break; $c3++; foreach (filingsTaswiyaMap() as $k => [$w]) $sum[$k] += (int)$lm[$w]; }
+            if ($c3 === 3) $dec = $sum;
+        }
         if ($dec !== null) { $dec += $zero; $o['n']++; }
-        $use = $dec ?? $prog; $last = max($p['months']);
+        $use = $dec ?? $prog; $last = max($p['months']); foreach ($p['months'] as $m) if ($m !== $last) $o['monthly'][$m]['vide'] = 1;   // فصلي: الشهران الأوّلان فاضيان كما بملفّاتهم (كسارة/عبرا 2024-2025)
         foreach ($K as $k) { $o['monthly'][$last][$k] += $use[$k]; $o['tot'][$k] += $use[$k]; }
         $o['rows'][] = ['key' => $p['key'], 'label' => $p['label'], 'months' => $p['months'], 'prog' => $prog, 'dec' => $dec, 'use' => $use,
             'href' => BASE_URL . 'pages/official_forms.php?form=' . ($p['m'] ? 'cnss_contrib_monthly&month=' . $p['m'] : 'cnss_contrib_annual&quarter=' . $p['q']) . '&year=' . $fy . ($o['owner'] ? '&school_id=' . (int)$o['owner']['ids'][0] : '')];
@@ -675,12 +708,16 @@ function filingsTaswiyaBox(array $T, int $fy): string {
              . (function_exists('cnssSchoolGroups') ? '<button type="button" class="btn btn-primary btn-sm" onclick="tsPick([' . implode(',', $T['need']) . ']);document.querySelector(\'.ts-school\').form.submit()"><i class="fas fa-school"></i> Toutes les écoles du numéro / كل مدارس الرقم (' . count($T['need']) . ')</button>' : '') . '</div>';
     }
     $ow = $T['owner']; $E = canEdit() && filingsAllowed($ow['ids']); $H = ['fin' => 'Fin de service / نهاية الخدمة', 'fam' => 'Allocations familiales / التعويضات العائلية', 'mal' => 'Maladie-maternité / المرض والأمومة'];
-    $left = count($T['rows']) - $T['n']; ob_start(); ?>
+    $left = count($T['rows']) - $T['n']; $ty = array_unique(array_map(fn($r) => $r['key'][0], $T['rows'])); $ty = count($ty) === 1 ? reset($ty) : ''; ob_start(); ?>
 <style>#tasDecl{scroll-margin-top:200px}#tasDecl table{width:100%;border-collapse:collapse;font-size:14px}#tasDecl th{background:#f1f5f9;color:#173f6f;padding:8px;border:1px solid #dbe3ee;text-align:center}#tasDecl td{padding:6px 8px;border:1px solid #e2e8f0;text-align:center;vertical-align:middle}#tasDecl small{display:block;color:#64748b}#tasDecl input.tas-num{text-align:center;min-width:140px}#tasDecl tr.tas-diff td{background:#fff6d6}#tasDecl .tas-tot td{font-weight:800;background:#eef4fb}</style>
 <div class="card no-print" id="tasDecl" style="max-width:1180px;margin:18px auto 0">
     <div class="card-header"><h3><span dir="ltr"><i class="fas fa-file-signature"></i> Salaires déjà déclarés à la CNSS — <?= (int)$fy ?></span>
         <div style="font-size:0.85em;font-weight:600;opacity:0.9">الأجور المصرَّح عنها للضمان — <?= e($ow['label']) ?><?= $ow['number'] !== '' ? ' · <bdi dir="ltr">' . e($ow['number']) . '</bdi>' : '' ?></div></h3></div>
     <div class="card-body">
+        <div id="tasFreq" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><b>Déclaration / التصريح:</b>
+            <?php foreach (['M' => 'Mensuelle / شهري', 'Q' => 'Trimestrielle / فصلي'] as $tk => $tn): if ($ty === $tk || !$E): if ($ty === $tk): ?><span class="btn btn-success" style="pointer-events:none"><i class="fas fa-check"></i> <?= $tn ?></span><?php endif; else: ?>
+            <form method="POST" action="" class="no-quicksave" style="margin:0"><?= csrfField() ?><input type="hidden" name="filing_do" value="freq"><input type="hidden" name="f_act" value="year"><input type="hidden" name="f_kind" value="cnss"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>"><input type="hidden" name="f_year" value="<?= (int)$fy ?>"><input type="hidden" name="f_type" value="<?= $tk ?>"><button type="submit" class="btn btn-primary"><?= $tn ?></button></form>
+            <?php endif; endforeach; ?></div>
         <form method="POST" action="" id="tasForm" class="no-quicksave<?= $T['n'] ? ' lockedit' : '' ?>"><?= csrfField() ?>
             <input type="hidden" name="filing_do" value="taswiya"><input type="hidden" name="f_kind" value="cnss"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>"><input type="hidden" name="f_year" value="<?= (int)$fy ?>"><input type="hidden" name="f_rest" id="tasRest" value="0">
             <div style="overflow-x:auto"><table>
