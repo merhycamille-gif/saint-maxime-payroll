@@ -455,18 +455,18 @@ table.fa-dec-t { border-collapse:collapse; font-size:13px; margin:6px 0; backgro
                         <td colspan="<?= $scopeMulti ? 16 : 15 ?>" style="text-align:right;background:#fffbeb;padding:8px 14px">
                             <input type="hidden" name="fa[<?= $id ?>][chg_set]" value="1" data-orig="1">
                             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
-                                <strong style="font-size:12.5px"><i class="fas fa-calendar-days"></i> <?= e($name) ?> — القوانين الجديدة: المبلغ من شهر / Nouvelles lois : montant dès le mois</strong>
-                                <button type="button" class="btn btn-sm btn-light fa-chg-add" data-id="<?= $id ?>"><i class="fas fa-plus"></i> قانون جديد</button>
-                                <small style="color:#78350f">يسري من الشهر المختار ويبقى نفسه حتى القانون التالي · 0 = يوقف · الأولاد: اكتب مبلغ <b>الولد الواحد</b> (× <?= $nbK ?> = المجموع)</small>
+                                <strong style="font-size:12.5px"><i class="fas fa-calendar-days"></i> <?= e($name) ?> — <span class="rl-o-fr">Nouvelles lois : montant dès le mois</span><span class="rl-o-sep"> · </span><span class="rl-o-ar">القوانين الجديدة: المبلغ من شهر</span></strong>
+                                <button type="button" class="btn btn-sm btn-light fa-chg-add" data-id="<?= $id ?>"><i class="fas fa-plus"></i> <span class="rl-o-fr">Nouvelle loi</span><span class="rl-o-sep"> / </span><span class="rl-o-ar">قانون جديد</span></button>
+                                <small style="color:#78350f"><span class="rl-o-fr">S’applique dès le mois choisi et reste le même jusqu’à la loi suivante · 0 = arrêt · Enfants : saisir le montant <b>par enfant</b> (× <?= $nbK ?> = total)</span><span class="rl-o-sep"> / </span><span class="rl-o-ar">يسري من الشهر المختار ويبقى نفسه حتى القانون التالي · 0 = يوقف · الأولاد: اكتب مبلغ <b>الولد الواحد</b> (× <?= $nbK ?> = المجموع)</span></small>
                             </div>
                             <table class="fa-chg-tbl" style="border-collapse:collapse;font-size:12.5px">
                                 <?php foreach ($chgRows as $ci => $cr): ?>
                                 <tr>
-                                    <td><select name="fa[<?= $id ?>][chg][<?= $ci ?>][kind]" class="form-select" style="padding:3px 6px" data-orig="<?= e($cr['kind']) ?>"><option value="children" <?= $cr['kind'] === 'children' ? 'selected' : '' ?>>الأولاد</option><option value="spouse" <?= $cr['kind'] === 'spouse' ? 'selected' : '' ?>>الزوجة</option></select></td>
+                                    <td><select name="fa[<?= $id ?>][chg][<?= $ci ?>][kind]" class="form-select" style="padding:3px 6px" data-orig="<?= e($cr['kind']) ?>"><option value="children" <?= $cr['kind'] === 'children' ? 'selected' : '' ?> data-fr="Enfants" data-ar="الأولاد">الأولاد</option><option value="spouse" <?= $cr['kind'] === 'spouse' ? 'selected' : '' ?> data-fr="Épouse" data-ar="الزوجة">الزوجة</option></select></td>
                                     <td><input type="month" class="mon" name="fa[<?= $id ?>][chg][<?= $ci ?>][from]" value="<?= e($cr['from']) ?>" data-orig="<?= e($cr['from']) ?>"></td>
-                                    <td><input type="text" inputmode="numeric" class="amt chg-unit" name="fa[<?= $id ?>][chg][<?= $ci ?>][unit]" value="<?= ($cr['unit'] ?? null) !== null ? number_format((int)$cr['unit']) : '' ?>" data-orig="<?= ($cr['unit'] ?? null) !== null ? number_format((int)$cr['unit']) : '' ?>" placeholder="للولد الواحد"<?= $cr['kind'] === 'spouse' ? ' style="visibility:hidden"' : '' ?>></td>
+                                    <td><input type="text" inputmode="numeric" class="amt chg-unit" name="fa[<?= $id ?>][chg][<?= $ci ?>][unit]" value="<?= ($cr['unit'] ?? null) !== null ? number_format((int)$cr['unit']) : '' ?>" data-orig="<?= ($cr['unit'] ?? null) !== null ? number_format((int)$cr['unit']) : '' ?>" data-fr="Par enfant" data-ar="للولد الواحد" placeholder="للولد الواحد"<?= $cr['kind'] === 'spouse' ? ' style="visibility:hidden"' : '' ?>></td>
                                     <td><input type="text" inputmode="numeric" class="amt chg-amt" name="fa[<?= $id ?>][chg][<?= $ci ?>][amt]" value="<?= number_format((int)$cr['amt']) ?>" data-orig="<?= number_format((int)$cr['amt']) ?>"></td>
-                                    <td><button type="button" class="btn btn-sm btn-danger fa-chg-del" title="حذف">✕</button></td>
+                                    <td><button type="button" class="btn btn-sm btn-danger fa-chg-del" data-fr="Supprimer" data-ar="حذف" title="حذف">✕</button></td>
                                 </tr>
                                 <?php endforeach; ?>
                             </table>
@@ -618,15 +618,20 @@ window.faApplyLiveFilter = function () {
     form.addEventListener('input', function (ev) { var t = ev.target, tr = t.closest('.fa-chg-tbl tr'); if (!tr) return; var sub = t.closest('tr.fa-chg-row'), nb = parseInt(sub ? sub.dataset.nb : '0', 10) || 0, u = tr.querySelector('.chg-unit'), a = tr.querySelector('.chg-amt'); if (!u || !a) return;
         if (t === u && nb > 0) { var v = parseInt(String(u.value).replace(/[^0-9]/g, ''), 10) || 0; a.value = u.value === '' ? a.value : (v * nb).toLocaleString('en-US'); } else if (t === a) u.value = ''; });
     form.addEventListener('change', function (ev) { var t = ev.target, tr = t.closest('.fa-chg-tbl tr'); if (!tr || t.tagName !== 'SELECT') return; var u = tr.querySelector('.chg-unit'); if (u) { u.style.visibility = t.value === 'children' ? '' : 'hidden'; if (t.value !== 'children') u.value = ''; } });
+    /* 🌐 18/12/2026 «اللغة = كل شي»: خيارات النوع + نصّ الخانات الفارغة + «حذف» تتبع حبّة اللغة (body.rl-fr / rl-ar / الاثنتان) */
+    function chgLang(root) { var c = document.body.classList, m = c.contains('rl-fr') ? 'fr' : (c.contains('rl-ar') ? 'ar' : 'both');
+        (root || form).querySelectorAll('.fa-chg-tbl [data-fr][data-ar]').forEach(function (x) { var t = m === 'fr' ? x.dataset.fr : (m === 'ar' ? x.dataset.ar : x.dataset.fr + ' / ' + x.dataset.ar);
+            if (x.tagName === 'OPTION') x.textContent = t; else if (x.tagName === 'INPUT') x.placeholder = t; else x.title = t; }); }
+    chgLang(); setTimeout(chgLang, 400); new MutationObserver(function () { chgLang(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     function addChg(id) {
         var sub = form.querySelector('tr.fa-chg-row[data-for="' + id + '"]'); if (!sub) return;
         var tb = sub.querySelector('.fa-chg-tbl'), n = 'n' + Date.now(), tr = document.createElement('tr');
-        tr.innerHTML = '<td><select name="fa[' + id + '][chg][' + n + '][kind]" class="form-select" style="padding:3px 6px"><option value="children">الأولاد</option><option value="spouse">الزوجة</option></select></td>'
+        tr.innerHTML = '<td><select name="fa[' + id + '][chg][' + n + '][kind]" class="form-select" style="padding:3px 6px"><option value="children" data-fr="Enfants" data-ar="الأولاد">الأولاد</option><option value="spouse" data-fr="Épouse" data-ar="الزوجة">الزوجة</option></select></td>'
             + '<td><input type="month" class="mon" name="fa[' + id + '][chg][' + n + '][from]"></td>'
-            + '<td><input type="text" inputmode="numeric" class="amt chg-unit" name="fa[' + id + '][chg][' + n + '][unit]" placeholder="للولد الواحد"></td>'
-            + '<td><input type="text" inputmode="numeric" class="amt chg-amt" name="fa[' + id + '][chg][' + n + '][amt]" placeholder="المجموع"></td>'
-            + '<td><button type="button" class="btn btn-sm btn-danger fa-chg-del" title="حذف">✕</button></td>';
-        tb.appendChild(tr); tr.querySelector('input[type=month]').focus(); refresh();
+            + '<td><input type="text" inputmode="numeric" class="amt chg-unit" name="fa[' + id + '][chg][' + n + '][unit]" data-fr="Par enfant" data-ar="للولد الواحد" placeholder="للولد الواحد"></td>'
+            + '<td><input type="text" inputmode="numeric" class="amt chg-amt" name="fa[' + id + '][chg][' + n + '][amt]" data-fr="Total" data-ar="المجموع" placeholder="المجموع"></td>'
+            + '<td><button type="button" class="btn btn-sm btn-danger fa-chg-del" data-fr="Supprimer" data-ar="حذف" title="حذف">✕</button></td>';
+        tb.appendChild(tr); chgLang(tr.parentNode); tr.querySelector('input[type=month]').focus(); refresh();
     }
     function refresh() {
         var n = 0, tSp = 0, tCh = 0;
