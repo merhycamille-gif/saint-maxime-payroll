@@ -275,8 +275,8 @@ function filingsCnssPeriods(array $f, int $year): array {
     $out = []; $qAr = [1 => 'الفصل الأوّل', 2 => 'الفصل الثاني', 3 => 'الفصل الثالث', 4 => 'الفصل الرابع'];
     for ($q = 1; $q <= 4; $q++) {
         $m1 = ($q - 1) * 3 + 1;
-        if (filingsFreqAt($f, $year, $m1) === 'Q') $out[] = ['key' => 'Q' . $q, 'months' => [$m1, $m1 + 1, $m1 + 2], 'label' => $qAr[$q], 'q' => $q, 'm' => 0];
-        else for ($m = $m1; $m <= $m1 + 2; $m++) $out[] = ['key' => sprintf('M%02d', $m), 'months' => [$m], 'label' => monthName($m, 'ar'), 'q' => $q, 'm' => $m];
+        if (filingsFreqAt($f, $year, $m1) === 'Q') $out[] = ['key' => 'Q' . $q, 'months' => [$m1, $m1 + 1, $m1 + 2], 'label' => $qAr[$q], 'label_fr' => 'Trimestre ' . $q, 'q' => $q, 'm' => 0];
+        else for ($m = $m1; $m <= $m1 + 2; $m++) $out[] = ['key' => sprintf('M%02d', $m), 'months' => [$m], 'label' => monthName($m, 'ar'), 'label_fr' => monthName($m, 'fr'), 'q' => $q, 'm' => $m];
     }
     return $out;
 }
@@ -414,6 +414,12 @@ function filingsStatus(array $d, int $year, array $months): string {
     $full = isset($d['declared'], $d['paid']) && !empty($d['decl_file']) && !empty($d['rcpt_file']) && (int)$d['declared'] === (int)$d['paid'];
     return $full ? 'ok' : 'part';
 }
+/** 🌐 18/12/2026 («بالعربي يصير الجدول كلّه عربي ومن اليمين للشمال» ⇒ «تفضل»): نصّ بلغتين يتبع حبّة اللغة (body.rl-fr / rl-ar / rl-both — أصناف rl-o-* بـapp.css).
+ *  نصّ واحد «Fr / Ar» يُقسَم عند أوّل « / »؛ بلا فاصل ⇒ كما هو. */
+function filingsBi(string $fr, string $ar = ''): string {
+    if ($ar === '') { if (strpos($fr, ' / ') === false) return e($fr); [$fr, $ar] = explode(' / ', $fr, 2); }
+    return '<span class="rl-o-fr">' . e($fr) . '</span><span class="rl-o-sep"> / </span><span class="rl-o-ar">' . e($ar) . '</span>';
+}
 /**
  * القسم كاملاً (no-print). $o: kind, owner(array), year, cur(مفتاح الفترة المعروضة), periods[[key,months,label,href]], due[key=>int],
  *   dueParts[key=>[b1,b2,b3,fp]] (الضمان), top(html تنبيه/دورية اختياري), wrong(html: الفترة ليست من دورية هذه الصفحة)
@@ -422,39 +428,40 @@ function filingsBox(PDO $db, array $o): string {
     $kind = $o['kind']; $ow = $o['owner']; $year = (int)$o['year']; $cur = (string)$o['cur']; $isC = $kind === 'cnss';
     $all = filingsYear($db, $kind, $ow['key'], $year);
     $E = canEdit();
-    $stTxt = ['ok' => 'كامل ومطابق', 'part' => 'ناقص أو فيه فرق', 'due' => 'لم يُسجَّل بعد', 'none' => '—'];
+    $bi = fn(string $fr, string $ar = '') => filingsBi($fr, $ar);
+    $stTxt = ['ok' => $bi('Complet et conforme', 'كامل ومطابق'), 'part' => $bi('Incomplet ou avec écart', 'ناقص أو فيه فرق'), 'due' => $bi('Pas encore enregistré', 'لم يُسجَّل بعد'), 'none' => '—'];
     $num = fn($v) => ($v === null) ? '<span style="color:#94a3b8">—</span>' : '<span dir="ltr">' . filingsFmt($v) . '</span>';
     $diff = function ($a, $b) { if ($a === null || $b === null) return '<span style="color:#94a3b8">—</span>'; $x = (int)$a - (int)$b; return $x === 0 ? '<span style="color:#15803d;font-weight:700">0</span>' : '<b dir="ltr" style="color:#92400e">' . ($x > 0 ? '+' : '−') . filingsFmt(abs($x)) . '</b>'; };
-    $fileA = function (array $d, string $slot, string $pk) use ($kind, $ow, $year) {
+    $fileA = function (array $d, string $slot, string $pk) use ($kind, $ow, $year, $bi) {
         if (empty($d[$slot]['file'])) return '<span style="color:#94a3b8">—</span>';
-        return '<a class="btn btn-sm btn-primary" target="_blank" href="' . e(filingsFileUrl($kind, $ow['key'], $year, $pk, $slot === 'rcpt_file' ? 'rcpt' : 'decl')) . '" title="' . e((string)($d[$slot]['orig'] ?? '')) . '"><i class="fas fa-paperclip"></i> عرض</a>';
+        return '<a class="btn btn-sm btn-primary" target="_blank" href="' . e(filingsFileUrl($kind, $ow['key'], $year, $pk, $slot === 'rcpt_file' ? 'rcpt' : 'decl')) . '" title="' . e((string)($d[$slot]['orig'] ?? '')) . '"><i class="fas fa-paperclip"></i> ' . $bi('Voir', 'عرض') . '</a>';
     };
     ob_start(); ?>
-<style>#filings tr[data-st="ok"] > td{background:#e7f7ec !important}#filings tr[data-st="part"] > td,#filings tr[data-st="due"] > td{background:#fff6d6 !important}#filings tr.filing-cur > td{border-top:2px solid #1e3a5f;border-bottom:2px solid #1e3a5f;font-weight:700}#filings .filings-wrap{overflow-x:auto;margin-bottom:14px;border:1px solid #dbe3ee;border-radius:10px}#filings table.filings-tbl{width:100%;border-collapse:collapse;font-size:14px}#filings table.filings-tbl th{background:#f1f5f9;color:#475569;font-weight:700;font-size:12.5px;padding:9px 10px;text-align:start;white-space:nowrap;border-bottom:1px solid #dbe3ee}#filings table.filings-tbl td{padding:8px 10px;white-space:nowrap;border-bottom:1px solid #eef2f7;background:#fff}#filings table.filings-tbl th,#filings table.filings-tbl td{padding-left:7px;padding-right:7px}#filings table.filings-tbl th{white-space:normal;line-height:1.25}#filings table.filings-tbl td:last-child{white-space:normal}#filings table.filings-tbl tr.filings-total > td{background:#dbe7f6;color:#173f6f;font-weight:800;border-bottom:0}#filings table.filings-lines td{white-space:normal}#filings table.filings-lines td:nth-child(2),#filings table.filings-lines td:nth-child(4){white-space:nowrap;font-weight:700}#filings table.filings-lines input.form-control{max-width:210px;padding:5px 9px;font-weight:700}#filings table.filings-lines tr.filings-grp > td{background:#e8eef6;color:#173f6f;font-weight:800}#filings table.filings-lines tr.filings-netrow > td{background:#eef6ff;font-weight:800}#filings table.filings-lines tr.filing-changed > td{background:#fff6d6 !important}#filings table.filings-lines input.filing-calc{background:#eef2f7}#filings .filing-badge{display:inline-block;margin-inline-start:10px;padding:2px 10px;border-radius:999px;background:#dcfce7;color:#166534;font-size:12.5px;font-weight:700}</style>
+<style>#filings tr[data-st="ok"] > td{background:#e7f7ec !important}#filings tr[data-st="part"] > td,#filings tr[data-st="due"] > td{background:#fff6d6 !important}#filings tr.filing-cur > td{border-top:2px solid #1e3a5f;border-bottom:2px solid #1e3a5f;font-weight:700}#filings .filings-wrap{overflow-x:auto;margin-bottom:14px;border:1px solid #dbe3ee;border-radius:10px}#filings table.filings-tbl{width:100%;border-collapse:collapse;font-size:14px}#filings table.filings-tbl th{background:#f1f5f9;color:#475569;font-weight:700;font-size:12.5px;padding:9px 10px;text-align:start;white-space:nowrap;border-bottom:1px solid #dbe3ee}#filings table.filings-tbl td{padding:8px 10px;white-space:nowrap;border-bottom:1px solid #eef2f7;background:#fff}#filings table.filings-tbl th,#filings table.filings-tbl td{padding-left:7px;padding-right:7px}#filings table.filings-tbl th{white-space:normal;line-height:1.25}#filings table.filings-tbl td:last-child{white-space:normal}#filings table.filings-tbl tr.filings-total > td{background:#dbe7f6;color:#173f6f;font-weight:800;border-bottom:0}#filings table.filings-lines td{white-space:normal}#filings table.filings-lines td:nth-child(2),#filings table.filings-lines td:nth-child(4){white-space:nowrap;font-weight:700}#filings table.filings-lines input.form-control{max-width:210px;padding:5px 9px;font-weight:700}#filings table.filings-lines tr.filings-grp > td{background:#e8eef6;color:#173f6f;font-weight:800}#filings table.filings-lines tr.filings-netrow > td{background:#eef6ff;font-weight:800}#filings table.filings-lines tr.filing-changed > td{background:#fff6d6 !important}#filings table.filings-lines input.filing-calc{background:#eef2f7}body.rl-ar #filings{direction:rtl}body.rl-fr #filings{direction:ltr}#filings .rl-o-fr,#filings .rl-o-ar{unicode-bidi:isolate}#filings th .rl-o-fr,#filings th .rl-o-ar{display:block}#filings th .rl-o-sep{display:none}#filings th .rl-o-ar{font-weight:600}#filings .filing-badge{display:inline-block;margin-inline-start:10px;padding:2px 10px;border-radius:999px;background:#dcfce7;color:#166534;font-size:12.5px;font-weight:700}</style>
 <div class="card no-print" id="filings" style="max-width:<?= $isC ? 1500 : 1180 ?>px;margin:18px auto 0">
     <div class="card-header"><h3>
-        <span dir="ltr"><i class="fas fa-folder-open"></i> Déclaration &amp; reçu de paiement — <?= e((string)($o['ylab'] ?? $year)) ?></span>
-        <div style="font-size:0.85em;font-weight:600;opacity:0.9">التصريح والوصل — <?= e($ow['label']) ?><?= $ow['number'] !== '' ? ' · <bdi dir="ltr">' . e($ow['number']) . '</bdi>' : '' ?></div>
+        <i class="fas fa-folder-open"></i> <?= $bi('Déclaration & reçu de paiement', 'التصريح والوصل') ?> — <bdi dir="ltr"><?= e((string)($o['ylab'] ?? $year)) ?></bdi>
+        <div style="font-size:0.85em;font-weight:600;opacity:0.9"><?= e($ow['label']) ?><?= $ow['number'] !== '' ? ' · <bdi dir="ltr">' . e($ow['number']) . '</bdi>' : '' ?></div>
     </h3></div>
     <div class="card-body">
         <?php if ($isC && count($ow['names']) > 1): ?>
-        <div class="alert alert-info" style="margin-bottom:12px"><i class="fas fa-circle-info"></i> تصريح واحد ووصل واحد لكل المؤسّسات المسجّلة على هذا الرقم (<?= count($ow['names']) ?>): <?= e(implode(' · ', $ow['names'])) ?> — «المتوجّب» هنا مجموعها كلّها.</div>
+        <div class="alert alert-info" style="margin-bottom:12px"><i class="fas fa-circle-info"></i> <?= $bi('Une seule déclaration et un seul reçu pour tous les établissements inscrits sous ce numéro (' . count($ow['names']) . ')', 'تصريح واحد ووصل واحد لكل المؤسّسات المسجّلة على هذا الرقم (' . count($ow['names']) . ')') ?>: <b><?= e(implode(' · ', $ow['names'])) ?></b> — <?= $bi('le « dû » ici est leur total.', '«المتوجّب» هنا مجموعها كلّها.') ?></div>
         <?php endif; ?>
         <?= $o['top'] ?? '' ?>
         <?php /* ⚖️ 18/12/2026 («اذا بدنا نعمل تسوية شو لازم نكون عارفين شو مقدمين للضمان بالاشهر» ⇒ «صح»): الجدول يبيّن لكل فترة الأجور المصرَّح عنها بالفروع الثلاثة، وينبّه للفترات الناقصة قبل التسوية */
         $wNum = function (array $d, string $c) use ($num) { $v = $d['lines'][$c] ?? null; return $num(($v === null || $v === '') ? null : (int)$v); };
-        if ($isC): $miss = []; foreach ($o['periods'] as $p) { $d0 = $all[$p['key']] ?? []; $ended0 = sprintf('%04d-%02d', (int)($p['y'] ?? $year), max($p['months'])) < date('Y-m'); if ($ended0 && !isset($d0['lines']['w1'], $d0['lines']['w2'], $d0['lines']['w3'])) $miss[] = $p['label']; }
+        if ($isC): $miss = []; foreach ($o['periods'] as $p) { $d0 = $all[$p['key']] ?? []; $ended0 = sprintf('%04d-%02d', (int)($p['y'] ?? $year), max($p['months'])) < date('Y-m'); if ($ended0 && !isset($d0['lines']['w1'], $d0['lines']['w2'], $d0['lines']['w3'])) $miss[] = $bi((string)($p['label_fr'] ?? $p['label']), (string)$p['label']); }
             if ($miss): ?>
-        <div class="alert alert-warning" id="filingsMiss" style="margin-bottom:12px"><div style="font-weight:800"><i class="fas fa-triangle-exclamation"></i> <span dir="ltr">Avant la régularisation annuelle</span> / قبل التسوية السنوية: <?= count($miss) ?> <?= count($miss) === 1 ? 'فترة منتهية' : 'فترات منتهية' ?> لم تُسجَّل أجورها المصرَّح عنها</div>
-            <div style="margin-top:4px"><b><?= e(implode(' · ', $miss)) ?></b></div>
-            <div style="margin-top:4px">التسوية تعتبرها مقدَّمة بأرقام البرنامج، ففرقها يطلع صفراً. اكبس اسم الفترة وسجّل ما قُدِّم فعلاً.</div></div>
+        <div class="alert alert-warning" id="filingsMiss" style="margin-bottom:12px"><div style="font-weight:800"><i class="fas fa-triangle-exclamation"></i> <?= $bi('Avant la régularisation annuelle : ' . count($miss) . (count($miss) === 1 ? ' période terminée sans' : ' périodes terminées sans') . ' salaires déclarés enregistrés', 'قبل التسوية السنوية: ' . count($miss) . (count($miss) === 1 ? ' فترة منتهية' : ' فترات منتهية') . ' لم تُسجَّل أجورها المصرَّح عنها') ?></div>
+            <div style="margin-top:4px"><b><?= implode(' · ', $miss) ?></b></div>
+            <div style="margin-top:4px"><?= $bi('La régularisation les considère déposées avec les chiffres du programme : écart nul. Cliquez « Saisir » sur la ligne et enregistrez ce qui a été déposé.', 'التسوية تعتبرها مقدَّمة بأرقام البرنامج، ففرقها يطلع صفراً. اكبس «إدخال» بسطر الفترة وسجّل ما قُدِّم فعلاً.') ?></div></div>
         <?php else: ?>
-        <div class="alert alert-success" id="filingsMiss" style="margin-bottom:12px"><i class="fas fa-circle-check"></i> كل الفترات المنتهية مسجَّلة بأجورها المصرَّح عنها — جاهزة للتسوية السنوية.</div>
+        <div class="alert alert-success" id="filingsMiss" style="margin-bottom:12px"><i class="fas fa-circle-check"></i> <?= $bi('Toutes les périodes terminées sont enregistrées avec leurs salaires déclarés — prêt pour la régularisation annuelle.', 'كل الفترات المنتهية مسجَّلة بأجورها المصرَّح عنها — جاهزة للتسوية السنوية.') ?></div>
         <?php endif; endif; ?>
         <div class="filings-wrap"><table class="filings-tbl">
             <thead><tr>
-                <th>Période / الفترة</th><th>Saisie / التسجيل</th><?php if ($isC): ?><th>Salaires déclarés — maladie / الأجور المصرَّحة — المرض والأمومة</th><th>Salaires déclarés — fin de service / الأجور المصرَّحة — نهاية الخدمة</th><th>Salaires déclarés — alloc. familiales / الأجور المصرَّحة — التعويضات العائلية</th><?php endif; ?><th>Dû (programme) / المتوجّب</th><th>Déclaré / المصرَّح</th><th>Écart / الفرق</th>
-                <th>Payé / المدفوع</th><th>Écart / الفرق</th><th>Reçu / الوصل (تاريخ · رقم)</th><th>Déclaration / التصريح</th><th>Reçu / الوصل</th><th>État / الحالة</th>
+                <th><?= $bi('Période', 'الفترة') ?></th><th><?= $bi('Saisie', 'التسجيل') ?></th><?php if ($isC): ?><th><?= $bi('Salaires déclarés : maladie', 'الأجور المصرَّحة: المرض والأمومة') ?></th><th><?= $bi('Salaires déclarés : fin de service', 'الأجور المصرَّحة: نهاية الخدمة') ?></th><th><?= $bi('Salaires déclarés : alloc. familiales', 'الأجور المصرَّحة: التعويضات العائلية') ?></th><?php endif; ?><th><?= $bi('Dû (programme)', 'المتوجّب') ?></th><th><?= $bi('Déclaré', 'المصرَّح') ?></th><th><?= $bi('Écart', 'الفرق') ?></th>
+                <th><?= $bi('Payé', 'المدفوع') ?></th><th><?= $bi('Écart', 'الفرق') ?></th><th><?= $bi('Reçu (date · n°)', 'الوصل (تاريخ · رقم)') ?></th><th><?= $bi('Déclaration', 'التصريح') ?></th><th><?= $bi('Reçu', 'الوصل') ?></th><th><?= $bi('État', 'الحالة') ?></th>
             </tr></thead>
             <tbody>
             <?php $tW = ['w1' => 0, 'w2' => 0, 'w3' => 0]; $anyW = false; $tD = 0; $tDec = 0; $tP = 0; $anyDec = false; $anyP = false; $tX1 = 0; $tX2 = 0; $anyX2 = false;
@@ -462,8 +469,8 @@ function filingsBox(PDO $db, array $o): string {
                 $dec = isset($d['declared']) ? (int)$d['declared'] : null; $pd = isset($d['paid']) ? (int)$d['paid'] : null;
                 $tD += $due; if ($dec !== null) { $tDec += $dec; $anyDec = true; } if ($pd !== null) { $tP += $pd; $anyP = true; } if ($dec !== null) $tX1 += $due - $dec; if ($dec !== null && $pd !== null) { $tX2 += $dec - $pd; $anyX2 = true; } $isCur = $p['key'] === $cur; ?>
                 <tr data-filing="<?= e($p['key']) ?>" data-st="<?= $st ?>"<?= $isCur ? ' class="filing-cur"' : '' ?>>
-                    <td style="white-space:nowrap;font-weight:700"><a href="<?= e($p['href']) ?>#filings"><?= e($p['label']) ?></a></td>
-                    <td><a class="btn btn-sm <?= $d ? 'btn-warning' : 'btn-primary' ?> filing-go" href="<?= e($p['href']) ?>#filingOpen"><?= !$E ? '<i class="fas fa-eye"></i> Voir / عرض' : ($d ? '<i class="fas fa-pen"></i> Modifier / تعديل' : '<i class="fas fa-plus"></i> Saisir / إدخال') ?></a></td>
+                    <td style="white-space:nowrap;font-weight:700"><a href="<?= e($p['href']) ?>#filings"><?= $bi((string)($p['label_fr'] ?? $p['label']), (string)$p['label']) ?></a></td>
+                    <td><a class="btn btn-sm <?= $d ? 'btn-warning' : 'btn-primary' ?> filing-go" href="<?= e($p['href']) ?>#filingOpen"><?= !$E ? '<i class="fas fa-eye"></i> ' . $bi('Voir', 'عرض') : ($d ? '<i class="fas fa-pen"></i> ' . $bi('Modifier', 'تعديل') : '<i class="fas fa-plus"></i> ' . $bi('Saisir', 'إدخال')) ?></a></td>
                     <?php if ($isC): foreach (['w1', 'w2', 'w3'] as $wc) { if (isset($d['lines'][$wc]) && $d['lines'][$wc] !== '') { $tW[$wc] += (int)$d['lines'][$wc]; $anyW = true; } ?><td data-w="<?= $wc ?>"><?= $wNum($d, $wc) ?></td><?php } endif; ?>
                     <td><?= $num($due) ?></td><td><?= $num($dec) ?></td><td><?= $diff($dec === null ? null : $due, $dec) ?></td>
                     <td><?= $num($pd) ?></td><td><?= $diff($dec, $pd) ?></td>
@@ -473,44 +480,44 @@ function filingsBox(PDO $db, array $o): string {
                 </tr>
             <?php endforeach; ?>
                 <tr class="filings-total">
-                    <td>Total <?= e((string)($o['ylab'] ?? $year)) ?> / المجموع</td><td></td><?php if ($isC): foreach (['w1', 'w2', 'w3'] as $wc): ?><td><?= $num($anyW ? $tW[$wc] : null) ?></td><?php endforeach; endif; ?><td><?= $num($tD) ?></td><td><?= $num($anyDec ? $tDec : null) ?></td><td><?= $diff($anyDec ? $tX1 : null, $anyDec ? 0 : null) ?></td>
+                    <td><?= $bi('Total', 'المجموع') ?> <bdi dir="ltr"><?= e((string)($o['ylab'] ?? $year)) ?></bdi></td><td></td><?php if ($isC): foreach (['w1', 'w2', 'w3'] as $wc): ?><td><?= $num($anyW ? $tW[$wc] : null) ?></td><?php endforeach; endif; ?><td><?= $num($tD) ?></td><td><?= $num($anyDec ? $tDec : null) ?></td><td><?= $diff($anyDec ? $tX1 : null, $anyDec ? 0 : null) ?></td>
                     <td><?= $num($anyP ? $tP : null) ?></td><td><?= $diff($anyX2 ? $tX2 : null, $anyX2 ? 0 : null) ?></td><td colspan="4"></td>
                 </tr>
             </tbody>
         </table></div>
-        <p class="text-muted" style="margin:-6px 0 14px;font-size:13px"><i class="fas fa-circle-info"></i> الفرق الأوّل = المتوجّب − المصرَّح (هو ما يُسوّى بآخر السنة) · الفرق الثاني = المصرَّح − المدفوع. فروق سطر المجموع = مجموع فروق الفترات المسجّلة فقط. «المتوجّب» يحسبه البرنامج من الرواتب ولا يُكتب.<?= $isC ? ' «الأجور المصرَّحة» = ما كُتب بالتصريح المقدَّم لكل فرع، وهي ما تقارنه التسوية السنوية بالأجور الفعلية؛ «—» = لم تُسجَّل.' : '' ?></p>
+        <p class="text-muted" style="margin:-6px 0 14px;font-size:13px"><i class="fas fa-circle-info"></i> <?= $bi('1er écart = dû − déclaré (régularisé en fin d\'année) · 2e écart = déclaré − payé. Les écarts du total = périodes enregistrées seulement. Le « dû » est calculé par le programme à partir des salaires.' . ($isC ? ' « Salaires déclarés » = ce qui est écrit dans la déclaration déposée pour chaque branche, comparé par la régularisation annuelle aux salaires réels ; « — » = non enregistré.' : ''), 'الفرق الأوّل = المتوجّب − المصرَّح (هو ما يُسوّى بآخر السنة) · الفرق الثاني = المصرَّح − المدفوع. فروق سطر المجموع = مجموع فروق الفترات المسجّلة فقط. «المتوجّب» يحسبه البرنامج من الرواتب ولا يُكتب.' . ($isC ? ' «الأجور المصرَّحة» = ما كُتب بالتصريح المقدَّم لكل فرع، وهي ما تقارنه التسوية السنوية بالأجور الفعلية؛ «—» = لم تُسجَّل.' : '')) ?></p>
 
         <?php if (!empty($o['wrong'])): echo $o['wrong'];
         else: $d = $all[$cur] ?? []; $curP = null; foreach ($o['periods'] as $p) if ($p['key'] === $cur) $curP = $p;
             $due = (int)($o['due'][$cur] ?? 0); $parts = $o['dueParts'][$cur] ?? null; $hasRec = (bool)$d;
-            $inp = function (string $name, string $lbl, $val, $dueVal = null, string $extra = '') { ob_start(); ?>
-                <div class="form-group"><label class="form-label"><?= $lbl ?></label>
+            $inp = function (string $name, string $lbl, $val, $dueVal = null, string $extra = '') use ($bi) { ob_start(); ?>
+                <div class="form-group"><label class="form-label"><?= $bi($lbl) ?></label>
                     <input type="text" inputmode="numeric" dir="ltr" autocomplete="off" class="form-control filing-num" name="<?= e($name) ?>" value="<?= e(filingsFmt($val)) ?>"<?= $dueVal !== null ? ' data-due="' . (int)$dueVal . '"' : '' ?><?= $extra ?>>
-                    <?php if ($dueVal !== null): ?><small class="text-muted">المتوجّب: <bdi dir="ltr"><?= filingsFmt($dueVal) ?></bdi></small><?php endif; ?></div>
+                    <?php if ($dueVal !== null): ?><small class="text-muted"><?= $bi('Dû', 'المتوجّب') ?>: <bdi dir="ltr"><?= filingsFmt($dueVal) ?></bdi></small><?php endif; ?></div>
             <?php return ob_get_clean(); }; ?>
         <div id="filingEdit" style="border:1px solid #cbd5e1;border-radius:10px;padding:14px 16px;background:#f8fafc;scroll-margin-top:150px">
-            <div style="font-weight:800;color:#173f6f;margin-bottom:10px"><i class="fas fa-pen-to-square"></i> <?= e($curP['label'] ?? $cur) ?> <?= e((string)($o['ylab'] ?? $year)) ?> — <span dir="ltr">Dû</span> / المتوجّب: <bdi dir="ltr"><?= filingsFmt($due) ?></bdi> ل.ل</div>
-            <?php if (!$E && !$hasRec): ?><div class="text-muted">لم يُسجَّل شيء لهذه الفترة بعد.</div><?php endif; ?>
+            <div style="font-weight:800;color:#173f6f;margin-bottom:10px"><i class="fas fa-pen-to-square"></i> <?= $bi((string)($curP['label_fr'] ?? ($curP['label'] ?? $cur)), (string)($curP['label'] ?? $cur)) ?> <bdi dir="ltr"><?= e((string)($o['ylab'] ?? $year)) ?></bdi> — <?= $bi('Dû', 'المتوجّب') ?>: <bdi dir="ltr"><?= filingsFmt($due) ?></bdi> <?= $bi('L.L', 'ل.ل') ?></div>
+            <?php if (!$E && !$hasRec): ?><div class="text-muted"><?= $bi('Rien n\'est encore enregistré pour cette période.', 'لم يُسجَّل شيء لهذه الفترة بعد.') ?></div><?php endif; ?>
             <?php if ($E): ?>
             <form method="POST" enctype="multipart/form-data" action="" id="filingForm" class="no-quicksave lockedit"<?= $hasRec ? '' : ' data-lock-new="1"' ?>><?php /* no-quicksave: كبسة «حفظ» الفورية بجانب الحقل كانت تتنقّل لحظة الكبس (blur ⇒ change) فتزيح الصفحة وتضيع الكبسة على «حفظ» — هنا كبسة حفظ واحدة ثابتة */ ?>
                 <?= csrfField() ?>
                 <input type="hidden" name="filing_do" value="save"><input type="hidden" name="f_kind" value="<?= e($kind) ?>"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>">
                 <input type="hidden" name="f_year" value="<?= (int)$year ?>"><input type="hidden" name="f_period" value="<?= e($cur) ?>">
                 <?php $lines = (array)($o['lines'][$cur] ?? []); $sv = (array)($d['lines'] ?? []); ?>
-                <div style="margin:0 0 8px;font-weight:700;color:#334155"><i class="fas fa-list-check"></i> <span dir="ltr">Déclaration détaillée</span> / التصريح بالتفصيل كما يطلع من البرنامج
-                    <?php if (!empty($d['submitted'])): ?><span class="filing-badge"><i class="fas fa-check"></i> تمّ التقديم <?= !empty($d['asis']) ? 'كما هو' : 'مع تعديل' ?> — <?= e((string)$d['submitted']) ?></span><?php endif; ?></div>
+                <div style="margin:0 0 8px;font-weight:700;color:#334155"><i class="fas fa-list-check"></i> <?= $bi('Déclaration détaillée, telle que calculée par le programme', 'التصريح بالتفصيل كما يطلع من البرنامج') ?>
+                    <?php if (!empty($d['submitted'])): ?><span class="filing-badge"><i class="fas fa-check"></i> <?= !empty($d['asis']) ? $bi('Déposé tel quel', 'تمّ التقديم كما هو') : $bi('Déposé avec modification', 'تمّ التقديم مع تعديل') ?> — <bdi dir="ltr"><?= e((string)$d['submitted']) ?></bdi></span><?php endif; ?></div>
                 <div class="filings-wrap" style="margin-bottom:10px"><table class="filings-tbl filings-lines">
-                    <thead><tr><th>Rubrique / البند</th><th>Programme / حسب البرنامج</th><th>Déposé / المقدَّم للدولة</th><th>Écart / الفرق</th></tr></thead>
+                    <thead><tr><th><?= $bi('Rubrique', 'البند') ?></th><th><?= $bi('Programme', 'حسب البرنامج') ?></th><th><?= $bi('Déposé', 'المقدَّم للدولة') ?></th><th><?= $bi('Écart', 'الفرق') ?></th></tr></thead>
                     <tbody>
                     <?php foreach ($lines as $L): if (isset($L['head'])): ?>
-                        <tr class="filings-grp"><td colspan="4"><?= e($L['head']) ?></td></tr>
+                        <tr class="filings-grp"><td colspan="4"><?= $bi((string)$L['head']) ?></td></tr>
                     <?php continue; endif;
                         $c = $L['code']; $pv = (int)$L['val']; $calc = !empty($L['calc']);
                         $stored = $c === 'declared' ? ($d['declared'] ?? null) : ($sv[$c] ?? ($d[$c] ?? null));
                         $cv = $hasRec && $stored !== null ? (int)$stored : $pv;   // لا تسجيل بعد ⇒ أرقام البرنامج جاهزة
                         $name = in_array($c, ['b1', 'b2', 'b3', 'fp'], true) || ($c === 'declared' && !$isC) ? 'f_' . $c : 'f_l[' . $c . ']'; ?>
                         <tr<?= !empty($L['net']) ? ' class="filings-netrow"' : '' ?>>
-                            <td><?= e($L['label']) ?></td>
+                            <td><?= $bi((string)$L['label']) ?></td>
                             <td><bdi dir="ltr"><?= filingsFmt($pv) ?></bdi></td>
                             <td><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" class="form-control filing-num<?= $calc ? ' filing-calc' : '' ?>" data-code="<?= e($c) ?>" data-due="<?= $pv ?>"<?= isset($L['sum']) ? ' data-sum="' . (int)$L['sum'] . '"' : '' ?>
                                 <?= $calc ? 'readonly tabindex="-1"' . ($c === 'declared' ? ' id="filingNet"' : '') : 'name="' . e($name) . '"' ?> value="<?= e(filingsFmt($cv)) ?>"></td>
@@ -522,41 +529,41 @@ function filingsBox(PDO $db, array $o): string {
                 <input type="hidden" name="f_asis" id="filingAsIsFlag" value="0">
                 <div class="form-row cols-3">
                     <?= $inp('f_paid', 'Montant payé / المبلغ المدفوع', $d['paid'] ?? null) ?>
-                    <?php if (!$isC): ?><div class="form-group"><label class="form-label">Date de paiement / تاريخ الدفع</label><input type="date" class="form-control" name="f_paid_date" value="<?= e((string)($d['paid_date'] ?? '')) ?>"></div><?php endif; ?>
+                    <?php if (!$isC): ?><div class="form-group"><label class="form-label"><?= $bi('Date de paiement', 'تاريخ الدفع') ?></label><input type="date" class="form-control" name="f_paid_date" value="<?= e((string)($d['paid_date'] ?? '')) ?>"></div><?php endif; ?>
                 </div>
                 <div class="form-row cols-3">
-                    <?php if ($isC): ?><div class="form-group"><label class="form-label">Date de paiement / تاريخ الدفع</label><input type="date" class="form-control" name="f_paid_date" value="<?= e((string)($d['paid_date'] ?? '')) ?>"></div><?php endif; ?>
-                    <div class="form-group"><label class="form-label">N° du reçu / رقم الوصل</label><input type="text" dir="ltr" class="form-control" name="f_receipt_no" maxlength="60" value="<?= e((string)($d['receipt_no'] ?? '')) ?>"></div>
-                    <div class="form-group"><label class="form-label">Note / ملاحظة</label><input type="text" class="form-control" name="f_note" maxlength="300" value="<?= e((string)($d['note'] ?? '')) ?>"></div>
+                    <?php if ($isC): ?><div class="form-group"><label class="form-label"><?= $bi('Date de paiement', 'تاريخ الدفع') ?></label><input type="date" class="form-control" name="f_paid_date" value="<?= e((string)($d['paid_date'] ?? '')) ?>"></div><?php endif; ?>
+                    <div class="form-group"><label class="form-label"><?= $bi('N° du reçu', 'رقم الوصل') ?></label><input type="text" dir="ltr" class="form-control" name="f_receipt_no" maxlength="60" value="<?= e((string)($d['receipt_no'] ?? '')) ?>"></div>
+                    <div class="form-group"><label class="form-label"><?= $bi('Note', 'ملاحظة') ?></label><input type="text" class="form-control" name="f_note" maxlength="300" value="<?= e((string)($d['note'] ?? '')) ?>"></div>
                 </div>
                 <div class="form-row cols-2">
-                    <div class="form-group"><label class="form-label"><i class="fas fa-file-lines"></i> Déclaration déposée (PDF/image) / التصريح المقدَّم</label>
+                    <div class="form-group"><label class="form-label"><i class="fas fa-file-lines"></i> <?= $bi('Déclaration déposée (PDF/image)', 'التصريح المقدَّم (PDF/صورة)') ?></label>
                         <input type="file" class="form-control" name="f_decl" accept=".pdf,.jpg,.jpeg,.png">
-                        <?php if (!empty($d['decl_file'])): ?><small>المحفوظ: <a target="_blank" href="<?= e(filingsFileUrl($kind, $ow['key'], $year, $cur, 'decl')) ?>"><?= e((string)$d['decl_file']['orig']) ?></a> · <?= e((string)$d['decl_file']['at']) ?> — رفع ملفّ جديد يستبدله</small><?php endif; ?></div>
-                    <div class="form-group"><label class="form-label"><i class="fas fa-receipt"></i> Reçu de paiement (PDF/image) / وصل الدفع</label>
+                        <?php if (!empty($d['decl_file'])): ?><small><?= $bi('Enregistré', 'المحفوظ') ?>: <a target="_blank" href="<?= e(filingsFileUrl($kind, $ow['key'], $year, $cur, 'decl')) ?>"><?= e((string)$d['decl_file']['orig']) ?></a> · <?= e((string)$d['decl_file']['at']) ?> — <?= $bi('un nouveau fichier le remplace', 'رفع ملفّ جديد يستبدله') ?></small><?php endif; ?></div>
+                    <div class="form-group"><label class="form-label"><i class="fas fa-receipt"></i> <?= $bi('Reçu de paiement (PDF/image)', 'وصل الدفع (PDF/صورة)') ?></label>
                         <input type="file" class="form-control" name="f_rcpt" accept=".pdf,.jpg,.jpeg,.png">
-                        <?php if (!empty($d['rcpt_file'])): ?><small>المحفوظ: <a target="_blank" href="<?= e(filingsFileUrl($kind, $ow['key'], $year, $cur, 'rcpt')) ?>"><?= e((string)$d['rcpt_file']['orig']) ?></a> · <?= e((string)$d['rcpt_file']['at']) ?> — رفع ملفّ جديد يستبدله</small><?php endif; ?></div>
+                        <?php if (!empty($d['rcpt_file'])): ?><small><?= $bi('Enregistré', 'المحفوظ') ?>: <a target="_blank" href="<?= e(filingsFileUrl($kind, $ow['key'], $year, $cur, 'rcpt')) ?>"><?= e((string)$d['rcpt_file']['orig']) ?></a> · <?= e((string)$d['rcpt_file']['at']) ?> — <?= $bi('un nouveau fichier le remplace', 'رفع ملفّ جديد يستبدله') ?></small><?php endif; ?></div>
                 </div>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
                     
-                    <button type="submit" class="btn btn-success" id="filingSave"><i class="fas fa-floppy-disk"></i> Enregistrer / حفظ</button>
-                    <button type="button" class="btn btn-success" id="filingAsIs" title="قدّمتَ التصريح للدولة بنفس أرقام البرنامج بالحرف"><i class="fas fa-check-double"></i> Déposé tel quel / تمّ التقديم كما هو</button>
-                    <button type="button" class="btn btn-primary" id="filingCopyDue" title="يرجّع كل الخانات لأرقام البرنامج (بلا حفظ)"><i class="fas fa-rotate-left"></i> Remettre les chiffres du programme / رجّع أرقام البرنامج</button>
-                    <?php if (!empty($d['saved'])): ?><small class="text-muted">آخر حفظ: <?= e((string)$d['saved']) ?><?= !empty($d['by']) ? ' — ' . e((string)$d['by']) : '' ?></small><?php endif; ?>
+                    <button type="submit" class="btn btn-success" id="filingSave"><i class="fas fa-floppy-disk"></i> <?= $bi('Enregistrer', 'حفظ') ?></button>
+                    <button type="button" class="btn btn-success" id="filingAsIs" title="قدّمتَ التصريح للدولة بنفس أرقام البرنامج بالحرف"><i class="fas fa-check-double"></i> <?= $bi('Déposé tel quel', 'تمّ التقديم كما هو') ?></button>
+                    <button type="button" class="btn btn-primary" id="filingCopyDue" title="يرجّع كل الخانات لأرقام البرنامج (بلا حفظ)"><i class="fas fa-rotate-left"></i> <?= $bi('Remettre les chiffres du programme', 'رجّع أرقام البرنامج') ?></button>
+                    <?php if (!empty($d['saved'])): ?><small class="text-muted"><?= $bi('Dernier enregistrement', 'آخر حفظ') ?>: <bdi dir="ltr"><?= e((string)$d['saved']) ?></bdi><?= !empty($d['by']) ? ' — ' . e((string)$d['by']) : '' ?></small><?php endif; ?>
                 </div>
             </form>
             <?php if ($hasRec): ?>
             <form method="POST" action="" style="display:inline-block;margin:10px 0 0" onsubmit="return confirm('مسح تسجيل هذه الفترة كلّه (الأرقام والملفّات المرفوعة)؟')"><?= csrfField() ?>
                 <input type="hidden" name="filing_do" value="delete"><input type="hidden" name="f_kind" value="<?= e($kind) ?>"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>"><input type="hidden" name="f_year" value="<?= (int)$year ?>"><input type="hidden" name="f_period" value="<?= e($cur) ?>">
-                <button type="submit" class="btn btn-sm btn-danger" id="filingDel"><i class="fas fa-trash"></i> Effacer / مسح التسجيل</button></form>
+                <button type="submit" class="btn btn-sm btn-danger" id="filingDel"><i class="fas fa-trash"></i> <?= $bi('Effacer l\'enregistrement', 'مسح التسجيل') ?></button></form>
             <?php endif; ?>
-            <?php foreach (['decl' => ['decl_file', 'التصريح'], 'rcpt' => ['rcpt_file', 'الوصل']] as $w => [$slot, $nm]): if (empty($d[$slot])) continue; ?>
+            <?php foreach (['decl' => ['decl_file', 'التصريح', 'de la déclaration'], 'rcpt' => ['rcpt_file', 'الوصل', 'du reçu']] as $w => [$slot, $nm, $nmF]): if (empty($d[$slot])) continue; ?>
             <form method="POST" action="" style="display:inline-block;margin:10px 0 0" onsubmit="return confirm('حذف ملفّ <?= $nm ?> المرفوع؟')"><?= csrfField() ?>
                 <input type="hidden" name="filing_do" value="delfile"><input type="hidden" name="f_which" value="<?= $w ?>"><input type="hidden" name="f_kind" value="<?= e($kind) ?>"><input type="hidden" name="f_owner" value="<?= e($ow['key']) ?>"><input type="hidden" name="f_year" value="<?= (int)$year ?>"><input type="hidden" name="f_period" value="<?= e($cur) ?>">
-                <button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i> حذف ملفّ <?= $nm ?></button></form>
+                <button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i> <?= $bi('Supprimer le fichier ' . $nmF, 'حذف ملفّ ' . $nm) ?></button></form>
             <?php endforeach; ?>
             <?php elseif ($hasRec): ?>
-            <div>المصرَّح: <b dir="ltr"><?= filingsFmt($d['declared'] ?? null) ?: '—' ?></b> · المدفوع: <b dir="ltr"><?= filingsFmt($d['paid'] ?? null) ?: '—' ?></b><?= !empty($d['paid_date']) ? ' · ' . e(formatDate($d['paid_date'])) : '' ?><?= !empty($d['receipt_no']) ? ' · وصل <bdi dir="ltr">' . e($d['receipt_no']) . '</bdi>' : '' ?></div>
+            <div><?= $bi('Déclaré', 'المصرَّح') ?>: <b dir="ltr"><?= filingsFmt($d['declared'] ?? null) ?: '—' ?></b> · <?= $bi('Payé', 'المدفوع') ?>: <b dir="ltr"><?= filingsFmt($d['paid'] ?? null) ?: '—' ?></b><?= !empty($d['paid_date']) ? ' · ' . e(formatDate($d['paid_date'])) : '' ?><?= !empty($d['receipt_no']) ? ' · ' . $bi('reçu', 'وصل') . ' <bdi dir="ltr">' . e($d['receipt_no']) . '</bdi>' : '' ?></div>
             <?php endif; ?>
         </div>
         <script>
@@ -612,7 +619,7 @@ function filingsTaxSection(PDO $db, array $school, int $rq, int $rqy, string $ba
         $qAr = [1 => 'الفصل الأوّل', 2 => 'الفصل الثاني', 3 => 'الفصل الثالث', 4 => 'الفصل الرابع'];
         $dueQ = filingsTaxDue($db, $rqy); $periods = []; $due = [];
         $lines = []; try { $lines['Q' . $rq] = filingsTaxLines(($rq < 4 ? mofQuarterEmpDataRaw($db, $rq, $rqy, '') : mofQuarterEmpData($db, $rq, $rqy, ''))['sum']); } catch (Throwable $e) {}
-        for ($q = 1; $q <= 4; $q++) { $m1 = ($q - 1) * 3 + 1; $periods[] = ['key' => 'Q' . $q, 'months' => [$m1, $m1 + 1, $m1 + 2], 'label' => $qAr[$q], 'href' => BASE_URL . 'pages/official_forms.php?form=tax_r10&rq=' . $q . '&rqy=' . $rqy . $baseQs]; $due['Q' . $q] = $dueQ[$q]; }
+        for ($q = 1; $q <= 4; $q++) { $m1 = ($q - 1) * 3 + 1; $periods[] = ['key' => 'Q' . $q, 'months' => [$m1, $m1 + 1, $m1 + 2], 'label' => $qAr[$q], 'label_fr' => 'Trimestre ' . $q, 'href' => BASE_URL . 'pages/official_forms.php?form=tax_r10&rq=' . $q . '&rqy=' . $rqy . $baseQs]; $due['Q' . $q] = $dueQ[$q]; }
         return filingsBox($db, ['kind' => 'tax', 'owner' => $ow, 'year' => $rqy, 'cur' => 'Q' . $rq, 'periods' => $periods, 'due' => $due, 'lines' => $lines]);
     } catch (Throwable $e) { return ''; }   // القسم إضافي: أي خطأ فيه لا يكسر صفحة ر10
 }
@@ -643,13 +650,13 @@ function filingsCnssSection(PDO $db, array $school, bool $isQuarter, int $year, 
                    . ($other ? '<a class="btn btn-sm btn-primary" href="' . e($other['href']) . '#filings">' . ($isQuarter ? 'التصريح الشهري' : 'التصريح الفصلي') . ' — ' . e($other['label']) . '</a>' : ($isQuarter ? 'التصريح الشهري' : 'التصريح الفصلي')) . '</div>';
         }
         /* سطر الدورية + تنبيه تغيّر العدد (لا يقلب شيئاً لحاله) */
-        $now = filingsFreqNow($f); $rule = filingsFreqRule($hc['n']); $tn = ['M' => 'شهري', 'Q' => 'فصلي'];
+        $now = filingsFreqNow($f); $rule = filingsFreqRule($hc['n']); $tn = ['M' => 'شهري', 'Q' => 'فصلي']; $tnF = ['M' => 'mensuelle', 'Q' => 'trimestrielle'];
         $hid = csrfField() . '<input type="hidden" name="filing_do" value="freq"><input type="hidden" name="f_kind" value="cnss"><input type="hidden" name="f_owner" value="' . e($ow['key']) . '"><input type="hidden" name="f_year" value="' . (int)$year . '">';
         $qNow = intdiv((int)date('n') - 1, 3) + 1; $qNext = $qNow === 4 ? 1 : $qNow + 1; $yNext = $qNow === 4 ? (int)date('Y') + 1 : (int)date('Y');
-        $top = '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><span><i class="fas fa-calendar-days"></i> <span dir="ltr">Périodicité</span> / دورية التصريح: <b>' . $tn[$now] . '</b> — عدد الأجراء الخاضعين: <b>' . (int)$hc['n'] . '</b>' . ($hc['ym'] !== '' ? ' <small class="text-muted">(' . e($hc['ym']) . ')</small>' : '') . ' <small class="text-muted">· القاعدة: أقلّ من 10 = فصلي، 10 وما فوق = شهري</small></span></div>';
+        $top = '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><span><i class="fas fa-calendar-days"></i> ' . filingsBi('Périodicité', 'دورية التصريح') . ': <b>' . filingsBi($tnF[$now], $tn[$now]) . '</b> — ' . filingsBi('salariés assujettis', 'عدد الأجراء الخاضعين') . ': <b>' . (int)$hc['n'] . '</b>' . ($hc['ym'] !== '' ? ' <small class="text-muted">(' . e($hc['ym']) . ')</small>' : '') . ' <small class="text-muted">· ' . filingsBi('règle : moins de 10 = trimestrielle, 10 et plus = mensuelle', 'القاعدة: أقلّ من 10 = فصلي، 10 وما فوق = شهري') . '</small></span></div>';
         if (canEdit()) {   // تغيير الدورية بيده بأيّ وقت (مثلاً الضمان سجّلها بغير ما تقوله القاعدة)
             $oth = $now === 'M' ? 'Q' : 'M';
-            $top = substr($top, 0, -6) . '<details style="margin:0"><summary class="btn btn-sm btn-primary" style="cursor:pointer"><i class="fas fa-right-left"></i> تغيير الدورية</summary>'
+            $top = substr($top, 0, -6) . '<details style="margin:0"><summary class="btn btn-sm btn-primary" style="cursor:pointer"><i class="fas fa-right-left"></i> ' . filingsBi('Changer la périodicité', 'تغيير الدورية') . '</summary>'
                  . '<form method="POST" action="" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:8px 0 0">' . $hid . '<input type="hidden" name="f_type" value="' . $oth . '">'
                  . '<label style="margin:0">ابتداءً من <select name="f_from_q" class="form-select" style="display:inline-block;width:auto">' . implode('', array_map(fn($q) => '<option value="' . $q . '"' . ($q === $qNext ? ' selected' : '') . '>الفصل ' . $q . '</option>', [1, 2, 3, 4])) . '</select></label>'
                  . '<input type="number" name="f_from_y" class="form-control" style="width:100px" min="2000" max="2100" value="' . $yNext . '">'
