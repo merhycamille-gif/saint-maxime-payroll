@@ -193,18 +193,24 @@ function filingsCnssLines(PDO $db, array $ids, int $year, array $months): array 
         ['code' => 'n1', 'label' => 'Nombre de salariés / عدد الأجراء', 'val' => $v['n1'], 'cnt' => 1],
         ['code' => 'w1', 'label' => 'Salaires soumis / الأجور الخاضعة', 'val' => $w1],
         ['code' => 'b1', 'label' => 'Cotisation / الاشتراك', 'val' => $v['b1'], 'sum' => 1],
+        ['code' => 'p1', 'label' => 'Majoration de retard / زيادة التأخير', 'val' => 0, 'pen' => 1],
         ['head' => 'Fin de service / فرع نهاية الخدمة'],
         ['code' => 'n2', 'label' => 'Nombre de salariés / عدد الأجراء', 'val' => $v['n2'], 'cnt' => 1],
         ['code' => 'w2', 'label' => 'Salaires soumis / الأجور الخاضعة', 'val' => $w2],
         ['code' => 'b2', 'label' => 'Cotisation / الاشتراك', 'val' => $v['b2'], 'sum' => 1],
+        ['code' => 'p2', 'label' => 'Majoration de retard / زيادة التأخير', 'val' => 0, 'pen' => 1],
         ['head' => 'Allocations familiales / فرع التعويضات العائلية'],
         ['code' => 'n3', 'label' => 'Nombre de salariés / عدد الأجراء', 'val' => $v['n3'], 'cnt' => 1],
         ['code' => 'w3', 'label' => 'Salaires soumis / الأجور الخاضعة', 'val' => $w3],
         ['code' => 'b3', 'label' => 'Cotisation / الاشتراك', 'val' => $v['b3'], 'sum' => 1],
+        ['code' => 'p3', 'label' => 'Majoration de retard / زيادة التأخير', 'val' => 0, 'pen' => 1],
         ['head' => 'Récapitulatif / الخلاصة'],
         ['code' => 'total', 'label' => 'Total des cotisations / مجموع الاشتراكات', 'val' => $v['b1'] + $v['b2'] + $v['b3'], 'calc' => 1],
         ['code' => 'fp', 'label' => 'Allocations familiales payées (à déduire) / التعويضات العائلية المدفوعة (تُحسم)', 'val' => $v['fp'], 'sum' => -1],
         ['code' => 'declared', 'label' => 'Net à payer / الصافي المتوجّب دفعه', 'val' => $v['b1'] + $v['b2'] + $v['b3'] - $v['fp'], 'calc' => 1, 'net' => 1],
+        /* ⏰ 18/12/2026: زيادات التأخير (دفع خارج المهلة) — تُكتب لكل فرع، تُضاف للمدفوع ولا تدخل المصرَّح ولا التسوية السنوية (التسوية على الأجور) */
+        ['code' => 'pentot', 'label' => 'Total des majorations de retard / مجموع زيادات التأخير', 'val' => 0, 'calc' => 1, 'pen' => 2],
+        ['code' => 'topay', 'label' => 'Total à payer avec majorations / المجموع المتوجّب دفعه مع الزيادات', 'val' => $v['b1'] + $v['b2'] + $v['b3'] - $v['fp'], 'calc' => 1, 'net' => 1, 'pen' => 2],
     ];
 }
 /** سطور تصريح ر10 لفصل: من مجاميع النموذج نفسها (mofQuarterEmpData) */
@@ -224,7 +230,7 @@ function filingsTaxLines(array $S): array {
 /** أكواد السطور المسموح حفظها لكل نوع */
 function filingsLineCodes(string $kind): array {
     if ($kind === 'eoc') return ['n', 'e6', 'add', 'sch'];
-    return $kind === 'cnss' ? ['n1', 'w1', 'b1', 'n2', 'w2', 'b2', 'n3', 'w3', 'b3', 'fp'] : ['cnt', 'paid_tot', 'trans', 'fam', 'other', 'tb', 'fd', 'net', 'declared'];
+    return $kind === 'cnss' ? ['n1', 'w1', 'b1', 'p1', 'n2', 'w2', 'b2', 'p2', 'n3', 'w3', 'b3', 'p3', 'fp'] : ['cnt', 'paid_tot', 'trans', 'fam', 'other', 'tb', 'fd', 'net', 'declared'];
 }
 
 /* ───────────── دورية الضمان (شهري/فصلي) ───────────── */
@@ -407,11 +413,13 @@ function filingsFileUrl(string $kind, string $owner, int $year, string $period, 
     return BASE_URL . 'pages/official_forms.php?filing_file=' . rawurlencode($kind . '|' . $owner . '|' . $year . '|' . $period) . '&w=' . $w;
 }
 /** حالة فترة: ok (كامل ومطابق) · part (ناقص أو فيه فرق) · due (انتهت ولا شيء مسجّل) · none (لم تنتهِ بعد) */
+/** ⏰ مجموع زيادات التأخير المسجَّلة لفترة (الفروع الثلاثة) */
+function filingsPen(array $d): int { $l = (array)($d['lines'] ?? []); return (int)($l['p1'] ?? 0) + (int)($l['p2'] ?? 0) + (int)($l['p3'] ?? 0); }
 function filingsStatus(array $d, int $year, array $months): string {
     $ended = sprintf('%04d-%02d', $year, max($months)) < date('Y-m');
     $has = isset($d['declared']) || isset($d['paid']) || !empty($d['decl_file']) || !empty($d['rcpt_file']);
     if (!$has) return $ended ? 'due' : 'none';
-    $full = isset($d['declared'], $d['paid']) && !empty($d['decl_file']) && !empty($d['rcpt_file']) && (int)$d['declared'] === (int)$d['paid'];
+    $full = isset($d['declared'], $d['paid']) && !empty($d['decl_file']) && !empty($d['rcpt_file']) && (int)$d['declared'] + filingsPen($d) === (int)$d['paid'];
     return $full ? 'ok' : 'part';
 }
 /** 🌐 18/12/2026 («بالعربي يصير الجدول كلّه عربي ومن اليمين للشمال» ⇒ «تفضل»): نصّ بلغتين يتبع حبّة اللغة (body.rl-fr / rl-ar / rl-both — أصناف rl-o-* بـapp.css).
@@ -460,32 +468,32 @@ function filingsBox(PDO $db, array $o): string {
         <?php endif; endif; ?>
         <div class="filings-wrap"><table class="filings-tbl">
             <thead><tr>
-                <th><?= $bi('Période', 'الفترة') ?></th><th><?= $bi('Saisie', 'التسجيل') ?></th><?php if ($isC): ?><th><?= $bi('Salaires déclarés : maladie', 'الأجور المصرَّحة: المرض والأمومة') ?></th><th><?= $bi('Salaires déclarés : fin de service', 'الأجور المصرَّحة: نهاية الخدمة') ?></th><th><?= $bi('Salaires déclarés : alloc. familiales', 'الأجور المصرَّحة: التعويضات العائلية') ?></th><?php endif; ?><th><?= $bi('Dû (programme)', 'المتوجّب') ?></th><th><?= $bi('Déclaré', 'المصرَّح') ?></th><th><?= $bi('Écart', 'الفرق') ?></th>
+                <th><?= $bi('Période', 'الفترة') ?></th><th><?= $bi('Saisie', 'التسجيل') ?></th><?php if ($isC): ?><th><?= $bi('Salaires déclarés : maladie', 'الأجور المصرَّحة: المرض والأمومة') ?></th><th><?= $bi('Salaires déclarés : fin de service', 'الأجور المصرَّحة: نهاية الخدمة') ?></th><th><?= $bi('Salaires déclarés : alloc. familiales', 'الأجور المصرَّحة: التعويضات العائلية') ?></th><?php endif; ?><th><?= $bi('Dû (programme)', 'المتوجّب') ?></th><th><?= $bi('Déclaré', 'المصرَّح') ?></th><th><?= $bi('Écart', 'الفرق') ?></th><?php if ($isC): ?><th><?= $bi('Majorations de retard', 'زيادات التأخير') ?></th><?php endif; ?>
                 <th><?= $bi('Payé', 'المدفوع') ?></th><th><?= $bi('Écart', 'الفرق') ?></th><th><?= $bi('Reçu (date · n°)', 'الوصل (تاريخ · رقم)') ?></th><th><?= $bi('Déclaration', 'التصريح') ?></th><th><?= $bi('Reçu', 'الوصل') ?></th><th><?= $bi('État', 'الحالة') ?></th>
             </tr></thead>
             <tbody>
-            <?php $tW = ['w1' => 0, 'w2' => 0, 'w3' => 0]; $anyW = false; $tD = 0; $tDec = 0; $tP = 0; $anyDec = false; $anyP = false; $tX1 = 0; $tX2 = 0; $anyX2 = false;
+            <?php $tPen = 0; $tW = ['w1' => 0, 'w2' => 0, 'w3' => 0]; $anyW = false; $tD = 0; $tDec = 0; $tP = 0; $anyDec = false; $anyP = false; $tX1 = 0; $tX2 = 0; $anyX2 = false;
             foreach ($o['periods'] as $p): $d = $all[$p['key']] ?? []; $due = (int)($o['due'][$p['key']] ?? 0); $st = filingsStatus($d, (int)($p['y'] ?? $year), $p['months']);
-                $dec = isset($d['declared']) ? (int)$d['declared'] : null; $pd = isset($d['paid']) ? (int)$d['paid'] : null;
-                $tD += $due; if ($dec !== null) { $tDec += $dec; $anyDec = true; } if ($pd !== null) { $tP += $pd; $anyP = true; } if ($dec !== null) $tX1 += $due - $dec; if ($dec !== null && $pd !== null) { $tX2 += $dec - $pd; $anyX2 = true; } $isCur = $p['key'] === $cur; ?>
+                $dec = isset($d['declared']) ? (int)$d['declared'] : null; $pd = isset($d['paid']) ? (int)$d['paid'] : null; $pen = filingsPen($d); $tPen += $pen;
+                $tD += $due; if ($dec !== null) { $tDec += $dec; $anyDec = true; } if ($pd !== null) { $tP += $pd; $anyP = true; } if ($dec !== null) $tX1 += $due - $dec; if ($dec !== null && $pd !== null) { $tX2 += $dec + $pen - $pd; $anyX2 = true; } $isCur = $p['key'] === $cur; ?>
                 <tr data-filing="<?= e($p['key']) ?>" data-st="<?= $st ?>"<?= $isCur ? ' class="filing-cur"' : '' ?>>
                     <td style="white-space:nowrap;font-weight:700"><a href="<?= e($p['href']) ?>#filings"><?= $bi((string)($p['label_fr'] ?? $p['label']), (string)$p['label']) ?></a></td>
                     <td><a class="btn btn-sm <?= $d ? 'btn-warning' : 'btn-primary' ?> filing-go" href="<?= e($p['href']) ?>#filingOpen"><?= !$E ? '<i class="fas fa-eye"></i> ' . $bi('Voir', 'عرض') : ($d ? '<i class="fas fa-pen"></i> ' . $bi('Modifier', 'تعديل') : '<i class="fas fa-plus"></i> ' . $bi('Saisir', 'إدخال')) ?></a></td>
                     <?php if ($isC): foreach (['w1', 'w2', 'w3'] as $wc) { if (isset($d['lines'][$wc]) && $d['lines'][$wc] !== '') { $tW[$wc] += (int)$d['lines'][$wc]; $anyW = true; } ?><td data-w="<?= $wc ?>"><?= $wNum($d, $wc) ?></td><?php } endif; ?>
-                    <td><?= $num($due) ?></td><td><?= $num($dec) ?></td><td><?= $diff($dec === null ? null : $due, $dec) ?></td>
-                    <td><?= $num($pd) ?></td><td><?= $diff($dec, $pd) ?></td>
+                    <td><?= $num($due) ?></td><td><?= $num($dec) ?></td><td><?= $diff($dec === null ? null : $due, $dec) ?></td><?php if ($isC): ?><td data-pen="1"><?= $num($pen ?: null) ?></td><?php endif; ?>
+                    <td><?= $num($pd) ?></td><td><?= $diff($dec === null ? null : $dec + $pen, $pd) ?></td>
                     <td style="white-space:nowrap"><?= e(!empty($d['paid_date']) ? formatDate($d['paid_date']) : '') ?><?= !empty($d['receipt_no']) ? ' · <bdi dir="ltr">' . e($d['receipt_no']) . '</bdi>' : '' ?></td>
                     <td><?= $fileA($d, 'decl_file', $p['key']) ?></td><td><?= $fileA($d, 'rcpt_file', $p['key']) ?></td>
                     <td style="white-space:nowrap"><?= $stTxt[$st] ?></td>
                 </tr>
             <?php endforeach; ?>
                 <tr class="filings-total">
-                    <td><?= $bi('Total', 'المجموع') ?> <bdi dir="ltr"><?= e((string)($o['ylab'] ?? $year)) ?></bdi></td><td></td><?php if ($isC): foreach (['w1', 'w2', 'w3'] as $wc): ?><td><?= $num($anyW ? $tW[$wc] : null) ?></td><?php endforeach; endif; ?><td><?= $num($tD) ?></td><td><?= $num($anyDec ? $tDec : null) ?></td><td><?= $diff($anyDec ? $tX1 : null, $anyDec ? 0 : null) ?></td>
+                    <td><?= $bi('Total', 'المجموع') ?> <bdi dir="ltr"><?= e((string)($o['ylab'] ?? $year)) ?></bdi></td><td></td><?php if ($isC): foreach (['w1', 'w2', 'w3'] as $wc): ?><td><?= $num($anyW ? $tW[$wc] : null) ?></td><?php endforeach; endif; ?><td><?= $num($tD) ?></td><td><?= $num($anyDec ? $tDec : null) ?></td><td><?= $diff($anyDec ? $tX1 : null, $anyDec ? 0 : null) ?></td><?php if ($isC): ?><td><?= $num($tPen ?: null) ?></td><?php endif; ?>
                     <td><?= $num($anyP ? $tP : null) ?></td><td><?= $diff($anyX2 ? $tX2 : null, $anyX2 ? 0 : null) ?></td><td colspan="4"></td>
                 </tr>
             </tbody>
         </table></div>
-        <p class="text-muted" style="margin:-6px 0 14px;font-size:13px"><i class="fas fa-circle-info"></i> <?= $bi('1er écart = dû − déclaré (régularisé en fin d\'année) · 2e écart = déclaré − payé. Les écarts du total = périodes enregistrées seulement. Le « dû » est calculé par le programme à partir des salaires.' . ($isC ? ' « Salaires déclarés » = ce qui est écrit dans la déclaration déposée pour chaque branche, comparé par la régularisation annuelle aux salaires réels ; « — » = non enregistré.' : ''), 'الفرق الأوّل = المتوجّب − المصرَّح (هو ما يُسوّى بآخر السنة) · الفرق الثاني = المصرَّح − المدفوع. فروق سطر المجموع = مجموع فروق الفترات المسجّلة فقط. «المتوجّب» يحسبه البرنامج من الرواتب ولا يُكتب.' . ($isC ? ' «الأجور المصرَّحة» = ما كُتب بالتصريح المقدَّم لكل فرع، وهي ما تقارنه التسوية السنوية بالأجور الفعلية؛ «—» = لم تُسجَّل.' : '')) ?></p>
+        <p class="text-muted" style="margin:-6px 0 14px;font-size:13px"><i class="fas fa-circle-info"></i> <?= $bi('1er écart = dû − déclaré (régularisé en fin d\'année) · 2e écart = déclaré + majorations de retard − payé. Les écarts du total = périodes enregistrées seulement. Le « dû » est calculé par le programme à partir des salaires.' . ($isC ? ' « Salaires déclarés » = ce qui est écrit dans la déclaration déposée pour chaque branche, comparé par la régularisation annuelle aux salaires réels ; « — » = non enregistré.' : ''), 'الفرق الأوّل = المتوجّب − المصرَّح (هو ما يُسوّى بآخر السنة) · الفرق الثاني = المصرَّح + زيادات التأخير − المدفوع. فروق سطر المجموع = مجموع فروق الفترات المسجّلة فقط. «المتوجّب» يحسبه البرنامج من الرواتب ولا يُكتب.' . ($isC ? ' «الأجور المصرَّحة» = ما كُتب بالتصريح المقدَّم لكل فرع، وهي ما تقارنه التسوية السنوية بالأجور الفعلية؛ «—» = لم تُسجَّل.' : '')) ?></p>
 
         <?php if (!empty($o['wrong'])): echo $o['wrong'];
         else: $d = $all[$cur] ?? []; $curP = null; foreach ($o['periods'] as $p) if ($p['key'] === $cur) $curP = $p;
@@ -519,7 +527,7 @@ function filingsBox(PDO $db, array $o): string {
                         <tr<?= !empty($L['net']) ? ' class="filings-netrow"' : '' ?>>
                             <td><?= $bi((string)$L['label']) ?></td>
                             <td><bdi dir="ltr"><?= filingsFmt($pv) ?></bdi></td>
-                            <td><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" class="form-control filing-num<?= $calc ? ' filing-calc' : '' ?>" data-code="<?= e($c) ?>" data-due="<?= $pv ?>"<?= isset($L['sum']) ? ' data-sum="' . (int)$L['sum'] . '"' : '' ?>
+                            <td><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" class="form-control filing-num<?= $calc ? ' filing-calc' : '' ?>" data-code="<?= e($c) ?>" data-due="<?= $pv ?>"<?= isset($L['sum']) ? ' data-sum="' . (int)$L['sum'] . '"' : '' ?><?= !empty($L['pen']) ? ' data-pen="' . (int)$L['pen'] . '"' : '' ?>
                                 <?= $calc ? 'readonly tabindex="-1"' . ($c === 'declared' ? ' id="filingNet"' : '') : 'name="' . e($name) . '"' ?> value="<?= e(filingsFmt($cv)) ?>"></td>
                             <td class="filing-diff" data-for="<?= e($c) ?>"></td>
                         </tr>
@@ -573,16 +581,18 @@ function filingsBox(PDO $db, array $o): string {
             var fmt = function (n) { return n === null ? '' : n.toLocaleString('en-US'); };
             var lines = f.querySelectorAll('.filings-lines .filing-num');
             var calc = function () {
-                var tot = 0, net = 0;
+                var tot = 0, net = 0, pen = 0;
+                lines.forEach(function (el) { if (el.getAttribute('data-pen') === '1') pen += num(el.value) || 0; });
                 lines.forEach(function (el) { var k = el.getAttribute('data-sum'); if (k === null) return; var v = num(el.value) || 0; if (k === '1') tot += v; net += (k === '1' ? 1 : -1) * v; });
-                lines.forEach(function (el) { if (!el.classList.contains('filing-calc')) return; el.value = fmt(el.getAttribute('data-code') === 'total' ? tot : net); });
+                lines.forEach(function (el) { if (!el.classList.contains('filing-calc')) return; var cc = el.getAttribute('data-code'); el.value = fmt(cc === 'total' ? tot : cc === 'pentot' ? pen : cc === 'topay' ? net + pen : net); });
                 lines.forEach(function (el) { var c = el.getAttribute('data-code'), td = f.querySelector('.filing-diff[data-for="' + c + '"]'); if (!td) return;
+                    if (el.hasAttribute('data-pen')) { td.innerHTML = ''; return; }   /* زيادة التأخير ليست تعديلاً على التصريح: لا فرق ولا تلوين ولا «مع تعديل» */
                     var x = (num(el.value) || 0) - (parseInt(el.getAttribute('data-due'), 10) || 0);
                     td.innerHTML = x === 0 ? '<span style="color:#15803d;font-weight:700">=</span>' : '<b dir="ltr" style="color:#92400e">' + (x > 0 ? '+' : '−') + fmt(Math.abs(x)) + '</b>';
                     el.closest('tr').classList.toggle('filing-changed', x !== 0); });
             };
             f.querySelectorAll('.filing-num').forEach(function (el) { el.addEventListener('input', function () { var n = num(el.value); el.value = fmt(n); calc(); }); });
-            var reset = function () { lines.forEach(function (el) { if (!el.classList.contains('filing-calc')) el.value = fmt(parseInt(el.getAttribute('data-due'), 10) || 0); }); calc(); };
+            var reset = function () { lines.forEach(function (el) { if (!el.classList.contains('filing-calc') && !el.hasAttribute('data-pen')) el.value = fmt(parseInt(el.getAttribute('data-due'), 10) || 0); }); calc(); };
             var cp = document.getElementById('filingCopyDue'); if (cp) cp.addEventListener('click', reset);
             var flag = document.getElementById('filingAsIsFlag'), asis = document.getElementById('filingAsIs');
             if (asis) asis.addEventListener('click', function () { reset(); if (flag) flag.value = '1'; var sb = document.getElementById('filingSave'); if (f.requestSubmit) f.requestSubmit(sb); else sb.click(); });
