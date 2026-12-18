@@ -452,7 +452,7 @@ function filingsBox(PDO $db, array $o): string {
         $wNum = function (array $d, string $c) use ($num) { $v = $d['lines'][$c] ?? null; return $num(($v === null || $v === '') ? null : (int)$v); };
         if ($isC): $miss = []; foreach ($o['periods'] as $p) { $d0 = $all[$p['key']] ?? []; $ended0 = sprintf('%04d-%02d', (int)($p['y'] ?? $year), max($p['months'])) < date('Y-m'); if ($ended0 && !isset($d0['lines']['w1'], $d0['lines']['w2'], $d0['lines']['w3'])) $miss[] = $bi((string)($p['label_fr'] ?? $p['label']), (string)$p['label']); }
             if ($miss): ?>
-        <div class="alert alert-warning" id="filingsMiss" style="margin-bottom:12px"><div style="font-weight:800"><i class="fas fa-triangle-exclamation"></i> <?= $bi('Avant la régularisation annuelle : ' . count($miss) . (count($miss) === 1 ? ' période terminée sans' : ' périodes terminées sans') . ' salaires déclarés enregistrés', 'قبل التسوية السنوية: ' . count($miss) . (count($miss) === 1 ? ' فترة منتهية' : ' فترات منتهية') . ' لم تُسجَّل أجورها المصرَّح عنها') ?></div>
+        <div class="alert" id="filingsMiss" style="margin-bottom:12px;background:#fff6d6;border:1px solid #f0c36d;color:#7c4a03"><div style="font-weight:800"><i class="fas fa-triangle-exclamation"></i> <?= $bi('Avant la régularisation annuelle : ' . count($miss) . (count($miss) === 1 ? ' période terminée sans' : ' périodes terminées sans') . ' salaires déclarés enregistrés', 'قبل التسوية السنوية: ' . count($miss) . (count($miss) === 1 ? ' فترة منتهية' : ' فترات منتهية') . ' لم تُسجَّل أجورها المصرَّح عنها') ?></div>
             <div style="margin-top:4px"><b><?= implode(' · ', $miss) ?></b></div>
             <div style="margin-top:4px"><?= $bi('La régularisation les considère déposées avec les chiffres du programme : écart nul. Cliquez « Saisir » sur la ligne et enregistrez ce qui a été déposé.', 'التسوية تعتبرها مقدَّمة بأرقام البرنامج، ففرقها يطلع صفراً. اكبس «إدخال» بسطر الفترة وسجّل ما قُدِّم فعلاً.') ?></div></div>
         <?php else: ?>
@@ -600,11 +600,27 @@ function filingsBox(PDO $db, array $o): string {
                 box.scrollIntoView({ block: 'start' });
                 var i = f && f.querySelector('.filings-lines input.filing-num:not([readonly]):not([disabled])'); if (i) { try { i.focus({ preventScroll: true }); i.select(); } catch (e) {} }
             };
-            window.addEventListener('load', function () { setTimeout(go, 150); });
+            /* 18/12/2026: لا ننتظر load (معاينة الـPDF داخل الصفحة تؤخّره كثيراً) — نفتح فور جهوز الصفحة ونعيد التثبيت بعد أن ينتهي حافظ موضع التمرير */
+            var again = function () { [0, 250, 700, 1500, 2600].forEach(function (ms) { setTimeout(go, ms); }); };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', again); else again();
+            window.addEventListener('load', function () { setTimeout(go, 50); });
             window.addEventListener('hashchange', go);
         })();
         </script>
         <?php endif; ?>
+        <script>
+        (function () {   /* 🌐 18/12/2026 «كبست ادخال قلبت الصفحة للفرنسي»: حبّة اللغة محفوظة لكل عنوان صفحة ⇒ الانتقال لفترة ثانية من هذا القسم يحمل اللغة المختارة معه */
+            document.addEventListener('click', function (ev) {
+                var a = ev.target && ev.target.closest ? ev.target.closest('#filings a[href]') : null; if (!a) return;
+                try {
+                    var u = new URL(a.href, location.href); if (u.pathname !== location.pathname) return;
+                    var ui = (document.documentElement.getAttribute('lang') || 'fr').toLowerCase().indexOf('ar') === 0 ? 'ar' : 'fr', k = 'msa_rl_pg:' + ui + ':';
+                    var v = sessionStorage.getItem(k + location.pathname + location.search);
+                    if (v) sessionStorage.setItem(k + u.pathname + u.search, v); else sessionStorage.removeItem(k + u.pathname + u.search);
+                } catch (e) {}
+            }, true);
+        })();
+        </script>
     </div>
 </div>
     <?php return ob_get_clean();
