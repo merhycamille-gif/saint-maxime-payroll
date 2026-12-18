@@ -451,20 +451,21 @@ table.fa-dec-t { border-collapse:collapse; font-size:13px; margin:6px 0; backgro
                         <td class="fa-note"><?= implode(' · ', array_map(fn($nt) => '<span class="rl-pair"><span class="rl-fr">' . e($nt[1]) . '</span><span class="rl-sep"> / </span><span class="rl-ar">' . e($nt[0]) . '</span></span>', $notes)) ?></td>
                     </tr>
                     <?php if ($elig): /* 📅💱 سطر التغييرات الشهرية (مخفيّ حتى يُكبس «شهري») — نفس صيغة ملف الموظف: النوع + من شهر + المبلغ الجديد */ ?>
-                    <tr class="fa-chg-row" data-for="<?= $id ?>" style="display:none">
+                    <tr class="fa-chg-row" data-for="<?= $id ?>" data-nb="<?= $nbK ?>" style="display:none">
                         <td colspan="<?= $scopeMulti ? 16 : 15 ?>" style="text-align:right;background:#fffbeb;padding:8px 14px">
                             <input type="hidden" name="fa[<?= $id ?>][chg_set]" value="1" data-orig="1">
                             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
                                 <strong style="font-size:12.5px"><i class="fas fa-calendar-days"></i> <?= e($name) ?> — تغييرات المبلغ خلال السنة / Changements en cours d'année</strong>
                                 <button type="button" class="btn btn-sm btn-light fa-chg-add" data-id="<?= $id ?>"><i class="fas fa-plus"></i> تغيير جديد</button>
-                                <small style="color:#78350f">يسري من الشهر المختار ويبقى نفسه حتى التغيير التالي · 0 = يوقف</small>
+                                <small style="color:#78350f">يسري من الشهر المختار ويبقى نفسه حتى التغيير التالي · 0 = يوقف · الأولاد: اكتب مبلغ <b>الولد الواحد</b> (× <?= $nbK ?> = المجموع)</small>
                             </div>
                             <table class="fa-chg-tbl" style="border-collapse:collapse;font-size:12.5px">
                                 <?php foreach ($chgRows as $ci => $cr): ?>
                                 <tr>
                                     <td><select name="fa[<?= $id ?>][chg][<?= $ci ?>][kind]" class="form-select" style="padding:3px 6px" data-orig="<?= e($cr['kind']) ?>"><option value="children" <?= $cr['kind'] === 'children' ? 'selected' : '' ?>>الأولاد</option><option value="spouse" <?= $cr['kind'] === 'spouse' ? 'selected' : '' ?>>الزوجة</option></select></td>
                                     <td><input type="month" class="mon" name="fa[<?= $id ?>][chg][<?= $ci ?>][from]" value="<?= e($cr['from']) ?>" data-orig="<?= e($cr['from']) ?>"></td>
-                                    <td><input type="text" inputmode="numeric" class="amt" name="fa[<?= $id ?>][chg][<?= $ci ?>][amt]" value="<?= number_format((int)$cr['amt']) ?>" data-orig="<?= number_format((int)$cr['amt']) ?>"></td>
+                                    <td><input type="text" inputmode="numeric" class="amt chg-unit" name="fa[<?= $id ?>][chg][<?= $ci ?>][unit]" value="<?= ($cr['unit'] ?? null) !== null ? number_format((int)$cr['unit']) : '' ?>" data-orig="<?= ($cr['unit'] ?? null) !== null ? number_format((int)$cr['unit']) : '' ?>" placeholder="للولد الواحد"<?= $cr['kind'] === 'spouse' ? ' style="visibility:hidden"' : '' ?>></td>
+                                    <td><input type="text" inputmode="numeric" class="amt chg-amt" name="fa[<?= $id ?>][chg][<?= $ci ?>][amt]" value="<?= number_format((int)$cr['amt']) ?>" data-orig="<?= number_format((int)$cr['amt']) ?>"></td>
                                     <td><button type="button" class="btn btn-sm btn-danger fa-chg-del" title="حذف">✕</button></td>
                                 </tr>
                                 <?php endforeach; ?>
@@ -613,12 +614,17 @@ window.faApplyLiveFilter = function () {
         } else if (b.classList.contains('fa-chg-add')) { addChg(b.dataset.id); }
         else { var tr = b.closest('tr'), sub2 = b.closest('tr.fa-chg-row'); tr.remove(); if (sub2) sub2.dataset.dirty = '1'; refresh(); }
     });
+    /* 🧒 18/12/2026: «للولد الواحد» × عدد الأولاد = المجموع (السيرفر يحسبه عند الحفظ) */
+    form.addEventListener('input', function (ev) { var t = ev.target, tr = t.closest('.fa-chg-tbl tr'); if (!tr) return; var sub = t.closest('tr.fa-chg-row'), nb = parseInt(sub ? sub.dataset.nb : '0', 10) || 0, u = tr.querySelector('.chg-unit'), a = tr.querySelector('.chg-amt'); if (!u || !a) return;
+        if (t === u && nb > 0) { var v = parseInt(String(u.value).replace(/[^0-9]/g, ''), 10) || 0; a.value = u.value === '' ? a.value : (v * nb).toLocaleString('en-US'); } else if (t === a) u.value = ''; });
+    form.addEventListener('change', function (ev) { var t = ev.target, tr = t.closest('.fa-chg-tbl tr'); if (!tr || t.tagName !== 'SELECT') return; var u = tr.querySelector('.chg-unit'); if (u) { u.style.visibility = t.value === 'children' ? '' : 'hidden'; if (t.value !== 'children') u.value = ''; } });
     function addChg(id) {
         var sub = form.querySelector('tr.fa-chg-row[data-for="' + id + '"]'); if (!sub) return;
         var tb = sub.querySelector('.fa-chg-tbl'), n = 'n' + Date.now(), tr = document.createElement('tr');
         tr.innerHTML = '<td><select name="fa[' + id + '][chg][' + n + '][kind]" class="form-select" style="padding:3px 6px"><option value="children">الأولاد</option><option value="spouse">الزوجة</option></select></td>'
             + '<td><input type="month" class="mon" name="fa[' + id + '][chg][' + n + '][from]"></td>'
-            + '<td><input type="text" inputmode="numeric" class="amt" name="fa[' + id + '][chg][' + n + '][amt]" placeholder="المبلغ الجديد"></td>'
+            + '<td><input type="text" inputmode="numeric" class="amt chg-unit" name="fa[' + id + '][chg][' + n + '][unit]" placeholder="للولد الواحد"></td>'
+            + '<td><input type="text" inputmode="numeric" class="amt chg-amt" name="fa[' + id + '][chg][' + n + '][amt]" placeholder="المجموع"></td>'
             + '<td><button type="button" class="btn btn-sm btn-danger fa-chg-del" title="حذف">✕</button></td>';
         tb.appendChild(tr); tr.querySelector('input[type=month]').focus(); refresh();
     }

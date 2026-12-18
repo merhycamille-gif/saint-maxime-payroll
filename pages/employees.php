@@ -618,7 +618,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['new', 'edit']))
             }
             saveEmployeeBonuses($db, $id); // حفظ الأجر الإضافي/المكافآت من المحرّر المباشر
             applyFamilyAllowanceDates($db, $id, $data); // 👨‍👩‍👧 مدّة التعويض العائلي (بداية افتراضية إن غابت)
-            if (isset($_POST['fa_chg_set'])) saveFamilyAllowanceChanges($db, (int)$id, is_array($_POST['fa_chg'] ?? null) ? array_values($_POST['fa_chg']) : []); // 📅💱 التغييرات الشهرية (2026-09-24)
+            if (isset($_POST['fa_chg_set'])) saveFamilyAllowanceChanges($db, (int)$id, is_array($_POST['fa_chg'] ?? null) ? array_values($_POST['fa_chg']) : [], isset($_POST['number_of_children']) ? (int)$_POST['number_of_children'] : null); // 📅💱 التغييرات الشهرية (2026-09-24)
             // ⚖️🔁 15/12/2026 «اذا مش ماكد ما منحط» ⇒ التأكيد بالملفّ: علامة «مأكَّد» تثبّت خانة «الزوج/الزوجة يعمل؟»، ثمّ القانون العائلي الساري يلحق الملفّ لحاله (familyAllowanceLawFollow)
             if ((string)($_POST['spouse_works_ok'] ?? '') === '1') { $db->prepare("UPDATE employees SET spouse_works_confirmed = 1 WHERE id = ?")->execute([(int)$id]); if (function_exists('msaLookupFlush')) msaLookupFlush(); }
             familyAllowanceLawFollow($db, (int)$id, (string)($_SESSION['username'] ?? ''));
@@ -746,7 +746,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['new', 'edit']))
                 } catch (Throwable $t) {}
             }
             applyFamilyAllowanceDates($db, $id, $data); // 👨‍👩‍👧 مدّة التعويض العائلي (بداية افتراضية إن غابت)
-            if (isset($_POST['fa_chg_set'])) saveFamilyAllowanceChanges($db, (int)$id, is_array($_POST['fa_chg'] ?? null) ? array_values($_POST['fa_chg']) : []); // 📅💱 التغييرات الشهرية (2026-09-24)
+            if (isset($_POST['fa_chg_set'])) saveFamilyAllowanceChanges($db, (int)$id, is_array($_POST['fa_chg'] ?? null) ? array_values($_POST['fa_chg']) : [], isset($_POST['number_of_children']) ? (int)$_POST['number_of_children'] : null); // 📅💱 التغييرات الشهرية (2026-09-24)
             // ⚖️🔁 15/12/2026 «اذا مش ماكد ما منحط» ⇒ التأكيد بالملفّ: علامة «مأكَّد» تثبّت خانة «الزوج/الزوجة يعمل؟»، ثمّ القانون العائلي الساري يلحق الملفّ لحاله (familyAllowanceLawFollow)
             if ((string)($_POST['spouse_works_ok'] ?? '') === '1') { $db->prepare("UPDATE employees SET spouse_works_confirmed = 1 WHERE id = ?")->execute([(int)$id]); if (function_exists('msaLookupFlush')) msaLookupFlush(); }
             familyAllowanceLawFollow($db, (int)$id, (string)($_SESSION['username'] ?? ''));
@@ -2514,15 +2514,21 @@ if ($id > 0 && function_exists('protectPaidMonths') && protectPaidMonths($ppSyFo
                         <strong><i class="fas fa-calendar-days"></i> Changements en cours d'année / تغييرات المبلغ خلال السنة</strong>
                         <button type="button" class="btn btn-sm btn-light" onclick="faChgAdd()"><i class="fas fa-plus"></i> تغيير جديد / Nouveau</button>
                     </div>
-                    <small style="display:block;color:var(--gray-600);margin:4px 0 8px">المبلغ فوق هو البداية. من الشهر الذي تختاره يسري المبلغ الجديد ويبقى هو نفسه بكل الأشهر بعده حتى تغيّره بشهر آخر · 0 = يوقف من ذلك الشهر · «إلى شهر» فوق يوقف الكل.</small>
+                    <small style="display:block;color:var(--gray-600);margin:4px 0 8px">المبلغ فوق هو البداية. من الشهر الذي تختاره يسري المبلغ الجديد ويبقى هو نفسه بكل الأشهر بعده حتى تغيّره بشهر آخر · 0 = يوقف من ذلك الشهر · «إلى شهر» فوق ينهي المبلغ القديم فقط: تغيير بعده يبدأ من شهره · الأولاد: اكتب مبلغ <b>الولد الواحد</b> والبرنامج يضربه بعدد الأولاد.</small>
                     <table class="table" style="margin:0;font-size:13px" id="faChgTable">
-                        <thead><tr><th>Type / النوع</th><th>Dès le mois / من شهر</th><th>Nouveau montant (L.L) / المبلغ الجديد</th><th style="width:60px"></th></tr></thead>
+                        <thead><tr><th>Type / النوع</th><th>Dès le mois / من شهر</th><th>Par enfant / للولد الواحد</th><th>Montant total (L.L) / المجموع</th><th style="width:60px"></th></tr></thead>
                         <tbody>
+                        <?php /* 👁 18/12/2026 («وديما اللي قبلو كمان يضل مبين»): سطر البداية (مبلغ الملفّ) ظاهر دائماً فوق التغييرات */
+                              $faB = $id > 0 ? ($employee ?? []) : []; $faBf = fn($d) => (preg_match('/^(\d{4})-(\d{2})/', (string)$d, $mm) && $d >= '1900-01-01') ? $mm[2] . '/' . $mm[1] : '—';
+                              foreach (['children' => 'الأولاد / Enfants', 'spouse' => 'الزوجة / Épouse'] as $bk => $bl): $bAmt = (int)($faB["family_allowance_{$bk}_lbp"] ?? 0); if ($bAmt <= 0) continue; $bPc = $bk === 'children' ? (int)($faB['family_allowance_per_child_lbp'] ?? 0) : 0; ?>
+                            <tr class="fa-chg-base" style="background:#f8fafc;color:#475569"><td><?= $bl ?> <small>(البداية / début)</small></td><td><?= e($faBf($faB["family_allowance_{$bk}_from"] ?? '')) ?></td><td><?= $bPc > 0 ? number_format($bPc) : '' ?></td><td><b><?= number_format($bAmt) ?></b></td><td></td></tr>
+                        <?php endforeach; ?>
                         <?php foreach ($faChgRows as $i => $cr): ?>
                             <tr>
                                 <td><select name="fa_chg[<?= $i ?>][kind]" class="form-select form-select-sm"><option value="children" <?= $cr['kind'] === 'children' ? 'selected' : '' ?>>الأولاد / Enfants</option><option value="spouse" <?= $cr['kind'] === 'spouse' ? 'selected' : '' ?>>الزوجة / Épouse</option></select></td>
                                 <td><input type="month" name="fa_chg[<?= $i ?>][from]" class="form-control" value="<?= e($cr['from']) ?>" required></td>
-                                <td><input type="number" name="fa_chg[<?= $i ?>][amt]" class="form-control" value="<?= (int)$cr['amt'] ?>" min="0"></td>
+                                <td><input type="number" name="fa_chg[<?= $i ?>][unit]" class="form-control fa-chg-unit" value="<?= ($cr['unit'] ?? null) !== null ? (int)$cr['unit'] : '' ?>" min="0" placeholder="للولد الواحد"></td>
+                                <td><input type="number" name="fa_chg[<?= $i ?>][amt]" class="form-control fa-chg-amt" value="<?= (int)$cr['amt'] ?>" min="0"></td>
                                 <td><button type="button" class="btn btn-sm btn-danger" onclick="this.closest('tr').remove()" title="حذف"><i class="fas fa-trash"></i></button></td>
                             </tr>
                         <?php endforeach; ?>
@@ -2535,10 +2541,18 @@ if ($id > 0 && function_exists('protectPaidMonths') && protectPaidMonths($ppSyFo
                     var tb=document.querySelector('#faChgTable tbody'), n=Date.now(), tr=document.createElement('tr'), em=document.getElementById('faChgEmpty'); if(em) em.remove();
                     tr.innerHTML='<td><select name="fa_chg['+n+'][kind]" class="form-select form-select-sm"><option value="children">الأولاد / Enfants</option><option value="spouse">الزوجة / Épouse</option></select></td>'
                       +'<td><input type="month" name="fa_chg['+n+'][from]" class="form-control" required></td>'
-                      +'<td><input type="number" name="fa_chg['+n+'][amt]" class="form-control" min="0" placeholder="المبلغ الجديد"></td>'
+                      +'<td><input type="number" name="fa_chg['+n+'][unit]" class="form-control fa-chg-unit" min="0" placeholder="للولد الواحد"></td>'
+                      +'<td><input type="number" name="fa_chg['+n+'][amt]" class="form-control fa-chg-amt" min="0" placeholder="المجموع"></td>'
                       +'<td><button type="button" class="btn btn-sm btn-danger" onclick="this.closest(\'tr\').remove()"><i class="fas fa-trash"></i></button></td>';
-                    tb.appendChild(tr); tr.querySelector('input[type=month]').focus();
+                    tb.appendChild(tr); tr.querySelector('input[type=month]').focus(); faChgMaj(tr);
                 }
+                /* 🧒 18/12/2026: الأولاد ⇒ «للولد الواحد» × عدد الأولاد بالملفّ = المجموع (للعرض هنا، والسيرفر يحسبه عند الحفظ) · الزوجة ⇒ المجموع فقط */
+                function faChgMaj(tr){ var k=tr.querySelector('select'), u=tr.querySelector('.fa-chg-unit'), a=tr.querySelector('.fa-chg-amt'); if(!k||!u||!a) return;
+                    var enf=k.value==='children', nb=parseInt((document.querySelector('[name=number_of_children]')||{}).value,10)||0; u.style.visibility=enf?'':'hidden'; if(!enf) u.value='';
+                    if(enf && u.value!=='' && nb>0 && tr.dataset.touche==='1') a.value=(parseInt(u.value,10)||0)*nb; }
+                document.getElementById('faChgTable').addEventListener('input',function(ev){ var tr=ev.target.closest('tr'); if(!tr) return; if(ev.target.classList.contains('fa-chg-unit')) tr.dataset.touche='1'; if(ev.target.classList.contains('fa-chg-amt')){ var u=tr.querySelector('.fa-chg-unit'); if(u) u.value=''; } faChgMaj(tr); });
+                document.getElementById('faChgTable').addEventListener('change',function(ev){ var tr=ev.target.closest('tr'); if(tr && ev.target.tagName==='SELECT') faChgMaj(tr); });
+                [].forEach.call(document.querySelectorAll('#faChgTable tbody tr'),faChgMaj);
                 </script>
 
                 <?php /* «الحفظ دغري بس قدّام يلي غيّرتو»: زرّ حفظ بنفس التبويب — يحفظ ملف الأستاذ كاملاً */ ?>
