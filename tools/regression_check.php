@@ -12975,14 +12975,14 @@ try {
     $flIds = filingsOwnerIds($db, 'cnss', '25-82-43');
     $flL = []; foreach (filingsCnssLines($db, $flIds, 2026, [10]) as $x) if (isset($x['code'])) $flL[$x['code']] = (int)$x['val'];
     $flDue = filingsCnssDue($db, $flIds, 2026)[10];
-    $okFlC = count($flL) === 12 && $flL['b1'] === $flDue['c1'] && $flL['b2'] === $flDue['c2'] && $flL['b3'] === $flDue['c3'] && $flL['fp'] === $flDue['fp'] && $flL['n1'] === $flDue['n']
+    $okFlC = count($flL) === 17 /* ⏰ 18/12/2026: + زيادة التأخير لكل فرع (p1/p2/p3) + مجموعها + المجموع مع الزيادات */ && $flL['p1'] === 0 && $flL['p2'] === 0 && $flL['p3'] === 0 && $flL['pentot'] === 0 && $flL['topay'] === $flL['declared'] && filingsPen(['lines' => ['p1' => 5, 'p2' => 7, 'p3' => 9]]) === 21 && filingsStatus(['declared' => 5, 'paid' => 26, 'lines' => ['p1' => 5, 'p2' => 7, 'p3' => 9], 'decl_file' => ['file' => 'a'], 'rcpt_file' => ['file' => 'b']], 2026, [1]) === 'ok' && $flL['b1'] === $flDue['c1'] && $flL['b2'] === $flDue['c2'] && $flL['b3'] === $flDue['c3'] && $flL['fp'] === $flDue['fp'] && $flL['n1'] === $flDue['n']
         && $flL['total'] === $flL['b1'] + $flL['b2'] + $flL['b3'] && $flL['declared'] === $flL['total'] - $flL['fp'] && $flL['w1'] > $flL['b1'];
     $_SESSION['active_schools'] = [2]; $flQ = mofQuarterEmpData($db, 3, 2026, '')['sum']; unset($_SESSION['active_schools']);
     $flT = []; foreach (filingsTaxLines($flQ) as $x) $flT[$x['code']] = (int)$x['val'];
     $okFlT = count($flT) === 9 && $flT['declared'] === (int)$flQ['tax'] && $flT['cnt'] === (int)$flQ['cnt'] && $flT['tb'] === (int)$flQ['tb'];
     $okFlS = strpos($flS, 'id="filingAsIs"') !== false && strpos($flS, "name=\"f_asis\"") !== false && strpos($flS, "\$d['asis'] = !empty(\$_POST['f_asis']) ? 1 : 0;") !== false
         && strpos($flS, "\$cv = \$hasRec && \$stored !== null ? (int)\$stored : \$pv;") !== false && strpos($flS, "foreach (filingsLineCodes(\$kind) as \$c)") !== false
-        && filingsLineCodes('cnss') === ['n1', 'w1', 'b1', 'n2', 'w2', 'b2', 'n3', 'w3', 'b3', 'fp'];
+        && filingsLineCodes('cnss') === ['n1', 'w1', 'b1', 'p1', 'n2', 'w2', 'b2', 'p2', 'n3', 'w3', 'b3', 'p3', 'fp'];
     check('📋 (2026-12-07) «التصريح والوصل»: التصريح معروض بنداً بنداً بأرقام البرنامج (الضمان 12 بنداً = نموذج 190A، ر10 9 بنود = مجاميع النموذج)، «تمّ التقديم كما هو» بكبسة، وكل رقم قابل للتعديل كما قُدِّم ثمّ حفظ',
         $okFlC && $okFlT && $okFlS, 'cnss=' . (int)$okFlC . ' net=' . ($flL['declared'] ?? '?') . ' tax=' . (int)$okFlT . ' ' . ($flT['declared'] ?? '?') . ' src=' . (int)$okFlS);
 } catch (Throwable $e) { check('📋 (2026-12-07) «التصريح والوصل»: التصريح بالتفصيل + تمّ التقديم', false, $e->getMessage() . ' @' . $e->getLine()); }
