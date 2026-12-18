@@ -373,6 +373,8 @@ function filingsHandle(PDO $db): void {
 
     $fields = $kind === 'cnss' ? ['b1', 'b2', 'b3', 'fp', 'paid'] : ($kind === 'eoc' ? ['paid'] : ['declared', 'paid']);
     foreach ($fields as $k) { $v = filingsNum($_POST['f_' . $k] ?? ''); if ($v === null) unset($d[$k]); else $d[$k] = $v; }
+    // 💵 18/12/2026 («وقت بحط قديش دفعت وصل الضمان بدي كمان حدو قديش دفعت بالدولار على سعر الدولار»): سعر الدولار يوم الدفع يُحفظ مع الوصل؛ المبلغ بالدولار يُحسب ولا يُحفظ
+    if ($kind === 'cnss') { $v = filingsNum($_POST['f_rate'] ?? ''); if ($v === null || $v <= 0 || !isset($d['paid'])) unset($d['rate']); else $d['rate'] = $v; }
     // 📋 السطور التفصيلية كما قُدِّمت للدولة (f_l[code]) + علامة «تمّ التقديم» (كما هو / مع تعديل)
     $lp = (array)($_POST['f_l'] ?? []); $ln = [];
     foreach (filingsLineCodes($kind) as $c) { $v = filingsNum($lp[$c] ?? ($_POST['f_' . $c] ?? '')); if ($v !== null) $ln[$c] = $v; }
@@ -413,6 +415,8 @@ function filingsFileUrl(string $kind, string $owner, int $year, string $period, 
     return BASE_URL . 'pages/official_forms.php?filing_file=' . rawurlencode($kind . '|' . $owner . '|' . $year . '|' . $period) . '&w=' . $w;
 }
 /** حالة فترة: ok (كامل ومطابق) · part (ناقص أو فيه فرق) · due (انتهت ولا شيء مسجّل) · none (لم تنتهِ بعد) */
+/** 💵 المدفوع بالدولار = المدفوع ÷ سعر الدولار (كسر بفاصلة، بلا أصفار زائدة)؛ '' إن نقص أحدهما */
+function filingsUsd($paid, $rate): string { return ($paid === null || $paid === '' || (float)$rate <= 0) ? '' : nfc((float)$paid / (float)$rate, 2); }
 /** ⏰ مجموع زيادات التأخير المسجَّلة لفترة (الفروع الثلاثة) */
 function filingsPen(array $d): int { $l = (array)($d['lines'] ?? []); return (int)($l['p1'] ?? 0) + (int)($l['p2'] ?? 0) + (int)($l['p3'] ?? 0); }
 function filingsStatus(array $d, int $year, array $months): string {
@@ -537,6 +541,13 @@ function filingsBox(PDO $db, array $o): string {
                 <input type="hidden" name="f_asis" id="filingAsIsFlag" value="0">
                 <div class="form-row cols-3">
                     <?= $inp('f_paid', 'Montant payé / المبلغ المدفوع', $d['paid'] ?? null) ?>
+                    <?php if ($isC): /* 💵 سعر الدولار: المحفوظ مع الوصل، وإلّا سعر البرنامج لشهر الدفع (أو آخر شهر بالفترة) */
+                        $rt = (int)($d['rate'] ?? 0);
+                        if ($rt <= 0) { $rm = (int)max($curP['months'] ?? [(int)date('n')]); $ry = (int)($curP['y'] ?? $year); if (!empty($d['paid_date'])) { $ry = (int)substr($d['paid_date'], 0, 4); $rm = (int)substr($d['paid_date'], 5, 2); } $rt = (int)round((float)getExchangeRate($rm, $ry)); } ?>
+                    <?= $inp('f_rate', 'Taux du dollar / سعر الدولار', $rt ?: null) ?>
+                    <div class="form-group"><label class="form-label"><?= $bi('Payé en dollars', 'المدفوع بالدولار') ?></label>
+                        <input type="text" dir="ltr" class="form-control" id="filingUsd" readonly tabindex="-1" style="background:#eef2f7;font-weight:700" value="<?= e(filingsUsd($d['paid'] ?? null, $rt)) ?>"></div>
+                    <?php endif; ?>
                     <?php if (!$isC): ?><div class="form-group"><label class="form-label"><?= $bi('Date de paiement', 'تاريخ الدفع') ?></label><input type="date" class="form-control" name="f_paid_date" value="<?= e((string)($d['paid_date'] ?? '')) ?>"></div><?php endif; ?>
                 </div>
                 <div class="form-row cols-3">
@@ -571,7 +582,7 @@ function filingsBox(PDO $db, array $o): string {
                 <button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i> <?= $bi('Supprimer le fichier ' . $nmF, 'حذف ملفّ ' . $nm) ?></button></form>
             <?php endforeach; ?>
             <?php elseif ($hasRec): ?>
-            <div><?= $bi('Déclaré', 'المصرَّح') ?>: <b dir="ltr"><?= filingsFmt($d['declared'] ?? null) ?: '—' ?></b> · <?= $bi('Payé', 'المدفوع') ?>: <b dir="ltr"><?= filingsFmt($d['paid'] ?? null) ?: '—' ?></b><?= !empty($d['paid_date']) ? ' · ' . e(formatDate($d['paid_date'])) : '' ?><?= !empty($d['receipt_no']) ? ' · ' . $bi('reçu', 'وصل') . ' <bdi dir="ltr">' . e($d['receipt_no']) . '</bdi>' : '' ?></div>
+            <div><?= $bi('Déclaré', 'المصرَّح') ?>: <b dir="ltr"><?= filingsFmt($d['declared'] ?? null) ?: '—' ?></b> · <?= $bi('Payé', 'المدفوع') ?>: <b dir="ltr"><?= filingsFmt($d['paid'] ?? null) ?: '—' ?></b><?= ($isC && filingsUsd($d['paid'] ?? null, $d['rate'] ?? 0) !== '') ? ' = <b dir="ltr">' . filingsUsd($d['paid'], $d['rate']) . ' $</b> (' . $bi('taux', 'سعر الدولار') . ' <bdi dir="ltr">' . filingsFmt($d['rate']) . '</bdi>)' : '' ?><?= !empty($d['paid_date']) ? ' · ' . e(formatDate($d['paid_date'])) : '' ?><?= !empty($d['receipt_no']) ? ' · ' . $bi('reçu', 'وصل') . ' <bdi dir="ltr">' . e($d['receipt_no']) . '</bdi>' : '' ?></div>
             <?php endif; ?>
         </div>
         <script>
@@ -592,6 +603,11 @@ function filingsBox(PDO $db, array $o): string {
                     el.closest('tr').classList.toggle('filing-changed', x !== 0); });
             };
             f.querySelectorAll('.filing-num').forEach(function (el) { el.addEventListener('input', function () { var n = num(el.value); el.value = fmt(n); calc(); }); });
+            /* 💵 18/12/2026: المدفوع بالدولار = المدفوع ÷ سعر الدولار — يتحسب لحاله وقت الكتابة (كسر بفاصلة، بلا أصفار زائدة) */
+            var usd = document.getElementById('filingUsd'), fp = f.querySelector('[name="f_paid"]'), fr = f.querySelector('[name="f_rate"]');
+            if (usd && fp && fr) { var usdCalc = function () { var p = num(fp.value), r = num(fr.value); if (p === null || !r || r <= 0) { usd.value = ''; return; }
+                    var c = Math.round(p * 100 / r), neg = c < 0; c = Math.abs(c); var fx = c % 100, s = Math.floor(c / 100).toLocaleString('en-US'); if (fx) s += ',' + (fx < 10 ? '0' : '') + fx; usd.value = (neg ? '-' : '') + s; };
+                fp.addEventListener('input', usdCalc); fr.addEventListener('input', usdCalc); usdCalc(); }
             var reset = function () { lines.forEach(function (el) { if (!el.classList.contains('filing-calc') && !el.hasAttribute('data-pen')) el.value = fmt(parseInt(el.getAttribute('data-due'), 10) || 0); }); calc(); };
             var cp = document.getElementById('filingCopyDue'); if (cp) cp.addEventListener('click', reset);
             var flag = document.getElementById('filingAsIsFlag'), asis = document.getElementById('filingAsIs');
