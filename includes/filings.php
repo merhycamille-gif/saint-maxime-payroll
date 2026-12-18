@@ -453,7 +453,7 @@ function filingsBox(PDO $db, array $o): string {
         <?php endif; endif; ?>
         <div class="filings-wrap"><table class="filings-tbl">
             <thead><tr>
-                <th>Période / الفترة</th><?php if ($isC): ?><th>Salaires déclarés — maladie / الأجور المصرَّحة — المرض والأمومة</th><th>Salaires déclarés — fin de service / الأجور المصرَّحة — نهاية الخدمة</th><th>Salaires déclarés — alloc. familiales / الأجور المصرَّحة — التعويضات العائلية</th><?php endif; ?><th>Dû (programme) / المتوجّب</th><th>Déclaré / المصرَّح</th><th>Écart / الفرق</th>
+                <th>Période / الفترة</th><th>Saisie / التسجيل</th><?php if ($isC): ?><th>Salaires déclarés — maladie / الأجور المصرَّحة — المرض والأمومة</th><th>Salaires déclarés — fin de service / الأجور المصرَّحة — نهاية الخدمة</th><th>Salaires déclarés — alloc. familiales / الأجور المصرَّحة — التعويضات العائلية</th><?php endif; ?><th>Dû (programme) / المتوجّب</th><th>Déclaré / المصرَّح</th><th>Écart / الفرق</th>
                 <th>Payé / المدفوع</th><th>Écart / الفرق</th><th>Reçu / الوصل (تاريخ · رقم)</th><th>Déclaration / التصريح</th><th>Reçu / الوصل</th><th>État / الحالة</th>
             </tr></thead>
             <tbody>
@@ -463,6 +463,7 @@ function filingsBox(PDO $db, array $o): string {
                 $tD += $due; if ($dec !== null) { $tDec += $dec; $anyDec = true; } if ($pd !== null) { $tP += $pd; $anyP = true; } if ($dec !== null) $tX1 += $due - $dec; if ($dec !== null && $pd !== null) { $tX2 += $dec - $pd; $anyX2 = true; } $isCur = $p['key'] === $cur; ?>
                 <tr data-filing="<?= e($p['key']) ?>" data-st="<?= $st ?>"<?= $isCur ? ' class="filing-cur"' : '' ?>>
                     <td style="white-space:nowrap;font-weight:700"><a href="<?= e($p['href']) ?>#filings"><?= e($p['label']) ?></a></td>
+                    <td><a class="btn btn-sm <?= $d ? 'btn-warning' : 'btn-primary' ?> filing-go" href="<?= e($p['href']) ?>#filingOpen"><?= !$E ? '<i class="fas fa-eye"></i> Voir / عرض' : ($d ? '<i class="fas fa-pen"></i> Modifier / تعديل' : '<i class="fas fa-plus"></i> Saisir / إدخال') ?></a></td>
                     <?php if ($isC): foreach (['w1', 'w2', 'w3'] as $wc) { if (isset($d['lines'][$wc]) && $d['lines'][$wc] !== '') { $tW[$wc] += (int)$d['lines'][$wc]; $anyW = true; } ?><td data-w="<?= $wc ?>"><?= $wNum($d, $wc) ?></td><?php } endif; ?>
                     <td><?= $num($due) ?></td><td><?= $num($dec) ?></td><td><?= $diff($dec === null ? null : $due, $dec) ?></td>
                     <td><?= $num($pd) ?></td><td><?= $diff($dec, $pd) ?></td>
@@ -472,7 +473,7 @@ function filingsBox(PDO $db, array $o): string {
                 </tr>
             <?php endforeach; ?>
                 <tr class="filings-total">
-                    <td>Total <?= e((string)($o['ylab'] ?? $year)) ?> / المجموع</td><?php if ($isC): foreach (['w1', 'w2', 'w3'] as $wc): ?><td><?= $num($anyW ? $tW[$wc] : null) ?></td><?php endforeach; endif; ?><td><?= $num($tD) ?></td><td><?= $num($anyDec ? $tDec : null) ?></td><td><?= $diff($anyDec ? $tX1 : null, $anyDec ? 0 : null) ?></td>
+                    <td>Total <?= e((string)($o['ylab'] ?? $year)) ?> / المجموع</td><td></td><?php if ($isC): foreach (['w1', 'w2', 'w3'] as $wc): ?><td><?= $num($anyW ? $tW[$wc] : null) ?></td><?php endforeach; endif; ?><td><?= $num($tD) ?></td><td><?= $num($anyDec ? $tDec : null) ?></td><td><?= $diff($anyDec ? $tX1 : null, $anyDec ? 0 : null) ?></td>
                     <td><?= $num($anyP ? $tP : null) ?></td><td><?= $diff($anyX2 ? $tX2 : null, $anyX2 ? 0 : null) ?></td><td colspan="4"></td>
                 </tr>
             </tbody>
@@ -487,7 +488,7 @@ function filingsBox(PDO $db, array $o): string {
                     <input type="text" inputmode="numeric" dir="ltr" autocomplete="off" class="form-control filing-num" name="<?= e($name) ?>" value="<?= e(filingsFmt($val)) ?>"<?= $dueVal !== null ? ' data-due="' . (int)$dueVal . '"' : '' ?><?= $extra ?>>
                     <?php if ($dueVal !== null): ?><small class="text-muted">المتوجّب: <bdi dir="ltr"><?= filingsFmt($dueVal) ?></bdi></small><?php endif; ?></div>
             <?php return ob_get_clean(); }; ?>
-        <div style="border:1px solid #cbd5e1;border-radius:10px;padding:14px 16px;background:#f8fafc">
+        <div id="filingEdit" style="border:1px solid #cbd5e1;border-radius:10px;padding:14px 16px;background:#f8fafc;scroll-margin-top:150px">
             <div style="font-weight:800;color:#173f6f;margin-bottom:10px"><i class="fas fa-pen-to-square"></i> <?= e($curP['label'] ?? $cur) ?> <?= e((string)($o['ylab'] ?? $year)) ?> — <span dir="ltr">Dû</span> / المتوجّب: <bdi dir="ltr"><?= filingsFmt($due) ?></bdi> ل.ل</div>
             <?php if (!$E && !$hasRec): ?><div class="text-muted">لم يُسجَّل شيء لهذه الفترة بعد.</div><?php endif; ?>
             <?php if ($E): ?>
@@ -580,6 +581,20 @@ function filingsBox(PDO $db, array $o): string {
             if (asis) asis.addEventListener('click', function () { reset(); if (flag) flag.value = '1'; var sb = document.getElementById('filingSave'); if (f.requestSubmit) f.requestSubmit(sb); else sb.click(); });
             f.addEventListener('submit', function (ev) { if (flag && flag.value !== '1') { var ch = f.querySelector('.filings-lines tr.filing-changed'); flag.value = ch ? '0' : '1'; } });
             calc();
+        })();
+        </script>
+        <script>
+        (function () {   /* 🔘 18/12/2026: كبسة السطر (#filingOpen) ⇒ ينزل لتسجيل الفترة ويفتحه للكتابة فوراً، بلا كبسة ثانية */
+            var go = function () {
+                if (location.hash !== '#filingOpen') return;
+                var box = document.getElementById('filingEdit'); if (!box) return;
+                var f = document.getElementById('filingForm');
+                if (f && f.dataset.lockState === 'locked') { var b = f.querySelector('.lockedit-btns > button'); if (b) b.click(); }
+                box.scrollIntoView({ block: 'start' });
+                var i = f && f.querySelector('.filings-lines input.filing-num:not([readonly]):not([disabled])'); if (i) { try { i.focus({ preventScroll: true }); i.select(); } catch (e) {} }
+            };
+            window.addEventListener('load', function () { setTimeout(go, 150); });
+            window.addEventListener('hashchange', go);
         })();
         </script>
         <?php endif; ?>
