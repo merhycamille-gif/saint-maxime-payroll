@@ -2511,17 +2511,17 @@ if ($id > 0 && function_exists('protectPaidMonths') && protectPaidMonths($ppSyFo
                 <div id="faChgBox" style="margin-top:14px;padding:10px 12px;background:#fffbeb;border:1px solid #fde68a;border-radius:6px">
                     <input type="hidden" name="fa_chg_set" value="1">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-                        <strong><i class="fas fa-calendar-days"></i> Changements en cours d'année / تغييرات المبلغ خلال السنة</strong>
-                        <button type="button" class="btn btn-sm btn-light" onclick="faChgAdd()"><i class="fas fa-plus"></i> تغيير جديد / Nouveau</button>
+                        <strong><i class="fas fa-calendar-days"></i> Nouvelles lois — montant dès le mois / القوانين الجديدة — المبلغ من شهر</strong>
+                        <button type="button" class="btn btn-sm btn-light" onclick="faChgAdd()"><i class="fas fa-plus"></i> Nouvelle loi / قانون جديد</button>
                     </div>
-                    <small style="display:block;color:var(--gray-600);margin:4px 0 8px">المبلغ فوق هو البداية. من الشهر الذي تختاره يسري المبلغ الجديد ويبقى هو نفسه بكل الأشهر بعده حتى تغيّره بشهر آخر · 0 = يوقف من ذلك الشهر · «إلى شهر» فوق ينهي المبلغ القديم فقط: تغيير بعده يبدأ من شهره · الأولاد: اكتب مبلغ <b>الولد الواحد</b> والبرنامج يضربه بعدد الأولاد.</small>
+                    <small style="display:block;color:var(--gray-600);margin:4px 0 8px">المبلغ فوق هو البداية. من الشهر الذي تختاره يسري المبلغ الجديد ويبقى هو نفسه بكل الأشهر بعده حتى تغيّره بشهر آخر · 0 = يوقف من ذلك الشهر · «إلى شهر» فوق ينهي المبلغ القديم فقط: قانون جديد بعده يبدأ من شهره · الأولاد: اكتب مبلغ <b>الولد الواحد</b> والبرنامج يضربه بعدد الأولاد.</small>
                     <table class="table" style="margin:0;font-size:13px" id="faChgTable">
                         <thead><tr><th>Type / النوع</th><th>Dès le mois / من شهر</th><th>Par enfant / للولد الواحد</th><th>Montant total (L.L) / المجموع</th><th style="width:60px"></th></tr></thead>
                         <tbody>
                         <?php /* 👁 18/12/2026 («وديما اللي قبلو كمان يضل مبين»): سطر البداية (مبلغ الملفّ) ظاهر دائماً فوق التغييرات */
                               $faB = $id > 0 ? ($employee ?? []) : []; $faBf = fn($d) => (preg_match('/^(\d{4})-(\d{2})/', (string)$d, $mm) && $d >= '1900-01-01') ? $mm[2] . '/' . $mm[1] : '—';
                               foreach (['children' => 'الأولاد / Enfants', 'spouse' => 'الزوجة / Épouse'] as $bk => $bl): $bAmt = (int)($faB["family_allowance_{$bk}_lbp"] ?? 0); if ($bAmt <= 0) continue; $bPc = $bk === 'children' ? (int)($faB['family_allowance_per_child_lbp'] ?? 0) : 0; ?>
-                            <tr class="fa-chg-base" style="background:#f8fafc;color:#475569"><td><?= $bl ?> <small>(البداية / début)</small></td><td><?= e($faBf($faB["family_allowance_{$bk}_from"] ?? '')) ?></td><td><?= $bPc > 0 ? number_format($bPc) : '' ?></td><td><b><?= number_format($bAmt) ?></b></td><td></td></tr>
+                            <tr class="fa-chg-base" style="background:#f8fafc;color:#475569"><td><?= $bl ?> <small>— البداية</small></td><td><?= e($faBf($faB["family_allowance_{$bk}_from"] ?? '')) ?></td><td><?= $bPc > 0 ? number_format($bPc) : '' ?></td><td><b><?= number_format($bAmt) ?></b></td><td></td></tr>
                         <?php endforeach; ?>
                         <?php foreach ($faChgRows as $i => $cr): ?>
                             <tr>
@@ -2534,7 +2534,7 @@ if ($id > 0 && function_exists('protectPaidMonths') && protectPaidMonths($ppSyFo
                         <?php endforeach; ?>
                         </tbody>
                     </table>
-                    <?php if (!$faChgRows): ?><div id="faChgEmpty" style="color:var(--gray-500);font-size:12.5px;padding:6px 0">لا تغييرات — المبلغ نفسه كل الأشهر ضمن المدّة.</div><?php endif; ?>
+                    <?php if (!$faChgRows): ?><div id="faChgEmpty" style="color:var(--gray-500);font-size:12.5px;padding:6px 0">لا قوانين جديدة — المبلغ نفسه كل الأشهر ضمن المدّة.</div><?php endif; ?>
                 </div>
                 <script>
                 function faChgAdd(){

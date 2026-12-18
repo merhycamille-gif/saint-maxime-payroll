@@ -447,7 +447,7 @@ table.fa-dec-t { border-collapse:collapse; font-size:13px; margin:6px 0; backgro
                         <td class="ch"><input type="month" class="mon" name="fa[<?= $id ?>][cht]" value="<?= e($mo($r['family_allowance_children_to'])) ?>" data-orig="<?= e($mo($r['family_allowance_children_to'])) ?>"<?= $dis . $ro ?>><span class="mon-t"><?= $elig ? e($moT($r['family_allowance_children_to'])) : '' ?></span></td>
                         <td class="fa-tot"><?= $cur > 0 ? number_format($cur) : '—' ?></td>
                         <?php $chgRows = $elig ? familyAllowanceChangesRows($id) : []; ?>
-                        <td><?php if ($elig): ?><button type="button" class="btn btn-sm <?= $chgRows ? 'btn-warning' : 'btn-light' ?> fa-chg-btn" data-id="<?= $id ?>" title="تغييرات المبلغ خلال السنة"><i class="fas fa-calendar-days"></i> <?= $chgRows ? count($chgRows) : '' ?></button><?php else: ?>—<?php endif; ?></td>
+                        <td><?php if ($elig): ?><button type="button" class="btn btn-sm <?= $chgRows ? 'btn-warning' : 'btn-light' ?> fa-chg-btn" data-id="<?= $id ?>" title="القوانين الجديدة — المبلغ من شهر"><i class="fas fa-calendar-days"></i> <?= $chgRows ? count($chgRows) : '' ?></button><?php else: ?>—<?php endif; ?></td>
                         <td class="fa-note"><?= implode(' · ', array_map(fn($nt) => '<span class="rl-pair"><span class="rl-fr">' . e($nt[1]) . '</span><span class="rl-sep"> / </span><span class="rl-ar">' . e($nt[0]) . '</span></span>', $notes)) ?></td>
                     </tr>
                     <?php if ($elig): /* 📅💱 سطر التغييرات الشهرية (مخفيّ حتى يُكبس «شهري») — نفس صيغة ملف الموظف: النوع + من شهر + المبلغ الجديد */ ?>
@@ -455,9 +455,9 @@ table.fa-dec-t { border-collapse:collapse; font-size:13px; margin:6px 0; backgro
                         <td colspan="<?= $scopeMulti ? 16 : 15 ?>" style="text-align:right;background:#fffbeb;padding:8px 14px">
                             <input type="hidden" name="fa[<?= $id ?>][chg_set]" value="1" data-orig="1">
                             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
-                                <strong style="font-size:12.5px"><i class="fas fa-calendar-days"></i> <?= e($name) ?> — تغييرات المبلغ خلال السنة / Changements en cours d'année</strong>
-                                <button type="button" class="btn btn-sm btn-light fa-chg-add" data-id="<?= $id ?>"><i class="fas fa-plus"></i> تغيير جديد</button>
-                                <small style="color:#78350f">يسري من الشهر المختار ويبقى نفسه حتى التغيير التالي · 0 = يوقف · الأولاد: اكتب مبلغ <b>الولد الواحد</b> (× <?= $nbK ?> = المجموع)</small>
+                                <strong style="font-size:12.5px"><i class="fas fa-calendar-days"></i> <?= e($name) ?> — القوانين الجديدة: المبلغ من شهر / Nouvelles lois : montant dès le mois</strong>
+                                <button type="button" class="btn btn-sm btn-light fa-chg-add" data-id="<?= $id ?>"><i class="fas fa-plus"></i> قانون جديد</button>
+                                <small style="color:#78350f">يسري من الشهر المختار ويبقى نفسه حتى القانون التالي · 0 = يوقف · الأولاد: اكتب مبلغ <b>الولد الواحد</b> (× <?= $nbK ?> = المجموع)</small>
                             </div>
                             <table class="fa-chg-tbl" style="border-collapse:collapse;font-size:12.5px">
                                 <?php foreach ($chgRows as $ci => $cr): ?>
