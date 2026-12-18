@@ -430,8 +430,8 @@ function filingsBox(PDO $db, array $o): string {
         return '<a class="btn btn-sm btn-primary" target="_blank" href="' . e(filingsFileUrl($kind, $ow['key'], $year, $pk, $slot === 'rcpt_file' ? 'rcpt' : 'decl')) . '" title="' . e((string)($d[$slot]['orig'] ?? '')) . '"><i class="fas fa-paperclip"></i> عرض</a>';
     };
     ob_start(); ?>
-<style>#filings tr[data-st="ok"] > td{background:#e7f7ec !important}#filings tr[data-st="part"] > td,#filings tr[data-st="due"] > td{background:#fff6d6 !important}#filings tr.filing-cur > td{border-top:2px solid #1e3a5f;border-bottom:2px solid #1e3a5f;font-weight:700}#filings .filings-wrap{overflow-x:auto;margin-bottom:14px;border:1px solid #dbe3ee;border-radius:10px}#filings table.filings-tbl{width:100%;border-collapse:collapse;font-size:14px}#filings table.filings-tbl th{background:#f1f5f9;color:#475569;font-weight:700;font-size:12.5px;padding:9px 10px;text-align:start;white-space:nowrap;border-bottom:1px solid #dbe3ee}#filings table.filings-tbl td{padding:8px 10px;white-space:nowrap;border-bottom:1px solid #eef2f7;background:#fff}#filings table.filings-tbl th,#filings table.filings-tbl td{padding-left:7px;padding-right:7px}#filings table.filings-tbl th{white-space:normal;line-height:1.25}#filings table.filings-tbl td:last-child,#filings table.filings-tbl td:nth-child(7){white-space:normal}#filings table.filings-tbl tr.filings-total > td{background:#dbe7f6;color:#173f6f;font-weight:800;border-bottom:0}#filings table.filings-lines td{white-space:normal}#filings table.filings-lines td:nth-child(2),#filings table.filings-lines td:nth-child(4){white-space:nowrap;font-weight:700}#filings table.filings-lines input.form-control{max-width:210px;padding:5px 9px;font-weight:700}#filings table.filings-lines tr.filings-grp > td{background:#e8eef6;color:#173f6f;font-weight:800}#filings table.filings-lines tr.filings-netrow > td{background:#eef6ff;font-weight:800}#filings table.filings-lines tr.filing-changed > td{background:#fff6d6 !important}#filings table.filings-lines input.filing-calc{background:#eef2f7}#filings .filing-badge{display:inline-block;margin-inline-start:10px;padding:2px 10px;border-radius:999px;background:#dcfce7;color:#166534;font-size:12.5px;font-weight:700}</style>
-<div class="card no-print" id="filings" style="max-width:1180px;margin:18px auto 0">
+<style>#filings tr[data-st="ok"] > td{background:#e7f7ec !important}#filings tr[data-st="part"] > td,#filings tr[data-st="due"] > td{background:#fff6d6 !important}#filings tr.filing-cur > td{border-top:2px solid #1e3a5f;border-bottom:2px solid #1e3a5f;font-weight:700}#filings .filings-wrap{overflow-x:auto;margin-bottom:14px;border:1px solid #dbe3ee;border-radius:10px}#filings table.filings-tbl{width:100%;border-collapse:collapse;font-size:14px}#filings table.filings-tbl th{background:#f1f5f9;color:#475569;font-weight:700;font-size:12.5px;padding:9px 10px;text-align:start;white-space:nowrap;border-bottom:1px solid #dbe3ee}#filings table.filings-tbl td{padding:8px 10px;white-space:nowrap;border-bottom:1px solid #eef2f7;background:#fff}#filings table.filings-tbl th,#filings table.filings-tbl td{padding-left:7px;padding-right:7px}#filings table.filings-tbl th{white-space:normal;line-height:1.25}#filings table.filings-tbl td:last-child{white-space:normal}#filings table.filings-tbl tr.filings-total > td{background:#dbe7f6;color:#173f6f;font-weight:800;border-bottom:0}#filings table.filings-lines td{white-space:normal}#filings table.filings-lines td:nth-child(2),#filings table.filings-lines td:nth-child(4){white-space:nowrap;font-weight:700}#filings table.filings-lines input.form-control{max-width:210px;padding:5px 9px;font-weight:700}#filings table.filings-lines tr.filings-grp > td{background:#e8eef6;color:#173f6f;font-weight:800}#filings table.filings-lines tr.filings-netrow > td{background:#eef6ff;font-weight:800}#filings table.filings-lines tr.filing-changed > td{background:#fff6d6 !important}#filings table.filings-lines input.filing-calc{background:#eef2f7}#filings .filing-badge{display:inline-block;margin-inline-start:10px;padding:2px 10px;border-radius:999px;background:#dcfce7;color:#166534;font-size:12.5px;font-weight:700}</style>
+<div class="card no-print" id="filings" style="max-width:<?= $isC ? 1500 : 1180 ?>px;margin:18px auto 0">
     <div class="card-header"><h3>
         <span dir="ltr"><i class="fas fa-folder-open"></i> Déclaration &amp; reçu de paiement — <?= e((string)($o['ylab'] ?? $year)) ?></span>
         <div style="font-size:0.85em;font-weight:600;opacity:0.9">التصريح والوصل — <?= e($ow['label']) ?><?= $ow['number'] !== '' ? ' · <bdi dir="ltr">' . e($ow['number']) . '</bdi>' : '' ?></div>
@@ -441,18 +441,29 @@ function filingsBox(PDO $db, array $o): string {
         <div class="alert alert-info" style="margin-bottom:12px"><i class="fas fa-circle-info"></i> تصريح واحد ووصل واحد لكل المؤسّسات المسجّلة على هذا الرقم (<?= count($ow['names']) ?>): <?= e(implode(' · ', $ow['names'])) ?> — «المتوجّب» هنا مجموعها كلّها.</div>
         <?php endif; ?>
         <?= $o['top'] ?? '' ?>
+        <?php /* ⚖️ 18/12/2026 («اذا بدنا نعمل تسوية شو لازم نكون عارفين شو مقدمين للضمان بالاشهر» ⇒ «صح»): الجدول يبيّن لكل فترة الأجور المصرَّح عنها بالفروع الثلاثة، وينبّه للفترات الناقصة قبل التسوية */
+        $wNum = function (array $d, string $c) use ($num) { $v = $d['lines'][$c] ?? null; return $num(($v === null || $v === '') ? null : (int)$v); };
+        if ($isC): $miss = []; foreach ($o['periods'] as $p) { $d0 = $all[$p['key']] ?? []; $ended0 = sprintf('%04d-%02d', (int)($p['y'] ?? $year), max($p['months'])) < date('Y-m'); if ($ended0 && !isset($d0['lines']['w1'], $d0['lines']['w2'], $d0['lines']['w3'])) $miss[] = $p['label']; }
+            if ($miss): ?>
+        <div class="alert alert-warning" id="filingsMiss" style="margin-bottom:12px"><div style="font-weight:800"><i class="fas fa-triangle-exclamation"></i> <span dir="ltr">Avant la régularisation annuelle</span> / قبل التسوية السنوية: <?= count($miss) ?> <?= count($miss) === 1 ? 'فترة منتهية' : 'فترات منتهية' ?> لم تُسجَّل أجورها المصرَّح عنها</div>
+            <div style="margin-top:4px"><b><?= e(implode(' · ', $miss)) ?></b></div>
+            <div style="margin-top:4px">التسوية تعتبرها مقدَّمة بأرقام البرنامج، ففرقها يطلع صفراً. اكبس اسم الفترة وسجّل ما قُدِّم فعلاً.</div></div>
+        <?php else: ?>
+        <div class="alert alert-success" id="filingsMiss" style="margin-bottom:12px"><i class="fas fa-circle-check"></i> كل الفترات المنتهية مسجَّلة بأجورها المصرَّح عنها — جاهزة للتسوية السنوية.</div>
+        <?php endif; endif; ?>
         <div class="filings-wrap"><table class="filings-tbl">
             <thead><tr>
-                <th>Période / الفترة</th><th>Dû (programme) / المتوجّب</th><th>Déclaré / المصرَّح</th><th>Écart / الفرق</th>
+                <th>Période / الفترة</th><?php if ($isC): ?><th>Salaires déclarés — maladie / الأجور المصرَّحة — المرض والأمومة</th><th>Salaires déclarés — fin de service / الأجور المصرَّحة — نهاية الخدمة</th><th>Salaires déclarés — alloc. familiales / الأجور المصرَّحة — التعويضات العائلية</th><?php endif; ?><th>Dû (programme) / المتوجّب</th><th>Déclaré / المصرَّح</th><th>Écart / الفرق</th>
                 <th>Payé / المدفوع</th><th>Écart / الفرق</th><th>Reçu / الوصل (تاريخ · رقم)</th><th>Déclaration / التصريح</th><th>Reçu / الوصل</th><th>État / الحالة</th>
             </tr></thead>
             <tbody>
-            <?php $tD = 0; $tDec = 0; $tP = 0; $anyDec = false; $anyP = false; $tX1 = 0; $tX2 = 0; $anyX2 = false;
+            <?php $tW = ['w1' => 0, 'w2' => 0, 'w3' => 0]; $anyW = false; $tD = 0; $tDec = 0; $tP = 0; $anyDec = false; $anyP = false; $tX1 = 0; $tX2 = 0; $anyX2 = false;
             foreach ($o['periods'] as $p): $d = $all[$p['key']] ?? []; $due = (int)($o['due'][$p['key']] ?? 0); $st = filingsStatus($d, (int)($p['y'] ?? $year), $p['months']);
                 $dec = isset($d['declared']) ? (int)$d['declared'] : null; $pd = isset($d['paid']) ? (int)$d['paid'] : null;
                 $tD += $due; if ($dec !== null) { $tDec += $dec; $anyDec = true; } if ($pd !== null) { $tP += $pd; $anyP = true; } if ($dec !== null) $tX1 += $due - $dec; if ($dec !== null && $pd !== null) { $tX2 += $dec - $pd; $anyX2 = true; } $isCur = $p['key'] === $cur; ?>
                 <tr data-filing="<?= e($p['key']) ?>" data-st="<?= $st ?>"<?= $isCur ? ' class="filing-cur"' : '' ?>>
                     <td style="white-space:nowrap;font-weight:700"><a href="<?= e($p['href']) ?>#filings"><?= e($p['label']) ?></a></td>
+                    <?php if ($isC): foreach (['w1', 'w2', 'w3'] as $wc) { if (isset($d['lines'][$wc]) && $d['lines'][$wc] !== '') { $tW[$wc] += (int)$d['lines'][$wc]; $anyW = true; } ?><td data-w="<?= $wc ?>"><?= $wNum($d, $wc) ?></td><?php } endif; ?>
                     <td><?= $num($due) ?></td><td><?= $num($dec) ?></td><td><?= $diff($dec === null ? null : $due, $dec) ?></td>
                     <td><?= $num($pd) ?></td><td><?= $diff($dec, $pd) ?></td>
                     <td style="white-space:nowrap"><?= e(!empty($d['paid_date']) ? formatDate($d['paid_date']) : '') ?><?= !empty($d['receipt_no']) ? ' · <bdi dir="ltr">' . e($d['receipt_no']) . '</bdi>' : '' ?></td>
@@ -461,12 +472,12 @@ function filingsBox(PDO $db, array $o): string {
                 </tr>
             <?php endforeach; ?>
                 <tr class="filings-total">
-                    <td>Total <?= e((string)($o['ylab'] ?? $year)) ?> / المجموع</td><td><?= $num($tD) ?></td><td><?= $num($anyDec ? $tDec : null) ?></td><td><?= $diff($anyDec ? $tX1 : null, $anyDec ? 0 : null) ?></td>
+                    <td>Total <?= e((string)($o['ylab'] ?? $year)) ?> / المجموع</td><?php if ($isC): foreach (['w1', 'w2', 'w3'] as $wc): ?><td><?= $num($anyW ? $tW[$wc] : null) ?></td><?php endforeach; endif; ?><td><?= $num($tD) ?></td><td><?= $num($anyDec ? $tDec : null) ?></td><td><?= $diff($anyDec ? $tX1 : null, $anyDec ? 0 : null) ?></td>
                     <td><?= $num($anyP ? $tP : null) ?></td><td><?= $diff($anyX2 ? $tX2 : null, $anyX2 ? 0 : null) ?></td><td colspan="4"></td>
                 </tr>
             </tbody>
         </table></div>
-        <p class="text-muted" style="margin:-6px 0 14px;font-size:13px"><i class="fas fa-circle-info"></i> الفرق الأوّل = المتوجّب − المصرَّح (هو ما يُسوّى بآخر السنة) · الفرق الثاني = المصرَّح − المدفوع. فروق سطر المجموع = مجموع فروق الفترات المسجّلة فقط. «المتوجّب» يحسبه البرنامج من الرواتب ولا يُكتب.</p>
+        <p class="text-muted" style="margin:-6px 0 14px;font-size:13px"><i class="fas fa-circle-info"></i> الفرق الأوّل = المتوجّب − المصرَّح (هو ما يُسوّى بآخر السنة) · الفرق الثاني = المصرَّح − المدفوع. فروق سطر المجموع = مجموع فروق الفترات المسجّلة فقط. «المتوجّب» يحسبه البرنامج من الرواتب ولا يُكتب.<?= $isC ? ' «الأجور المصرَّحة» = ما كُتب بالتصريح المقدَّم لكل فرع، وهي ما تقارنه التسوية السنوية بالأجور الفعلية؛ «—» = لم تُسجَّل.' : '' ?></p>
 
         <?php if (!empty($o['wrong'])): echo $o['wrong'];
         else: $d = $all[$cur] ?? []; $curP = null; foreach ($o['periods'] as $p) if ($p['key'] === $cur) $curP = $p;
