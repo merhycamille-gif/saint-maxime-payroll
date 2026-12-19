@@ -134,7 +134,7 @@ $pageSection = [
     'dashboard'=>'dashboard',
     'employees'=>'personnel','cadre_due'=>'personnel','grades'=>'personnel','classes'=>'personnel','exceptional_laws'=>'personnel','bulk_allowances'=>'personnel','family_allowances'=>'personnel','employee_full_history'=>'personnel','excel_salaries'=>'personnel','law_check'=>'personnel','duplicates'=>'personnel','old_uninsured'=>'personnel','cnss_followup'=>'personnel',
     'monthly'=>'paie','annual'=>'paie','attestations'=>'paie','employee_history'=>'paie','info_collect'=>'paie','info_status'=>'paie','left_teachers'=>'paie','retirement_64'=>'paie','hours_reduction'=>'paie',
-    'reports'=>'rapports','tax'=>'rapports','legal_calendar'=>'rapports',
+    'reports'=>'rapports','tax'=>'rapports','legal_calendar'=>'rapports','sgec_stats'=>'rapports','sgec_infos'=>'rapports',
     'ecoles'=>'systeme','schools'=>'systeme','users'=>'systeme','school_access'=>'systeme','open_year'=>'systeme','rates'=>'systeme','social_security'=>'systeme','tax_brackets'=>'systeme','rates_history'=>'systeme','salary_scales'=>'systeme','backup'=>'systeme','settings'=>'systeme','email_settings'=>'systeme','health_check'=>'systeme',
 ];
 $sec = $pageSection[$currentPage] ?? 'dashboard';
@@ -526,6 +526,16 @@ document.addEventListener('submit', function (e) {
                 <span>Échéances État / مواعيد الدولة</span>
             </a>
             <?php endif; ?>
+            <?php /* 🏛️ (2026-12-19) الأمانة العامة للمدارس الكاثوليكية: إحصاءات الموظّفين + تعبئة الناقص */ if (canEdit()): ?>
+            <a href="<?= BASE_URL ?>pages/sgec_stats.php" class="<?= $currentPage === 'sgec_stats' ? 'active' : '' ?>">
+                <i class="fas fa-chart-column"></i>
+                <span>Statistiques Secrétariat général / إحصاءات الأمانة العامة</span>
+            </a>
+            <a href="<?= BASE_URL ?>pages/sgec_infos.php" class="<?= $currentPage === 'sgec_infos' ? 'active' : '' ?>">
+                <i class="fas fa-pen-to-square"></i>
+                <span>Infos Secrétariat général / معلومات الأمانة العامة</span>
+            </a>
+            <?php endif; ?>
 
             <?php if (canEdit() || viewerCanSeePage('reports.php')): ?><div class="nav-section" style="--ns:#5eead4">Entrées & Départs / الداخلون والتاركون</div><?php endif; ?>
             <?php if (canEdit()): ?>
@@ -888,6 +898,9 @@ document.addEventListener('submit', function (e) {
                     $__etatL = ''; foreach ($__extra as $__x) $__etatL .= $__secHd($__x['fr'], $__x['ar']) . '<div class="mt-links mt-links-grid">' . $__x['links'] . '</div>';
                     $__rest = preg_match_all('~<a\s[^>]*href="[^"]*(?:mehe_budget|legal_calendar)\.php"[^>]*>.*?</a>~su', $__etatG['links'], $__mm) ? implode('', $__mm[0]) : '';
                     if ($__rest !== '') $__etatL .= $__secHd('Éducation & échéances', 'وزارة التربية ومواعيد الدولة') . '<div class="mt-links mt-links-grid">' . $__rest . '</div>';
+                    if (canEdit()) $__etatL .= $__secHd('Secrétariat général des écoles catholiques (SGEC-L)', 'الأمانة العامة للمدارس الكاثوليكية') . '<div class="mt-links mt-links-grid">'
+                        . $__pageLink('sgec_stats.php', 'fa-chart-column', 'Statistiques Secrétariat général', 'إحصاءات الأمانة العامة', 'sgec_stats')
+                        . $__pageLink('sgec_infos.php', 'fa-pen-to-square', 'Infos Secrétariat général', 'معلومات الأمانة العامة', 'sgec_infos') . '</div>';
                     $__grpSet('État', ['links' => $__etatL, 'wide' => true]);
                 }
                 // 🚪📅 (2026-10-18 «لازم يكون في ملف… اللي دخلوا إلى المدرسة 1-10 من نفس السنة» + «وملف اللي تركوا بنفس السنة» + «بدي يكون في باب لهالتقرير»)
