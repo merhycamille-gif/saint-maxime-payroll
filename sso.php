@@ -25,7 +25,8 @@ header('Referrer-Policy: no-referrer'); header('Cache-Control: no-store');
 $nom = sso_jeton_lire((string)($_GET['j'] ?? ''), 'paie');
 $user = null;
 if ($nom !== null) { $st = getDB()->prepare("SELECT * FROM users WHERE username = ? AND is_active = 1"); $st->execute([$nom]); $user = $st->fetch() ?: null; }
-if (!$user) { header('Location: ' . BASE_URL . 'login.php'); exit; }
+// البلاتفورم لمدرسة مكسيموس وحدها («حسابات المدارس التانيين ما بدي ياهون جوات البلاتفورم»): حساب كل المدارس لا يدخل من هنا أبداً
+if (!$user || $user['role'] === 'superadmin' || empty($user['school_id'])) { header('Location: ' . BASE_URL . 'login.php'); exit; }
 
 // نفس خطوات login.php عند نجاح الدخول
 $_SESSION = [];
