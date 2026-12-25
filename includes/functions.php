@@ -5573,6 +5573,47 @@ function healCaisseImport4Schools20260826() {
 }
 
 /**
+ * 🔒 (2026-12-25 «ت1 2026») سيدة النجاة 2025-2026: مَن بقيت أشهره بالكشف «غير مدفوعة» تُعاد لقيم الكشف وتُقفَل مدفوعة مثل زملائه.
+ * السبب: أستاذ متعاقد أساسه بالملف 1,600,000 (يسري من ت1 2026) وأشهر 2025-2026 عنده وحده is_paid=0 ⇒ إعادة الحساب الشاملة (21/12)
+ * طبّقت الأساس الجديد على سنة مضت (كشف ت1 2025 زاد 558,000). «ما مرّ يبقى»: السنة الماضية = الكشف القديم بالمليم ولا يُعاد حسابها.
+ * شفاء ذاتي مرّة واحدة بكل نسخة؛ نسخة الصفوف قبل التعديل بـ _ms_bk_najat_unpaid_1225.
+ */
+function healNajatSheetUnpaid20261225() {
+    try {
+        if (getSetting('heal_najat_sheet_unpaid_20261225', '') !== '') return;
+        $db = getDB();
+        $sid = (int)$db->query("SELECT id FROM schools WHERE name_ar LIKE 'مدرسة سيدة النجاة%' AND is_deleted=0 LIMIT 1")->fetchColumn();
+        if (!$sid) return;
+        $db->exec("CREATE TABLE IF NOT EXISTS _ms_bk_najat_unpaid_1225 LIKE monthly_salaries");
+        $byName = [];
+        foreach ($db->query("SELECT id, first_name_ar, last_name_ar FROM employees WHERE school_id = $sid AND is_deleted = 0")->fetchAll(PDO::FETCH_ASSOC) as $e)
+            $byName[caisseNameNorm($e['first_name_ar'] . ' ' . $e['last_name_ar'])][] = (int)$e['id'];
+        $upd = $db->prepare("UPDATE monthly_salaries SET base_salary_lbp=?, echelon_value_lbp=0, base_plus_echelon_lbp=?, prime_fixe_lbp=?,
+                cnss_amount_lbp=?, taxable_base_lbp=?, income_tax_lbp=?, total_retenues_lbp=?, net_salary_lbp=?, total_due_lbp=?+transport_lbp,
+                school_cnss_8_lbp=?, school_family_comp_6_lbp=?, school_end_of_service_8_5_lbp=?,
+                net_salary_usd = IF(exchange_rate>0, ROUND(?/exchange_rate,2), net_salary_usd),
+                total_due_usd  = IF(exchange_rate>0, ROUND((?+transport_lbp)/exchange_rate,2), total_due_usd),
+                is_paid=1
+            WHERE employee_id=? AND (year*100+month) BETWEEN ? AND ? AND is_paid=0");
+        $rows = 0; $who = [];
+        foreach (najatSheet20260827Spec() as [$fn,$ln,$type,$base,$prime,$tb,$tax,$cnss,$ret,$net,$tr,$due,$m1,$m2,$afd]) {
+            $ids = $byName[caisseNameNorm($fn . ' ' . $ln)] ?? [];
+            if (count($ids) !== 1) continue;   // اسم غير موجود أو مكرّر ⇒ لا لمس
+            $id = $ids[0];
+            $n = (int)$db->query("SELECT COUNT(*) FROM monthly_salaries WHERE employee_id=$id AND (year*100+month) BETWEEN $m1 AND $m2 AND is_paid=0")->fetchColumn();
+            if (!$n) continue;
+            $db->exec("INSERT IGNORE INTO _ms_bk_najat_unpaid_1225 SELECT * FROM monthly_salaries WHERE employee_id=$id AND (year*100+month) BETWEEN $m1 AND $m2 AND is_paid=0");
+            $isEmp = ($type === 'employe');
+            $upd->execute([$base,$base,$prime,$cnss,$tb,$tax,$ret,$net,$net,
+                (int)round($tb*0.08), $isEmp ? (int)round($tb*0.06) : 0, $isEmp ? (int)round($tb*0.085) : 0, $net,$net,$id,$m1,$m2]);
+            $rows += $upd->rowCount(); $who[] = $id;
+        }
+        setSetting('heal_najat_sheet_unpaid_20261225', 'done: rows=' . $rows . ' emp=' . implode(',', $who));
+        if ($rows && function_exists('logAudit')) { try { logAudit('heal_najat_sheet_unpaid', 'monthly_salaries', 0, null, ['rows' => $rows, 'emp' => $who, 'backup' => '_ms_bk_najat_unpaid_1225']); } catch (Throwable $e) {} }
+    } catch (Throwable $e) { /* لا تكسر الصفحة */ }
+}
+
+/**
  * جدول كشفَي سيدة النجاة 2025-2026 (p1/p2) — المصدر الواحد لقيم الأشهر:
  * [الاسم، الشهرة، الفئة بالكشف، أساسي، سلفة، خاضع، ضريبة، ضمان، محسومات، صافي، نقل، مستحق، من، إلى، تنزيل عائلي؟]
  */

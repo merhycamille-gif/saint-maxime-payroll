@@ -4285,7 +4285,7 @@ check('المحرّك يطبّق الحدود المؤرّخة الاثنين: �
  *     — كشفا البرنامج القديم (13 متعاقداً + 6 موظفين خاضعين) هما المرجع بالمليم،
  *     وغير الخاضعين الزائدين شيلوا بقراره، وجيسيكا كنعان (دخلت 1/11/2025) باقية.
  * =================================================================== */
-healNajatSheet20260827();
+healNajatSheet20260827(); healNajatSheetUnpaid20261225();
 $naj74 = (int)$db->query("SELECT id FROM schools WHERE name_ar LIKE 'مدرسة سيدة النجاة%' AND is_deleted=0 LIMIT 1")->fetchColumn();
 $sum74 = function (string $type) use ($db, $naj74) {
     return $db->query("SELECT COUNT(*) n, COALESCE(SUM(ms.total_due_lbp),0) due, COALESCE(SUM(ms.net_salary_lbp),0) net,
