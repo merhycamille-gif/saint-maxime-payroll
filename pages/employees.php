@@ -529,6 +529,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['new', 'edit']))
         // 🧾 سنة نصف الراتب القديمة (لإعادة حساب السنة الدراسية المعنيّة إذا تغيّرت — 2026-10-12)
         try { $oldRow['eoc_half_salary_year'] = msaHasCol($db, 'employees', 'eoc_half_salary_year') ? $db->query("SELECT eoc_half_salary_year FROM employees WHERE id = " . (int)$id)->fetchColumn() : null; } catch (Throwable $t) { $oldRow['eoc_half_salary_year'] = null; }
         $oldDiploma = $oldRow['diploma'] ?? null;
+        // 📅 (2026-12-25) صفّ الأساس قبل الحفظ — لتأريخ أيّ تغيير بالأساس («ابتداءً من شهر»)
+        try { ensureBaseStepsColumn(); $baseOldRow = $db->query("SELECT * FROM employees WHERE id = " . (int)$id)->fetch(PDO::FETCH_ASSOC) ?: null; } catch (Throwable $t) { $baseOldRow = null; }
         $oldDates = $oldRow;
         // 🧷 (2026-11-12 كارلا صوما) تغيّر تاريخ الدخول وتاريخ الملاك وصل كما كان وهو ما زال على القاعدة (= الدخول القديم + سنتين) ⇒ يلحق الدخول الجديد. المعدَّل يدوياً لا يُمسّ.
         $oh = (string)($oldRow['hire_date'] ?? ''); $ot = (string)($oldRow['titularization_date'] ?? ''); $nh = (string)($data['hire_date'] ?? '');
@@ -643,6 +645,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['new', 'edit']))
             // school_id في WHERE يمنع تعديل موظف من مدرسة أخرى
             $db->prepare("UPDATE employees SET $set WHERE id = :id AND school_id = :where_school_id")->execute($data);
             logAudit('update', 'employees', $id, null, $data);
+            // 📅🔴 (2026-12-25 «لازم يكون دايما بداية للتاريخ») تغيّر أساس المتعاقد/الموظف ⇒ يُسجَّل «ابتداءً من شهر»؛ الأشهر قبله تبقى على الأساس السابق مهما أُعيد الحساب.
+            //    الخانة إلزامية بالصفحة؛ إن وصل الحفظ بلا شهر (مسار آخر) ⇒ الشهر الحالي، فلا يرجع التغيير أبداً على ما مضى.
+            try {
+                if (!empty($baseOldRow)) {
+                    $bsDel = array_filter((array)($_POST['base_step_del'] ?? []), fn($v) => is_string($v) && preg_match('/^\d{4}-\d{2}$/', $v));
+                    if ($bsDel) {
+                        $bsKeep = array_values(array_filter(empBaseSteps($baseOldRow), fn($s) => !in_array($s['from'], $bsDel, true)));
+                        $baseOldRow['base_steps'] = $bsKeep ? json_encode($bsKeep, JSON_UNESCAPED_UNICODE) : null;
+                        $db->prepare("UPDATE employees SET base_steps = ? WHERE id = ?")->execute([$baseOldRow['base_steps'], $id]);
+                        logAudit('base_change_from_delete', 'employees', $id, null, ['from' => array_values($bsDel)]);
+                    }
+                    if (empBaseChangeNeedsDate($baseOldRow, $data)) {
+                        $bsFrom = (string)($_POST['base_from_ym'] ?? '');
+                        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $bsFrom)) $bsFrom = date('Y-m');
+                        empBaseRecordChange($db, (int)$id, $baseOldRow, $bsFrom);
+                    }
+                }
+            } catch (Throwable $t) {}
             // 🧹 (2026-09-23 أحمد بصبوص) صفّر الأساس بيده (كان > 0 وصار 0) ⇒ علم base_cleared_by_user فلا يُعامَل كمنقول ويُحسب بأساس 0؛ أساس > 0 يمسحه
             try {
                 ensureBaseClearedColumn();
@@ -2320,6 +2340,59 @@ if ($id > 0 && function_exists('protectPaidMonths') && protectPaidMonths($ppSyFo
                         </small>
                     </div>
                 </div>
+                <?php // 📅🔴 (2026-12-25 «لازم يكون دايما بداية للتاريخ») تغيير أساس متعاقد/موظف = «ابتداءً من شهر» إلزامي؛ الأشهر قبله تبقى على الأساس السابق
+                $bsSteps = function_exists('empBaseSteps') ? empBaseSteps($employee) : [];
+                $bsSig = function_exists('empBaseSig') ? empBaseSig($employee) : 'lbp:0';
+                $bsOn = ($id > 0 && ($employee['employee_type'] ?? '') !== 'enseignant_titulaire' && $bsSig !== 'lbp:0' && $bsSig !== 'usd:0');
+                if ($bsOn || $bsSteps): ?>
+                <div id="baseFromBox" data-on="<?= $bsOn ? 1 : 0 ?>" style="margin-top:12px;padding:12px 14px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc">
+                    <div class="form-row cols-3" style="align-items:end">
+                        <div class="form-group" style="margin:0">
+                            <label class="form-label"><span class="rl-fr">Nouveau salaire à partir du mois</span><span class="rl-sep"> / </span><span class="rl-ar">الراتب الجديد ابتداءً من شهر</span></label>
+                            <input type="month" name="base_from_ym" id="baseFromYm" class="form-control" value="">
+                        </div>
+                        <div class="form-group" style="margin:0;grid-column:span 2">
+                            <small class="text-muted d-block" id="baseFromHint">إلزامي عند تغيير الراتب: الأشهر قبل هذا الشهر تبقى على المبلغ القديم ولا تتغيّر بإعادة الحساب. / Obligatoire si le salaire change : les mois précédents gardent l'ancien montant.</small>
+                        </div>
+                    </div>
+                    <?php if ($bsSteps): ?>
+                    <table class="table" style="margin:10px 0 0;max-width:640px" id="baseStepsTbl">
+                        <thead><tr><th>الفترة / Période</th><th>الراتب الأساسي / Salaire de base</th><th>مسح / Supprimer</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($bsSteps as $bsS): [$bsY, $bsM] = explode('-', $bsS['from']); ?>
+                            <tr><td><span class="rl-fr">avant <?= e($bsM . '/' . $bsY) ?></span><span class="rl-sep"> / </span><span class="rl-ar">قبل <?= e($bsM . '/' . $bsY) ?></span></td><td style="font-weight:700"><?= e(empBaseStepLabel($bsS)) ?></td>
+                                <td><label style="margin:0"><input type="checkbox" name="base_step_del[]" value="<?= e($bsS['from']) ?>"> مسح</label></td></tr>
+                        <?php endforeach; $bsL = end($bsSteps); [$bsY, $bsM] = explode('-', $bsL['from']); ?>
+                            <tr><td><span class="rl-fr">à partir de <?= e($bsM . '/' . $bsY) ?></span><span class="rl-sep"> / </span><span class="rl-ar">ابتداءً من <?= e($bsM . '/' . $bsY) ?></span></td><td style="font-weight:700"><?= e(empBaseStepLabel(['mode' => $employee['salary_input_mode'], 'lbp' => $employee['contract_salary_lbp'], 'usd' => $employee['base_salary_usd'], 'labor' => isLaborLawSalary($employee) ? 1 : 0])) ?></td><td>—</td></tr>
+                        </tbody>
+                    </table>
+                    <?php endif; ?>
+                </div>
+                <script>
+                (function(){
+                    var box = document.getElementById('baseFromBox'); if (!box || box.getAttribute('data-on') !== '1') return;
+                    var f = document.getElementById('empForm'), ym = document.getElementById('baseFromYm'); if (!f || !ym) return;
+                    function sig(){
+                        var m = (f.querySelector('[name="salary_input_mode"]') || {}).value || '';
+                        if (m === 'labor_law') return 'labor';
+                        if (m === 'direct_usd') return 'usd:' + (Math.round(parseFloat((f.querySelector('[name="base_salary_usd"]') || {}).value || 0) * 100) / 100);
+                        return 'lbp:' + Math.round(parseFloat((f.querySelector('[name="contract_salary_lbp"]') || {}).value || 0));
+                    }
+                    var orig = sig();
+                    function changed(){ var ty = (f.querySelector('[name="employee_type"]') || {}).value; return ty !== 'enseignant_titulaire' && sig() !== orig; }
+                    function paint(){ var need = changed() && !ym.value; box.style.borderColor = need ? '#dc2626' : '#cbd5e1'; box.style.background = need ? '#fef2f2' : '#f8fafc'; }
+                    ['input', 'change'].forEach(function(ev){ f.addEventListener(ev, paint); });
+                    f.addEventListener('submit', function(e){
+                        if (changed() && !ym.value) {
+                            e.preventDefault(); e.stopImmediatePropagation(); paint();
+                            var tab = box.closest('[data-tab-content]'); if (tab && !tab.classList.contains('active')) { var tb = document.querySelector('.tab[data-tab="' + tab.getAttribute('data-tab-content') + '"]'); if (tb) tb.click(); }
+                            box.scrollIntoView({ block: 'center' }); try { ym.focus(); } catch (x) {}
+                            alert('غيّرت الراتب الأساسي: اختر «ابتداءً من شهر» قبل الحفظ.\nVous avez changé le salaire de base : choisissez le mois de début avant d\'enregistrer.');
+                        }
+                    }, true);
+                })();
+                </script>
+                <?php endif; ?>
                 <script>
                 (function(){
                     var modeSel = document.getElementById('salaryModeSelect');

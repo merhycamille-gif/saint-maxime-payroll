@@ -1374,6 +1374,75 @@ function ensureUsdBaseFromSyColumn(): void {
         }
     } catch (Throwable $e) { /* لا تكسر الصفحة */ }
 }
+/** 📅🔴 (2026-12-25 «لازم يكون دايما بداية للتاريخ») تركيب ذاتي: عمود base_steps — تاريخ كل تغيير بأساس المتعاقد/الموظف.
+ *  JSON: [{"from":"2026-10","mode":"direct_lbp","lbp":1000000,"usd":0,"labor":0}, …] = القيم التي كانت سارية **قبل** شهر from.
+ *  السبب: أساس أستاذ بالنجاة تغيّر بالملفّ (قصده من ت1 2026) وإعادة الحساب طبّقته على سنة مضت. ما مرّ يبقى. */
+function ensureBaseStepsColumn(): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    try {
+        $db = getDB();
+        if (!msaHasCol($db, 'employees', 'base_steps')) {
+            $db->exec("ALTER TABLE employees ADD COLUMN base_steps TEXT NULL DEFAULT NULL COMMENT 'تغييرات الأساس المؤرَّخة: القيم السارية قبل كل شهر from (JSON)'");
+        }
+    } catch (Throwable $e) { /* لا تكسر الصفحة */ }
+}
+/** لائحة تغييرات الأساس مرتّبة بالشهر (from تصاعدياً) */
+function empBaseSteps($emp): array {
+    $a = json_decode((string)(is_array($emp) ? ($emp['base_steps'] ?? '') : $emp), true);
+    if (!is_array($a)) return [];
+    $a = array_values(array_filter($a, fn($s) => is_array($s) && preg_match('/^\d{4}-\d{2}$/', (string)($s['from'] ?? ''))));
+    usort($a, fn($x, $y) => strcmp($x['from'], $y['from']));
+    return $a;
+}
+/** الموظف كما كان أساسه بهذا الشهر (المصدر الواحد): شهر قبل تغيير مؤرَّخ ⇒ قيم الأساس السابقة لذلك التغيير. */
+function empBaseAtMonth(array $emp, int $month, int $year): array {
+    $steps = empBaseSteps($emp); if (!$steps) return $emp;
+    $ym = sprintf('%04d-%02d', $year, $month);
+    foreach ($steps as $s) {            // أوّل تغيير بعد هذا الشهر ⇒ قيمه السابقة هي السارية
+        if ($s['from'] > $ym) {
+            $emp['salary_input_mode']   = (string)($s['mode'] ?? 'direct_lbp');
+            $emp['contract_salary_lbp'] = (float)($s['lbp'] ?? 0);
+            $emp['base_salary_usd']     = (float)($s['usd'] ?? 0);
+            $emp['salary_labor_law']    = (int)($s['labor'] ?? 0);
+            break;
+        }
+    }
+    return $emp;
+}
+/** بصمة الأساس الفعلي (لمعرفة إن تغيّر): قانون العمل / دولار / ليرة */
+function empBaseSig(array $e): string {
+    if (($e['employee_type'] ?? '') === 'employe' && !empty($e['salary_labor_law'])) return 'labor';
+    if (($e['salary_input_mode'] ?? '') === 'direct_usd') return 'usd:' . round((float)($e['base_salary_usd'] ?? 0), 2);
+    return 'lbp:' . (int)round((float)($e['contract_salary_lbp'] ?? 0));
+}
+/** هل هذا تغيير أساس يحتاج تاريخ بداية؟ (متعاقد/موظف، كان له أساس، وصار غيره) */
+function empBaseChangeNeedsDate(array $old, array $new): bool {
+    if (($old['employee_type'] ?? '') === 'enseignant_titulaire' || ($new['employee_type'] ?? '') === 'enseignant_titulaire') return false;
+    $o = empBaseSig($old); if ($o === 'lbp:0' || $o === 'usd:0') return false;   // بلا أساس سابق = إدخال أوّل
+    return $o !== empBaseSig($new);
+}
+/** يسجّل تغيير الأساس «ابتداءً من شهر»: الأشهر قبله تبقى على ما كان سارياً فيها. $old = صفّ الموظف قبل الحفظ. يعيد true إن سُجّل. */
+function empBaseRecordChange(PDO $db, int $id, array $old, string $fromYm): bool {
+    if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $fromYm)) return false;
+    ensureBaseStepsColumn();
+    [$y, $m] = array_map('intval', explode('-', $fromYm));
+    $pm = $m - 1; $py = $y; if ($pm < 1) { $pm = 12; $py--; }
+    $was = empBaseAtMonth($old, $pm, $py);                       // ما كان سارياً بالشهر السابق للتغيير
+    $steps = array_values(array_filter(empBaseSteps($old), fn($s) => $s['from'] < $fromYm));   // تغيير لاحق مسجَّل يُستبدَل بهذا
+    $steps[] = ['from' => $fromYm, 'mode' => (string)($was['salary_input_mode'] ?? 'direct_lbp'), 'lbp' => (int)round((float)($was['contract_salary_lbp'] ?? 0)),
+                'usd' => round((float)($was['base_salary_usd'] ?? 0), 2), 'labor' => (int)(($was['employee_type'] ?? '') === 'employe' && !empty($was['salary_labor_law']))];
+    $db->prepare("UPDATE employees SET base_steps = ? WHERE id = ?")->execute([json_encode($steps, JSON_UNESCAPED_UNICODE), $id]);
+    try { logAudit('base_change_from', 'employees', $id, ['base' => empBaseSig($was)], ['from' => $fromYm]); } catch (Throwable $e) {}
+    return true;
+}
+/** نصّ قيمة تغيير مسجَّل (للعرض بالملفّ) */
+function empBaseStepLabel(array $s): string {
+    if (!empty($s['labor'])) return 'قانون العمل / SMIG';
+    if (($s['mode'] ?? '') === 'direct_usd') return '$' . rtrim(rtrim(number_format((float)($s['usd'] ?? 0), 2, '.', ''), '0'), '.');
+    return number_format((float)($s['lbp'] ?? 0), 0, ',', ' ') . ' ل.ل';
+}
 /** هل أساس الدولار (direct_usd) ساري على هذا الشهر؟ فارغ = كل السنوات؛ وإلا من تلك السنة الدراسية فصاعداً. */
 function usdBaseAppliesForMonth(array $emp, int $month, int $year): bool {
     if (($emp['salary_input_mode'] ?? '') !== 'direct_usd') return false;
@@ -5570,6 +5639,24 @@ function healCaisseImport4Schools20260826() {
         }
         setSetting('heal_caisse_import_4schools_20260826', 'done | ' . implode(' || ', $log));
     } catch (Throwable $e) { /* لا تكسر الصفحة */ }
+}
+
+/** 📅 (2026-12-25) شفاء ذاتي مرّة واحدة: أستاذ النجاة الذي غُيّر أساسه إلى 1,600,000 «من ت1 2026» (جوابه) — يُسجَّل تاريخ البداية وأساسه السابق 1,000,000 (من كشفه). */
+function healNajatBaseStep20261225() {
+    try {
+        if (getSetting('heal_najat_base_step_20261225', '') !== '') return;
+        ensureBaseStepsColumn();
+        $db = getDB();
+        $r = $db->query("SELECT ms.employee_id id FROM _ms_bk_najat_unpaid_1225 ms GROUP BY ms.employee_id")->fetchAll(PDO::FETCH_COLUMN);
+        $n = 0;
+        foreach ($r as $id) {
+            $e = $db->query("SELECT * FROM employees WHERE id = " . (int)$id . " AND is_deleted = 0")->fetch(PDO::FETCH_ASSOC);
+            if (!$e || empBaseSteps($e) || (int)round((float)$e['contract_salary_lbp']) !== 1600000 || ($e['salary_input_mode'] ?? '') !== 'direct_lbp') continue;
+            $db->prepare("UPDATE employees SET base_steps = ? WHERE id = ?")->execute([json_encode([['from' => '2026-10', 'mode' => 'direct_lbp', 'lbp' => 1000000, 'usd' => 0, 'labor' => 0]]), (int)$id]);
+            $n++;
+        }
+        setSetting('heal_najat_base_step_20261225', 'done: ' . $n);
+    } catch (Throwable $e) { /* الجدول غير موجود بعد ⇒ يعاد لاحقاً */ }
 }
 
 /**

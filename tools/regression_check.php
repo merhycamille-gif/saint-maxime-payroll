@@ -4296,6 +4296,22 @@ $sum74 = function (string $type) use ($db, $naj74) {
         ")->fetch();   // 📅 (2026-11-02 «1/10/2026 غير أيلول 2026») الفئة بشهر الكشف: مَن ترسّم بـ1/10/2026 كان متعاقداً بتشرين 2025
 };
 $c74 = $sum74('enseignant_contractuel'); $e74 = $sum74('employe');
+// 📅🔴 (2026-12-25 «لازم يكون دايما بداية للتاريخ») تغيير أساس المتعاقد/الموظف مؤرَّخ: الأشهر قبل «ابتداءً من شهر» تبقى على الأساس السابق
+ensureBaseStepsColumn(); healNajatBaseStep20261225();
+$bsT = ['employee_type' => 'enseignant_contractuel', 'salary_input_mode' => 'direct_lbp', 'contract_salary_lbp' => 1700000, 'base_salary_usd' => 0, 'salary_labor_law' => 0,
+        'base_steps' => json_encode([['from' => '2027-01', 'mode' => 'direct_lbp', 'lbp' => 1600000, 'usd' => 0, 'labor' => 0], ['from' => '2026-10', 'mode' => 'direct_lbp', 'lbp' => 1000000, 'usd' => 0, 'labor' => 0]])];
+$bsA = (int)empBaseAtMonth($bsT, 9, 2026)['contract_salary_lbp']; $bsB = (int)empBaseAtMonth($bsT, 12, 2026)['contract_salary_lbp']; $bsC = (int)empBaseAtMonth($bsT, 1, 2027)['contract_salary_lbp'];
+check('📅 (2026-12-25) الأساس المؤرَّخ: قبل ت1 2026 = 1,000,000 · ت1–ك1 2026 = 1,600,000 · من ك2 2027 = 1,700,000؛ تغيير بلا أساس سابق أو نفس المبلغ لا يطلب تاريخاً، وتغيير المبلغ يطلبه',
+      $bsA === 1000000 && $bsB === 1600000 && $bsC === 1700000
+      && empBaseChangeNeedsDate($bsT, array_merge($bsT, ['contract_salary_lbp' => 1800000])) && !empBaseChangeNeedsDate($bsT, $bsT)
+      && !empBaseChangeNeedsDate(array_merge($bsT, ['contract_salary_lbp' => 0]), $bsT) && !empBaseChangeNeedsDate(array_merge($bsT, ['employee_type' => 'enseignant_titulaire']), $bsT),
+      "a=$bsA b=$bsB c=$bsC");
+$bsEmp = $db->query("SELECT ms.employee_id FROM _ms_bk_najat_unpaid_1225 ms GROUP BY ms.employee_id LIMIT 1")->fetchColumn();
+$bsCalc = function (int $m, int $y) use ($bsEmp) { try { $c = new PayrollCalculator((int)$bsEmp, $m, $y); return (int)round((float)($c->calculate()['base_salary_lbp'] ?? -1)); } catch (Throwable $e) { return -2; } };
+$bs1 = $bsEmp ? $bsCalc(9, 2026) : -3; $bs2 = $bsEmp ? $bsCalc(10, 2026) : -3;
+$bsSrc = (string)@file_get_contents(__DIR__ . '/../pages/employees.php');
+check('📅 (2026-12-25) أستاذ النجاة: المحرّك يحسب أيلول 2026 على 1,000,000 وت1 2026 على 1,600,000 (بلا حفظ) + خانة «ابتداءً من شهر» بملفّ الموظف والحفظ يسجّلها',
+      $bs1 === 1000000 && $bs2 === 1600000 && strpos($bsSrc, 'name="base_from_ym"') !== false && strpos($bsSrc, 'empBaseRecordChange(') !== false, "sep=$bs1 oct=$bs2");
 check('النجاة: كشف تشرين الأول 2025 للمتعاقدين الخاضعين = كشفه القديم بالمليم (13 أستاذاً، صافي 791,810,000 + نقل 108,000,000 = مجموع 899,810,000، ضريبة 9,410,000، ضمان 24,780,000)',
       (int)$c74['n'] === 13 && (float)$c74['due'] === 899810000.0 && (float)$c74['net'] === 791810000.0
       && (float)$c74['tr'] === 108000000.0 && (float)$c74['tax'] === 9410000.0 && (float)$c74['cnss'] === 24780000.0,

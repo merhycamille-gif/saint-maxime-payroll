@@ -16,6 +16,7 @@ class PayrollCalculator {
     public function __construct($employeeId, $month, $year) {
         ensureFamilyAllowanceDateColumns(); // 👨‍👩‍👧 مدّة التعويض العائلي «من ← إلى» تتركّب ذاتياً (2026-09-20)
         ensureUsdBaseFromSyColumn(); // 💵📅 «أساس الدولار يسري من سنة» يتركّب ذاتياً (2026-09-21)
+        ensureBaseStepsColumn(); // 📅 تغييرات الأساس المؤرَّخة (2026-12-25)
         $stmt = getDB()->prepare("SELECT * FROM employees WHERE id = ? AND is_deleted = 0");
         $stmt->execute([$employeeId]);
         $this->employee = $stmt->fetch();
@@ -27,6 +28,8 @@ class PayrollCalculator {
         $this->month = (int)$month;
         $this->year = (int)$year;
         $this->exchangeRate = getExchangeRate($month, $year);
+        // 📅🔴 (2026-12-25 «لازم يكون دايما بداية للتاريخ») الأساس الساري بتاريخ هذا الشهر: شهر قبل تغيير مؤرَّخ ⇒ الأساس السابق
+        $this->employee = empBaseAtMonth($this->employee, $this->month, $this->year);
     }
     
     /**

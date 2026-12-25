@@ -638,6 +638,8 @@ function excelSalariesApply(PDO $db, int $schoolId, string $sy, array $changes):
             $touchSalary = true;
         }
         if (!empty($ops['salary'])) {
+            // 📅🔴 (2026-12-25 «لازم يكون دايما بداية للتاريخ») تغيير الأساس من الإكسل يسري من ت1 سنة الإكسل؛ ما قبلها يبقى على الأساس السابق
+            $bsOldX = null; try { ensureBaseStepsColumn(); $bsOldX = $db->query("SELECT * FROM employees WHERE id = " . (int)$id)->fetch(PDO::FETCH_ASSOC) ?: null; } catch (Throwable $t) {}
             if ($ops['salary']['mode'] === 'direct_usd') {
                 // 💵📅 (2026-09-21) الانتقال من الليرة إلى الدولار يُؤرَّخ بسنة الإكسل: الأشهر قبلها تبقى على راتبه بالليرة (كشوفه القديمة لا تُخرَّب)
                 ensureUsdBaseFromSyColumn();
@@ -646,6 +648,7 @@ function excelSalariesApply(PDO $db, int $schoolId, string $sy, array $changes):
                 else $db->prepare("UPDATE employees SET salary_input_mode = 'direct_usd', base_salary_usd = ? WHERE id = ?")->execute([(float)$ops['salary']['usd'], $id]);
             }
             else $db->prepare("UPDATE employees SET salary_input_mode = 'direct_lbp', contract_salary_lbp = ? WHERE id = ?")->execute([(int)round((float)$ops['salary']['lbp']), $id]);
+            try { if ($bsOldX && preg_match('/^(\d{4})-\d{4}$/', (string)$sy, $bsM)) { $bsNewX = $db->query("SELECT * FROM employees WHERE id = " . (int)$id)->fetch(PDO::FETCH_ASSOC); if ($bsNewX && empBaseChangeNeedsDate($bsOldX, $bsNewX)) empBaseRecordChange($db, (int)$id, $bsOldX, $bsM[1] . '-10'); } } catch (Throwable $t) {}
             $touchSalary = true;
         }
         if (array_key_exists('prime', $ops)) {
