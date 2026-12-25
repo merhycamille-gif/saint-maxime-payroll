@@ -5,7 +5,7 @@
  * (POST بكلمة سرّ — يُحفظ هنا بصمتها فقط)، والأهل يفتحونها من رسالة الواتساب برابط سرّي: recu.php?t=<40 حرفاً>.
  * التخزين: uploads/_recus/{token}.html (مجلّد uploads خارج git ويبقى عند النشر). لا فهرسة.
  */
-const RECU_KEY_SHA256 = '052783b62f8c6f5f46727a49f5b49dcd95e9e7d24fbe3a9e3b739d7bdce6b289';
+const RECU_KEY_SHA256 = 'f898b986b780fe7148b5683ff7ff1057cb80f568e51578ae6bfc2e190be1f151';
 header('X-Robots-Tag: noindex, nofollow, noarchive');
 $dir = __DIR__ . '/uploads/_recus';
 
